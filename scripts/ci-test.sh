@@ -67,6 +67,10 @@ runtime_mount() {
 # where the runtime was back on its cryptex mount for good. So the script builds the cache first, in the background
 # while the app builds (`simctl runtime dyld_shared_cache update`, which returns once it is built: 140 s on run 689,
 # after which the first boot took 2 min instead of 9.5), then waits for the moves to be over before it boots.
+# In runs 691-695 the runtime reached .../Volumes only while mount(8) showed it nowhere and this script was asking
+# `simctl runtime list` (each first move came 10 s after such a call); a suspicion, not proven. Where it then went back to
+# its cryptex mount (691, 694, 694c) the tests kept the device; where it stayed on .../Volumes, 694b's tests stalled and
+# failed and 695 lost the device mid-test. So nothing here asks simctl while waiting.
 start_cache_build() {
   [[ -e build/runtime-settled ]] && return 0
   touch build/runtime-settled
@@ -81,19 +85,19 @@ start_cache_build() {
   CACHE_PID=$!
 }
 
-# Where the runtime is mounted, from mount(8) (the disk too, so a remount at the same path counts as a move); simctl's
-# mount path when mount(8) does not show it.
+# Where the runtime is mounted, from mount(8) only (the disk too, so a remount at the same path counts as a move), or
+# "unmounted". Never simctl: see above.
 runtime_place() {
   local place
   place=$(mount | awk -v name="/iOS_$IOS_BUILD" 'substr($3, length($3) - length(name) + 1) == name { printf "%s %s; ", $1, $3 }')
-  [[ -n "$place" ]] && echo "$place" || echo "simctl: $(runtime_mount)"
+  echo "${place:-unmounted}"
 }
 
-# Waits until the runtime has stayed on its cryptex mount for 60 s after its move (and 10 min after the download at the
-# least, since the first move came 8 to 10 min after it), or, with no move by 15 min after the download, after that;
-# never later than 32 min after the download. SIMULATOR_RUNTIME_INSTALLED_AT is set by the
-# workflow when it downloaded the runtime; without it (a runtime that came with the image, or a Mac) nothing moves and
-# nothing is awaited. Restarts the simulator service after a move, so that it reads the runtime from where it is now.
+# Waits until the runtime has stayed on its cryptex mount for 60 s and 20 min have passed since the download (its
+# moves came 7 to 9 and 17 to 19 min after it), never later than 32 min after the download. SIMULATOR_RUNTIME_INSTALLED_AT
+# is set by the workflow when it downloaded the runtime; without it (a runtime that came with the image, or a Mac)
+# nothing moves and nothing is awaited. Restarts the simulator service after a move, so that it reads the runtime from
+# where it is now.
 wait_for_runtime() {
   local installed=${SIMULATOR_RUNTIME_INSTALLED_AT:-} last now age steady=0 moved=false
   last=$(cat build/runtime-place.txt 2>/dev/null || true)
@@ -111,18 +115,19 @@ wait_for_runtime() {
       else
         steady=0
       fi
-      if [[ "$steady" -ge 6 ]] && { [[ "$moved" == true && "$age" -ge 600 ]] || [[ "$age" -ge 900 ]]; }; then
+      if [[ "$steady" -ge 6 && "$age" -ge 1200 ]]; then
         break
       fi
       if [[ "$age" -ge 1920 ]]; then
-        echo "::warning::iOS $IOS_VERSION has not settled 32 min after its download ($now); the tests may lose the simulator."
+        [[ "$steady" -gt 0 ]] || echo "::warning::iOS $IOS_VERSION has not settled 32 min after its download ($now); the tests may lose the simulator."
         break
       fi
       sleep 10
       now=$(runtime_place)
       if [[ "$now" != "$last" ]]; then
         moved=true
-        echo "Runtime moved $(( $(date +%s) - installed )) s after its download: $now ($(runtime_mount))"
+        steady=0
+        echo "Runtime moved $(( $(date +%s) - installed )) s after its download: $now"
         last=$now
       fi
     done
@@ -151,7 +156,7 @@ boot_simulator() {
 # and wait for it, so the tests never start on a device a move can kill.
 settle_simulator() {
   echo "::group::Settle the simulator"
-  echo "iOS $IOS_VERSION ($IOS_BUILD): $(runtime_mount)"
+  echo "iOS $IOS_VERSION ($IOS_BUILD): $(runtime_place)"
   if [[ -n "${CACHE_PID:-}" ]]; then
     wait "$CACHE_PID" || true
     CACHE_PID=
@@ -219,15 +224,31 @@ watch_for_silence() {
   done
 }
 
+# Logs each move of the runtime while the tests run (mount(8) only, every 10 s): a move is one way the device gets lost,
+# though a quiet trace does not rule out a loss (run 695 lost it with no move seen).
+trace_runtime() {
+  local last now
+  last=$(runtime_place)
+  while sleep 10; do
+    now=$(runtime_place)
+    if [[ "$now" != "$last" ]]; then
+      echo "::warning::The iOS $IOS_VERSION runtime moved during the tests: $now"
+      last=$now
+    fi
+  done
+}
+
 # A test that hangs fails after 10 min (xcodebuild's default allowance once timeouts are on) instead of running the job
 # into its limit, which cancels the step before anything below can say which test it was. Arguments go to
 # xcodebuild (the retry's -skip-testing).
 run_tests() {
-  local watcher
+  local watcher tracer
   rm -rf "$RESULT" build/tests-went-silent
   : > build/xcodebuild.log
   watch_for_silence &
   watcher=$!
+  trace_runtime &
+  tracer=$!
   status=0
   xcodebuild test-without-building \
     -project TrainTimes.xcodeproj \
@@ -238,8 +259,8 @@ run_tests() {
     -test-timeouts-enabled YES \
     "$@" \
     2>&1 | tee build/xcodebuild.log | "${FORMATTER[@]}" || status=$?
-  kill "$watcher" 2>/dev/null || true
-  wait "$watcher" 2>/dev/null || true
+  kill "$watcher" "$tracer" 2>/dev/null || true
+  wait "$watcher" "$tracer" 2>/dev/null || true
 }
 
 start_cache_build

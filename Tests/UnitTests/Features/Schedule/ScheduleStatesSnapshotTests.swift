@@ -6,6 +6,8 @@ import XCTest
 /// TT-115 states against their frames, light and dark: design/frames/schedule-loading.png, schedule-offline.png
 /// (schedule-timeline-offline.png is the same board), the stale and future day freshness variants and the No direct
 /// connection card on components.png. No direct trains (schedule-no-trains.png) is ScheduleSnapshotTests' Sun 8 test.
+/// The system glass tab bar at the bottom is left out (`keepingTop`): in dark it settles in one of two looks from run to
+/// run, and failed testStaleDark and testOfflineDark that way on PR #281 (0.99893856 / 0.9482422 both times).
 final class ScheduleStatesSnapshotTests: XCTestCase {
     @MainActor func testLoadingLight() async throws { try await snapLoading(.light) }
     @MainActor func testLoadingDark() async throws { try await snapLoading(.dark) }
@@ -68,11 +70,14 @@ final class ScheduleStatesSnapshotTests: XCTestCase {
                 perceptualPrecision: 0.98,
                 layout: .device(config: .iPhone17Pro),
                 traits: UITraitCollection(userInterfaceStyle: style)
-            ).comparedAsRecorded,
+            ).keepingTop(Self.keptHeight).comparedAsRecorded,
             testName: testName,
             line: line
         )
     }
+
+    /// The header and the timeline down to above the tab bar, as in `ScheduleSnapshotTests`.
+    private static let keptHeight: CGFloat = 760
 }
 
 /// Never has a timetable: the download failed.

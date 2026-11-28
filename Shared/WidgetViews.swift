@@ -372,7 +372,7 @@ struct DeparturesWidgetView: View {
                             .foregroundStyle(TTColor.inkSecondary)
                     } else {
                         // A route beside another (TT-258, D132; board 6): the two trains after it, in the arrival's place.
-                        ForEach(row.nextTimes, id: \.self) { time in
+                        ForEach(Array(row.nextTimes.enumerated()), id: \.offset) { _, time in
                             Text(verbatim: time)
                                 .font(TTFont.widgetRowArrival)
                                 .tracking(-0.4)

@@ -468,11 +468,11 @@ struct LargeContent: Equatable, Sendable {
     /// The large's room for saved trains on the iPhone 17 Pro, in points: about 368 pt tall, less its margins (15 and 14),
     /// the title (22) and the "+2 more" line (17), with a little to spare. A saved train's row is 52 pt with its days, a
     /// route's marks 32 with the gap above them, so four rows fit under two routes and a third route takes a row's place.
-    static let savedRoom = 298.0
-    static let savedRowHeight = 52.0
-    static let sectionHeight = 32.0
+    static let savedRoom: CGFloat = 298
+    static let savedRowHeight: CGFloat = 52
+    static let sectionHeight: CGFloat = 32
     /// A route's row, with no days (24 pt times).
-    static let routeRowHeight = 38.0
+    static let routeRowHeight: CGFloat = 38
 
     let body: Body
     /// A tap outside the trains: the Alerts tab in My trains, else Schedule on the (first) route.

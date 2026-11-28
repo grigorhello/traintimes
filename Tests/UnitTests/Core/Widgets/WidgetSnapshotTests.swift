@@ -99,7 +99,7 @@ final class WidgetSnapshotTests: XCTestCase {
         return [
             ("mine-morning", WidgetFixtures.mine(WidgetFixtures.at(7, 47), file: file)),
             ("mine-afternoon", WidgetFixtures.mine(WidgetFixtures.at(16, 40), file: file)),
-            ("mine-friday", WidgetFixtures.mine(WidgetFixtures.at(19, 0, on: friday), file: file)),
+            ("mine-friday", WidgetFixtures.mine(WidgetFixtures.at(19, 0, on: friday), file: WidgetFixtures.largeFile(days: 7))),
             ("mine-two", WidgetFixtures.mine(WidgetFixtures.at(7, 47), file: WidgetFixtures.commuteFile(writesDays: true))),
             ("way-back", WidgetFixtures.pair(WidgetFixtures.at(7, 47))),
             ("way-back-afternoon", WidgetFixtures.pair(WidgetFixtures.at(16, 40))),

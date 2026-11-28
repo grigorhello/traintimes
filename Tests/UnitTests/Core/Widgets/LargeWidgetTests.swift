@@ -38,16 +38,26 @@ final class LargeWidgetTests: XCTestCase {
         XCTAssertEqual(WidgetLink.widget(of: rows[0].link), .large)
     }
 
-    /// Friday evening: Saturday's and Sunday's trains to Pickering and Monday's 7:58 fit; Monday's 5:13 PM would open a
-    /// third route with no room left, so it is counted and nothing after it jumps ahead.
+    /// Friday evening with Tuesday in the file: Saturday's and Sunday's trains to Pickering and Monday's 7:58 fit; Monday's
+    /// 5:13 PM would open a third route with no room left beside "+2 more", so it is counted and nothing after it jumps ahead.
     func testAThirdRouteTakesARowsPlace() throws {
         let friday = WidgetFixtures.day.adding(days: 2)
-        let content = LargeContent(WidgetFixtures.mine(at(19, 0, on: friday), file: WidgetFixtures.largeFile()))
+        let content = LargeContent(WidgetFixtures.mine(at(19, 0, on: friday), file: WidgetFixtures.largeFile(days: 7)))
         guard case .sections(let sections, _, let more) = content.body else { return XCTFail("Expected sections") }
         XCTAssertEqual(sections.map(\.header.to), ["Pickering", "Union"])
         XCTAssertEqual(sections.map(\.rows.count), [2, 1])
         XCTAssertEqual(sections.flatMap(\.rows).map(\.when), [.day("Tomorrow"), .day("Sun"), .day("Mon")])
-        XCTAssertEqual(more, LargeContent.More(count: "+1 more", detail: "Lakeshore West, Mon"))
+        XCTAssertEqual(more, LargeContent.More(count: "+2 more", detail: "Lakeshore West, Mon"))
+    }
+
+    /// The file ends on Monday, so Monday's 5:13 PM is the last saved train: no "+1 more" follows it, and it takes that
+    /// line's room, so all four trains show on their three routes.
+    func testTheLastSavedTrainTakesTheMoreLinesRoom() throws {
+        let friday = WidgetFixtures.day.adding(days: 2)
+        let content = LargeContent(WidgetFixtures.mine(at(19, 0, on: friday), file: WidgetFixtures.largeFile()))
+        guard case .sections(let sections, true, nil) = content.body else { return XCTFail("Expected sections, no more line") }
+        XCTAssertEqual(sections.map(\.header.to), ["Pickering", "Union", "Oakville"])
+        XCTAssertEqual(sections.map(\.rows.count), [2, 1, 1])
     }
 
     /// Two saved trains: both, no "+ more".

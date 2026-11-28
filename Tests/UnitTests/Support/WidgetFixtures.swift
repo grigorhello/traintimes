@@ -161,9 +161,8 @@ enum WidgetFixtures {
     /// on its days (TT-258). `writesDays`: the alerts' days rows for the large widget, as the app writes them (TT-258).
     static func commuteFile(
         saved: Set<String> = ["07:58", "17:13"], ids: Bool = true, openRoute: WidgetFile.RouteKey? = route,
-        weekdays: [String: [Int]] = [:], east: [String: [Int]] = [:], writesDays: Bool = false
+        weekdays: [String: [Int]] = [:], east: [String: [Int]] = [:], writesDays: Bool = false, days: Int = 6
     ) -> WidgetFile {
-        let days = 6
         func departures(_ list: [(Int, Int, Int, Bool)], prefix: String = "LW", saved: [String: [Int]]) -> [WidgetFile.Departure] {
             (0..<days).flatMap { offset -> [WidgetFile.Departure] in
                 let serviceDay = day.adding(days: offset)
@@ -231,10 +230,10 @@ enum WidgetFixtures {
     /// The large widget's board ("Commute first" 2): to Union the 7:28 on Tue and Thu and the 7:58 on weekdays, home the
     /// 5:13 PM on weekdays and the 5:43 PM on Fridays, and Union to Pickering the 9:13 AM on Saturdays and the 10:13 AM on
     /// Sundays (`east` false leaves those out), with their days rows.
-    static func largeFile(east: Bool = true) -> WidgetFile {
+    static func largeFile(east: Bool = true, days: Int = 6) -> WidgetFile {
         commuteFile(
             saved: ["07:28", "07:58", "17:13", "17:43"], weekdays: ["07:28": [2, 4], "17:43": [5]],
-            east: east ? ["09:13": [6], "10:13": [7]] : [:], writesDays: true
+            east: east ? ["09:13": [6], "10:13": [7]] : [:], writesDays: true, days: days
         )
     }
 

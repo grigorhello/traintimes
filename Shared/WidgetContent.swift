@@ -469,6 +469,8 @@ struct LargeContent: Equatable, Sendable {
     /// the title (22) and the "+2 more" line (17), with a little to spare. A saved train's row is 52 pt with its days, a
     /// route's marks 32 with the gap above them, so four rows fit under two routes and a third route takes a row's place.
     static let savedRoom: CGFloat = 298
+    /// The "+2 more" line, room the last saved train may use since no line follows it: four trains on three routes fit.
+    static let moreHeight: CGFloat = 17
     static let savedRowHeight: CGFloat = 52
     static let sectionHeight: CGFloat = 32
     /// A route's row, with no days (24 pt times).
@@ -553,13 +555,14 @@ struct LargeContent: Equatable, Sendable {
         switch entry.state {
         case .myTrains(let mine) where !mine.saved.isEmpty:
             var groups: [(route: WidgetFile.RouteKey, header: WidgetEntry.Header, rows: [Row])] = []
-            var used = 0.0
+            var used: CGFloat = 0
             var listed = 0
             for (index, saved) in mine.saved.prefix(Self.savedRows).enumerated() {
                 // Soonest first while they fit: a train that would not stops the list, so none after it jumps ahead.
                 let isNewRoute = !groups.contains { $0.route == saved.route }
                 let cost = Self.savedRowHeight + (isNewRoute ? Self.sectionHeight : 0)
-                guard used + cost <= Self.savedRoom else { break }
+                let room = Self.savedRoom + (index == mine.saved.count - 1 ? Self.moreHeight : 0)
+                guard used + cost <= room else { break }
                 used += cost
                 listed += 1
                 let made = row(

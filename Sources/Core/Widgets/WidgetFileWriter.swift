@@ -151,8 +151,25 @@ final class WidgetFileWriter {
         }
         return WidgetFile(
             firstDay: firstDay, lastDay: lastDay, openRoute: morning, routes: timetables, usualTimes: usualTimes,
-            timeFormat: settings.timeFormat, stations: allStations.map { WidgetFile.Stop($0) }, yourStationIds: yourStationIds
+            timeFormat: settings.timeFormat, stations: allStations.map { WidgetFile.Stop($0) }, yourStationIds: yourStationIds,
+            alerts: savedDays(today: firstDay)
         )
+    }
+
+    /// Each switched-on alert's days for the large widget's days row (TT-258, D132), as the Alerts tab's card says them
+    /// (`AlertsViewModel.dots(of:)` and its words): a Repeat alert's weekdays, a one-day alert's own day and "Once".
+    private func savedDays(today: ServiceDay) -> [WidgetFile.SavedDays] {
+        rules.rules.filter { !$0.paused && $0.isCurrent(on: today) }.map { rule in
+            let once = String(localized: "alerts.days.once")
+            switch rule.kind {
+            case .repeating:
+                return WidgetFile.SavedDays(
+                    id: rule.id, weekdays: rule.weekdays.sorted(), onceDay: nil, words: AlertDays.cardWords(of: rule.weekdays) ?? once
+                )
+            case .thisTrip:
+                return WidgetFile.SavedDays(id: rule.id, weekdays: [], onceDay: rule.trip?.serviceDay.isoWeekday, words: once)
+            }
+        }
     }
 
     /// The open route's morning way (TT-234, D116): the stored one while it names the open route's two stations, either

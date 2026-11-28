@@ -95,6 +95,10 @@ enum TTFont {
     static let widgetStrong = Font.system(size: 15, weight: .semibold)                        // Departures: the route, the minutes
     static let widgetTitle = Font.system(size: 28, weight: .semibold)                         // Departures: a message's first line
     static let widgetRowArrival = Font.system(size: 20, weight: .medium)                      // Departures' rows: the arrival time (TT-257)
+    static let widgetLargeTitle = Font.system(size: 15, weight: .bold)                        // the large: "My trains" (TT-258, D132)
+    static let widgetRouteMarks = Font.system(size: 13, weight: .semibold)                    // the large: a route's names between its marks
+    static let widgetRouteTime = Font.system(size: 24, weight: .bold)                         // the large: a route's departure times
+    static let widgetDays = Font.system(size: 13, weight: .medium)                            // the large: a saved train's days, "Lakeshore East, Sat"
     static let widgetPeriod = Font.system(size: 19, weight: .semibold)                        // Next train: "AM" beside the 34 pt time
     static let widgetCountdown = Font.system(size: 16, weight: .semibold)                     // Next train: "in 11 min"
     static let widgetDay = Font.system(size: 16, weight: .regular)                            // Next train: "Monday" in the countdown's place (TT-257)

@@ -1,9 +1,11 @@
 import AppIntents
 import Foundation
+import WidgetKit
 
 /// Edit widget (TT-183, D101; TT-257, D131, board "Commute first" 8): Show, My trains or A route, and for A route From, To
-/// and "Turn around at 12 PM"; one intent for Next train, Departures and the Lock Screen sizes. In `Shared/` so the app
-/// reads each placed widget's choice from WidgetKit (`SystemPlacedWidgets`).
+/// and "Turn around at 12 PM"; one intent for Next train, Departures and the Lock Screen sizes. On medium and large, A route
+/// adds Also show (TT-258, D132, board "Commute first" 8): the way back, another route or nothing, and Turn around only with
+/// nothing. In `Shared/` so the app reads each placed widget's choice from WidgetKit (`SystemPlacedWidgets`).
 struct TrainWidgetIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "widget.edit.title"
     static var description: IntentDescription { IntentDescription("widget.edit.description") }
@@ -24,20 +26,104 @@ struct TrainWidgetIntent: WidgetConfigurationIntent {
     @Parameter(title: "widget.edit.turn_around", description: "widget.edit.turn_around.description", default: true)
     var turnsAround: Bool
 
+    /// Medium and large only: the second route under A route's (D132), the way back for a widget never edited.
+    @Parameter(title: "widget.edit.also_show", default: .wayBack)
+    var alsoShow: WidgetAlsoShow
+
+    @Parameter(title: "widget.edit.also_from")
+    var alsoFrom: StationEntity?
+
+    @Parameter(title: "widget.edit.also_to")
+    var alsoTo: StationEntity?
+
     init() {}
 
-    /// From, To and Turn around only under A route.
+    /// From, To and Turn around only under A route; on medium and large Also show after To, its stations under Another
+    /// route, and Turn around only with Nothing (two routes already show both ways). Small and the Lock Screen keep one
+    /// route.
     static var parameterSummary: some ParameterSummary {
-        When(\.$show, .equalTo, .route) {
-            Summary {
-                \.$show
-                \.$from
-                \.$to
-                \.$turnsAround
+        When(widgetFamily: .equalTo, .systemMedium) {
+            When(\.$show, .equalTo, .route) {
+                When(\.$alsoShow, .equalTo, .anotherRoute) {
+                    Summary {
+                        \.$show
+                        \.$from
+                        \.$to
+                        \.$alsoShow
+                        \.$alsoFrom
+                        \.$alsoTo
+                    }
+                } otherwise: {
+                    When(\.$alsoShow, .equalTo, .nothing) {
+                        Summary {
+                            \.$show
+                            \.$from
+                            \.$to
+                            \.$alsoShow
+                            \.$turnsAround
+                        }
+                    } otherwise: {
+                        Summary {
+                            \.$show
+                            \.$from
+                            \.$to
+                            \.$alsoShow
+                        }
+                    }
+                }
+            } otherwise: {
+                Summary {
+                    \.$show
+                }
             }
         } otherwise: {
-            Summary {
-                \.$show
+            When(widgetFamily: .equalTo, .systemLarge) {
+                When(\.$show, .equalTo, .route) {
+                    When(\.$alsoShow, .equalTo, .anotherRoute) {
+                        Summary {
+                            \.$show
+                            \.$from
+                            \.$to
+                            \.$alsoShow
+                            \.$alsoFrom
+                            \.$alsoTo
+                        }
+                    } otherwise: {
+                        When(\.$alsoShow, .equalTo, .nothing) {
+                            Summary {
+                                \.$show
+                                \.$from
+                                \.$to
+                                \.$alsoShow
+                                \.$turnsAround
+                            }
+                        } otherwise: {
+                            Summary {
+                                \.$show
+                                \.$from
+                                \.$to
+                                \.$alsoShow
+                            }
+                        }
+                    }
+                } otherwise: {
+                    Summary {
+                        \.$show
+                    }
+                }
+            } otherwise: {
+                When(\.$show, .equalTo, .route) {
+                    Summary {
+                        \.$show
+                        \.$from
+                        \.$to
+                        \.$turnsAround
+                    }
+                } otherwise: {
+                    Summary {
+                        \.$show
+                    }
+                }
             }
         }
     }
@@ -49,6 +135,38 @@ struct TrainWidgetIntent: WidgetConfigurationIntent {
     var route: WidgetFile.RouteKey? {
         guard show == .route, let from, let to, from.id != to.id else { return nil }
         return WidgetFile.RouteKey(fromId: from.id, toId: to.id)
+    }
+
+    /// A route's second route on medium and large (D132): the way back, or Another route once both its stations are set and
+    /// differ (until then one route, as Nothing). Nil under My trains. The provider asks only for those two sizes.
+    var second: WidgetSecondRoute? {
+        guard show == .route else { return nil }
+        switch alsoShow {
+        case .wayBack:
+            return .wayBack
+        case .anotherRoute:
+            guard let alsoFrom, let alsoTo, alsoFrom.id != alsoTo.id else { return nil }
+            return .route(WidgetFile.RouteKey(fromId: alsoFrom.id, toId: alsoTo.id))
+        case .nothing:
+            return nil
+        }
+    }
+}
+
+/// Edit widget's Also show (D132).
+enum WidgetAlsoShow: String, AppEnum, CaseIterable {
+    case wayBack = "way_back"
+    case anotherRoute = "another_route"
+    case nothing
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation { TypeDisplayRepresentation(name: "widget.edit.also_show") }
+
+    static var caseDisplayRepresentations: [WidgetAlsoShow: DisplayRepresentation] {
+        [
+            .wayBack: DisplayRepresentation(title: "widget.edit.also.way_back"),
+            .anotherRoute: DisplayRepresentation(title: "widget.edit.also.another"),
+            .nothing: DisplayRepresentation(title: "widget.edit.also.nothing"),
+        ]
     }
 }
 

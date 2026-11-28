@@ -17,6 +17,9 @@ enum WidgetFixtures {
     /// widgets (the boards drew 160 × 72 and 72 pt, and iOS's own log says 162 × 72 and 72 × 72).
     static let lockRectangular = CGSize(width: 148, height: 72)
     static let lockCircular = CGSize(width: 58, height: 58)
+    /// The large size there, not measured yet (TT-258, D132): the medium's width and Apple's large-to-small ratio on the
+    /// 402 pt class, 1105 px at 3× (the boards drew 338 × 354 pt).
+    static let large = CGSize(width: 1049.0 / 3, height: 1105.0 / 3)
 
     static func at(_ hour: Int, _ minute: Int, second: Int = 0, on day: ServiceDay = day) -> Date {
         day.date(hour: hour, minute: minute).addingTimeInterval(TimeInterval(second))
@@ -153,38 +156,91 @@ enum WidgetFixtures {
 
     /// Oakville ⇄ Union for a week from Wed Nov 11 (to Mon Nov 16): to Union 6:58, 7:28, 7:58, the 8:06 express, 8:28 and
     /// 8:58; home 4:43, 5:13, 5:43 and 6:13 PM. Each time in `saved` ("07:58" to Union, "17:13" home) has a Repeat alert on
-    /// weekdays, one id for all its days. `ids` false writes no alert ids, as a file from before TT-257.
+    /// weekdays (or on its days in `weekdays`), one id for all its days. `ids` false writes no alert ids, as a file from
+    /// before TT-257. `east`: Union to Pickering on Lakeshore East too, 9:13 and 10:13 AM every day, each time in it saved
+    /// on its days (TT-258). `writesDays`: the alerts' days rows for the large widget, as the app writes them (TT-258).
     static func commuteFile(
-        saved: Set<String> = ["07:58", "17:13"], ids: Bool = true, openRoute: WidgetFile.RouteKey? = route
+        saved: Set<String> = ["07:58", "17:13"], ids: Bool = true, openRoute: WidgetFile.RouteKey? = route,
+        weekdays: [String: [Int]] = [:], east: [String: [Int]] = [:], writesDays: Bool = false
     ) -> WidgetFile {
         let days = 6
-        func departures(_ list: [(Int, Int, Int, Bool)]) -> [WidgetFile.Departure] {
+        func departures(_ list: [(Int, Int, Int, Bool)], prefix: String = "LW", saved: [String: [Int]]) -> [WidgetFile.Departure] {
             (0..<days).flatMap { offset -> [WidgetFile.Departure] in
                 let serviceDay = day.adding(days: offset)
                 return list.map { hour, minute, length, express in
                     let time = String(format: "%02d:%02d", hour, minute)
                     let start = at(hour, minute, on: serviceDay)
-                    let isSaved = (1...5).contains(serviceDay.isoWeekday) && saved.contains(time)
+                    let isSaved = saved[time]?.contains(serviceDay.isoWeekday) ?? false
+                    let tag = prefix == "LW" ? time : prefix + "-" + time
                     return WidgetFile.Departure(
-                        tripId: "LW-\(String(format: "%02d%02d", hour, minute))", serviceDay: serviceDay, departure: start,
+                        tripId: "\(prefix)-\(String(format: "%02d%02d", hour, minute))", serviceDay: serviceDay, departure: start,
                         arrival: start.addingTimeInterval(TimeInterval(length * 60)), isExpress: express, isAlerted: isSaved,
-                        alertId: isSaved && ids ? "alert-\(time)" : nil
+                        alertId: isSaved && ids ? "alert-\(tag)" : nil
                     )
                 }
             }
         }
-        let outbound = departures([(6, 58, 40, false), (7, 28, 40, false), (7, 58, 40, false), (8, 6, 30, true), (8, 28, 40, false), (8, 58, 40, false)])
-        let inbound = departures([(16, 43, 39, false), (17, 13, 39, false), (17, 43, 39, false), (18, 13, 39, false)])
-        return WidgetFile(
-            firstDay: day, lastDay: day.adding(days: days - 1), openRoute: openRoute,
-            routes: [
+        let lakeshoreWest = Dictionary(uniqueKeysWithValues: saved.map { ($0, weekdays[$0] ?? Array(1...5)) })
+        let outbound = departures(
+            [(6, 58, 40, false), (7, 28, 40, false), (7, 58, 40, false), (8, 6, 30, true), (8, 28, 40, false), (8, 58, 40, false)],
+            saved: lakeshoreWest
+        )
+        let inbound = departures([(16, 43, 39, false), (17, 13, 39, false), (17, 43, 39, false), (18, 13, 39, false)], saved: lakeshoreWest)
+        var routes = [
+            WidgetFile.Timetable(
+                from: WidgetFile.Stop(id: "OA", name: "Oakville GO"), to: WidgetFile.Stop(id: "UN", name: "Union Station GO"),
+                line: line, outbound: outbound, inbound: inbound
+            ),
+        ]
+        if !east.isEmpty {
+            routes.append(
                 WidgetFile.Timetable(
-                    from: WidgetFile.Stop(id: "OA", name: "Oakville GO"), to: WidgetFile.Stop(id: "UN", name: "Union Station GO"),
-                    line: line, outbound: outbound, inbound: inbound
-                ),
-            ],
+                    from: WidgetFile.Stop(id: "UN", name: "Union Station GO"), to: WidgetFile.Stop(id: "PIN", name: "Pickering GO"),
+                    line: lakeshoreEast,
+                    outbound: departures([(9, 13, 36, false), (10, 13, 36, false)], prefix: "LE", saved: east),
+                    inbound: departures([(16, 20, 36, false)], prefix: "LE", saved: [:])
+                )
+            )
+        }
+        var file = WidgetFile(
+            firstDay: day, lastDay: day.adding(days: days - 1), openRoute: openRoute, routes: routes,
             usualTimes: [], timeFormat: .twelveHour, stations: [], yourStationIds: []
         )
+        if writesDays {
+            let west = lakeshoreWest.map { time, days in WidgetFile.SavedDays(id: "alert-\(time)", weekdays: days, onceDay: nil, words: words(days)) }
+            let eastDays = east.map { time, days in WidgetFile.SavedDays(id: "alert-LE-\(time)", weekdays: days, onceDay: nil, words: words(days)) }
+            file.alerts = (west + eastDays).sorted { $0.id < $1.id }
+        }
+        return file
+    }
+
+    static let lakeshoreEast = WidgetFile.TrainLine(id: "LE", name: "Lakeshore East", colorHex: "#E5262E")
+
+    /// The Alerts tab card's words for the fixtures' days (`AlertDays.cardWords(of:)` says the same).
+    private static func words(_ days: [Int]) -> String {
+        switch days {
+        case Array(1...5): "Mon to Fri"
+        case [2, 4]: "Tue and Thu"
+        case [5]: "Every Fri"
+        case [6]: "Every Sat"
+        case [7]: "Every Sun"
+        default: "\(days.count) days"
+        }
+    }
+
+    /// The large widget's board ("Commute first" 2): to Union the 7:28 on Tue and Thu and the 7:58 on weekdays, home the
+    /// 5:13 PM on weekdays and the 5:43 PM on Fridays, and Union to Pickering the 9:13 AM on Saturdays and the 10:13 AM on
+    /// Sundays (`east` false leaves those out), with their days rows.
+    static func largeFile(east: Bool = true) -> WidgetFile {
+        commuteFile(
+            saved: ["07:28", "07:58", "17:13", "17:43"], weekdays: ["07:28": [2, 4], "17:43": [5]],
+            east: east ? ["09:13": [6], "10:13": [7]] : [:], writesDays: true
+        )
+    }
+
+    /// A route widget with a second route at `date`: Oakville to Union and, by default, the way back (TT-258, D132).
+    static func pair(_ date: Date, second: WidgetSecondRoute? = .wayBack, file: WidgetFile = commuteFile()) -> WidgetEntry {
+        WidgetEntryBuilder.entry(file: file, route: route, turnsAround: true, mode: .route, second: second, at: date)
     }
 
     /// A My trains widget's entry at `date`.

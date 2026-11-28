@@ -141,7 +141,7 @@ struct LockRectangularContent: Equatable, Sendable {
             body = .noTrains(
                 NoTrains(from: names?.from ?? "", to: names?.to ?? "", when: String(localized: "widget.lock.today"), note: message.detail)
             )
-        case .notLoaded, .noRoute, .outOfDate, .trains, .myTrains:
+        case .notLoaded, .noRoute, .outOfDate, .trains, .myTrains, .pair:
             body = .message(message)
         }
     }
@@ -244,7 +244,7 @@ struct LockCircularContent: Equatable, Sendable {
             switch entry.state {
             case .noMoreTrainsTonight(_, _, let next), .noTrainsToday(_, let next):
                 value = next.map { formatter.railTime($0.departure) }
-            case .notLoaded, .noRoute, .outOfDate, .trains, .myTrains:
+            case .notLoaded, .noRoute, .outOfDate, .trains, .myTrains, .pair:
                 value = nil
             }
             return
@@ -336,7 +336,7 @@ struct LockInlineContent: Equatable, Sendable {
         switch entry.state {
         case .noMoreTrainsTonight, .noTrainsToday:
             text = message?.detail?.plain ?? title
-        case .notLoaded, .noRoute, .outOfDate, .trains, .myTrains:
+        case .notLoaded, .noRoute, .outOfDate, .trains, .myTrains, .pair:
             text = title
         }
     }

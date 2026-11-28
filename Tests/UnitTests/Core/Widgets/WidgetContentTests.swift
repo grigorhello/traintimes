@@ -149,9 +149,14 @@ final class WidgetContentTests: XCTestCase {
         XCTAssertEqual(mediumRows(WidgetFixtures.entry(WidgetFixtures.at(7, 47), .trains(alerted)))?.first.isSaved, false)
     }
 
-    func testTheNextLineShowsOneTimeOrNone() {
+    /// The day's last train shows tomorrow's first in the lower half (TT-258); a train with none after it and nothing known
+    /// of tomorrow shows nothing there.
+    func testTheNextLineShowsOneTimeOrTheFirstTomorrow() {
         XCTAssertEqual(nextTimes(mediumRows(WidgetFixtures.oneLater)), ["11:47"])
-        XCTAssertNil(mediumRows(WidgetFixtures.lastTrain)?.second)
+        guard case .first(let first)? = mediumRows(WidgetFixtures.lastTrain)?.second else { return XCTFail("Expected First") }
+        XCTAssertEqual(first.time, "5:43 AM")
+        let alone = WidgetEntry.Trains(header: WidgetFixtures.header(), trains: [WidgetFixtures.train(23, 47)])
+        XCTAssertNil(mediumRows(WidgetFixtures.entry(WidgetFixtures.at(23, 15), .trains(alone)))?.second)
     }
 
     func testDeparturesLinks() {
@@ -404,7 +409,34 @@ final class WidgetContentTests: XCTestCase {
         XCTAssertEqual(recorder.events.last, .widgetsPlaced(nextTrain: 0, departures: 0, lock: 0, myTrains: 0, route: 0))
         XCTAssertEqual(recorder.events.last?.properties, [
             "next_train": .int(0), "departures": .int(0), "lock": .int(0), "my_trains": .int(0), "route": .int(0),
+            "large": .int(0), "two_routes": .int(0),
         ])
+    }
+
+    /// The large size and the widgets showing two routes are counted apart (TT-258, D132); a large is not a Departures.
+    @MainActor
+    func testWidgetsPlacedCountsLargeAndTwoRoutes() {
+        let recorder = RecordingAnalytics.install()
+        defer { Analytics.tracker = nil }
+        let count = WidgetsPlacedCount(defaults: .ephemeral())
+        let large = PlacedWidget(kind: .large, route: nil)
+        let wayBack = PlacedWidget(kind: .departures, route: nil, mode: .route, showsTwoRoutes: true)
+        let another = PlacedWidget(
+            kind: .large, route: WidgetFile.RouteKey(fromId: "OA", toId: "UN"), mode: .route,
+            second: WidgetFile.RouteKey(fromId: "UN", toId: "PIN"), showsTwoRoutes: true
+        )
+        count.report([large, wayBack, another])
+        XCTAssertEqual(
+            recorder.events,
+            [.widgetsPlaced(nextTrain: 0, departures: 1, lock: 0, myTrains: 1, route: 2, large: 2, twoRoutes: 2)]
+        )
+        XCTAssertEqual(recorder.events.last?.properties["large"], .int(2))
+        XCTAssertEqual(recorder.events.last?.properties["two_routes"], .int(2))
+        // A count stored before TT-258 (five numbers) reads with zeros for the new two.
+        let defaults = UserDefaults.ephemeral()
+        defaults.set("1,0,0,1,0", forKey: WidgetsPlacedCount.key)
+        WidgetsPlacedCount(defaults: defaults).report([PlacedWidget(kind: .nextTrain, route: nil)])
+        XCTAssertEqual(recorder.events.count, 1)
     }
 
     /// A count stored by an older build (two numbers before TT-184, three before TT-257) reads with zeros for the rest, so

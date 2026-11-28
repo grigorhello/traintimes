@@ -282,6 +282,15 @@ struct DeparturesWidgetView: View {
                     Spacer(minLength: 0)
                 }
                 .frame(height: 54)
+            case .first(let first):
+                // The day's last train (TT-258): the next day's first, where "Next" would be.
+                VStack(alignment: .leading, spacing: 0) {
+                    hairline
+                    self.first(first)
+                        .padding(.top, 23)
+                    Spacer(minLength: 0)
+                }
+                .frame(height: 54)
             case nil:
                 EmptyView()
             }
@@ -350,16 +359,28 @@ struct DeparturesWidgetView: View {
                             .widgetAccentable()
                             .padding(.leading, 4)
                     }
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(TTColor.inkTertiary)
-                        .padding(.horizontal, 9)
-                        .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + 9 }
-                    Text(verbatim: row.arrival)
-                        .font(TTFont.widgetRowArrival)
-                        .tracking(-0.4)
-                        .monospacedDigit()
-                        .foregroundStyle(TTColor.inkSecondary)
+                    if row.nextTimes.isEmpty {
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(TTColor.inkTertiary)
+                            .padding(.horizontal, 9)
+                            .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + 9 }
+                        Text(verbatim: row.arrival)
+                            .font(TTFont.widgetRowArrival)
+                            .tracking(-0.4)
+                            .monospacedDigit()
+                            .foregroundStyle(TTColor.inkSecondary)
+                    } else {
+                        // A route beside another (TT-258, D132; board 6): the two trains after it, in the arrival's place.
+                        ForEach(row.nextTimes, id: \.self) { time in
+                            Text(verbatim: time)
+                                .font(TTFont.widgetRowArrival)
+                                .tracking(-0.4)
+                                .monospacedDigit()
+                                .foregroundStyle(TTColor.inkSecondary)
+                                .padding(.leading, 14)
+                        }
+                    }
                     Spacer(minLength: 0)
                 }
                 .lineLimit(1)
@@ -412,6 +433,24 @@ struct DeparturesWidgetView: View {
         .fixedSize()
     }
 
+    /// "First 5:43 AM": the next day's first train under the day's last (TT-258), opening its Trip details.
+    private func first(_ first: DeparturesContent.Later) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("widget.first")
+                .font(TTFont.footnote)
+                .foregroundStyle(TTColor.inkSecondary)
+            Link(destination: first.link) {
+                Text(verbatim: first.time)
+                    .font(TTFont.widgetFooterTime)
+                    .monospacedDigit()
+                    .foregroundStyle(TTColor.ink)
+            }
+        }
+        .tracking(-0.1)
+        .lineLimit(1)
+        .fixedSize()
+    }
+
     // MARK: Message
 
     private func header(_ header: WidgetHeaderContent) -> some View {
@@ -448,6 +487,242 @@ struct DeparturesWidgetView: View {
                 WidgetMessageDetail(text: detail, font: TTFont.widgetLabel, strongFont: TTFont.widgetStrong)
             }
         }
+    }
+}
+
+// MARK: - Departures, large
+
+/// Departures' large size (TT-258, D132; boards "Commute first" 2 and 6; about 350 × 368 pt on the iPhone 17 Pro, the boards
+/// drew 338 × 354): "My trains" over the saved trains under their routes, each with its days row, and "+2 more"; or a
+/// route's trains, or two routes' (no title, shorter rows). A message keeps the medium's layout.
+struct LargeWidgetView: View {
+    let content: LargeContent
+    @Environment(\.widgetLook) private var look
+
+    var body: some View {
+        switch content.body {
+        case .sections(let sections, let title, let more):
+            VStack(alignment: .leading, spacing: 0) {
+                if title {
+                    self.title
+                }
+                ForEach(sections) { section in
+                    self.section(section)
+                        .padding(.top, 10)
+                }
+                Spacer(minLength: 0)
+                if let more {
+                    self.more(more)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(EdgeInsets(top: title ? 15 : 5, leading: 16, bottom: 14, trailing: 16))
+        case .message(let header, let message):
+            VStack(alignment: .leading, spacing: 0) {
+                if let header {
+                    marks(header)
+                }
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: message.title)
+                        .font(TTFont.widgetTitle)
+                        .tracking(-0.6)
+                        .foregroundStyle(TTColor.ink)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail = message.detail {
+                        WidgetMessageDetail(text: detail, font: TTFont.widgetLabel, strongFont: TTFont.widgetStrong)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(EdgeInsets(top: 15, leading: 16, bottom: 14, trailing: 16))
+        }
+    }
+
+    /// The bell and "My trains".
+    private var title: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "bell.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(TTColor.accent)
+            Text("widget.large.title")
+                .font(TTFont.widgetLargeTitle)
+                .tracking(-0.2)
+                .foregroundStyle(TTColor.ink)
+        }
+        .widgetAccentable()
+        .frame(height: 22)
+    }
+
+    private func section(_ section: LargeContent.Section) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            marks(section.header)
+            ForEach(section.rows) { row in
+                self.row(row)
+            }
+        }
+    }
+
+    /// The route as the Alerts tab says it: the origin ring, the name, three dots, the pin, the destination; the line tile
+    /// at the right.
+    private func marks(_ header: WidgetHeaderContent) -> some View {
+        HStack(spacing: 5) {
+            Circle()
+                .strokeBorder(TTColor.inkTertiary, lineWidth: 2)
+                .frame(width: 8, height: 8)
+            Text(verbatim: header.from)
+                .lineLimit(1)
+            HStack(spacing: 3) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Circle().fill(TTColor.inkTertiary).frame(width: 2, height: 2)
+                }
+            }
+            WidgetPin()
+                .fill(TTColor.inkTertiary)
+                .frame(width: 11, height: 11)
+            Text(verbatim: header.to)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if let line = header.line {
+                LineTile(line: line, kind: .widgetSmall, isOutline: !look.isFullColor)
+                    .widgetAccentable(!look.isFullColor)
+            }
+        }
+        .font(TTFont.widgetRouteMarks)
+        .tracking(-0.1)
+        .foregroundStyle(TTColor.inkSecondary)
+        .frame(height: 22)
+    }
+
+    /// One train: the time, an arrow and the arrival, the minutes or the day at the right, and a saved train's days under
+    /// it. The row opens the train's Trip details.
+    private func row(_ row: LargeContent.Row) -> some View {
+        Link(destination: row.link) {
+            VStack(alignment: .leading, spacing: -4) {
+                HStack(alignment: .center, spacing: 4) {
+                    HStack(alignment: .lastTextBaseline, spacing: 0) {
+                        Text(verbatim: row.time.digits)
+                            .font(row.days == nil ? TTFont.widgetRouteTime : TTFont.widgetTime)
+                            .tracking(-0.8)
+                            .monospacedDigit()
+                            .foregroundStyle(TTColor.ink)
+                        if let period = row.time.period {
+                            Text(verbatim: period)
+                                .font(TTFont.widgetStrong)
+                                .tracking(-0.2)
+                                .foregroundStyle(TTColor.ink)
+                                .padding(.leading, 4)
+                        }
+                        if row.isExpress {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(TTColor.accent)
+                                .widgetAccentable()
+                                .padding(.leading, 6)
+                                .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + 8 }
+                        }
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(TTColor.inkTertiary)
+                            .padding(.horizontal, 7)
+                            .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + 8 }
+                        Text(verbatim: row.arrival)
+                            .font(TTFont.widgetRowArrival)
+                            .tracking(-0.4)
+                            .monospacedDigit()
+                            .foregroundStyle(TTColor.inkSecondary)
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 4)
+                    when(row)
+                        .font(TTFont.widgetStrong)
+                        .tracking(-0.2)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                .frame(height: row.days == nil ? 30 : 32)
+                if let days = row.days {
+                    self.days(days)
+                        .frame(height: 17)
+                }
+            }
+            .frame(height: row.days == nil ? LargeContent.routeRowHeight : LargeContent.savedRowHeight)
+        }
+    }
+
+    /// "in 11 min" in the accent on the first row, the rest ink secondary; "now" drawn twice on a tinted Home Screen
+    /// (TT-239).
+    @ViewBuilder
+    private func when(_ row: LargeContent.Row) -> some View {
+        let color = row.isLead ? TTColor.accent : TTColor.inkSecondary
+        switch row.when {
+        case .now:
+            WidgetNowText(isTinted: !look.isFullColor)
+                .foregroundStyle(color)
+                .widgetAccentable(row.isLead)
+        case .countdown(let minutes):
+            HStack(spacing: 4) {
+                Text("widget.in")
+                Text(verbatim: minutes)
+            }
+            .foregroundStyle(color)
+            .widgetAccentable(row.isLead)
+        case .day(let day):
+            Text(verbatim: day)
+                .foregroundStyle(TTColor.inkSecondary)
+        }
+    }
+
+    /// Seven 6 pt dots from Monday, lit in the accent (a one-day alert's own day a ring), then the words.
+    private func days(_ days: LargeContent.Days) -> some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 3) {
+                ForEach(Array(days.dots.enumerated()), id: \.offset) { _, dot in
+                    switch dot {
+                    case .off: Circle().fill(TTColor.inkTertiary.opacity(0.3)).frame(width: 6, height: 6)
+                    case .on: Circle().fill(TTColor.accent).frame(width: 6, height: 6)
+                    case .ring: Circle().strokeBorder(TTColor.accent, lineWidth: 1.5).frame(width: 6, height: 6)
+                    }
+                }
+            }
+            Text(verbatim: days.words)
+                .font(TTFont.widgetDays)
+                .tracking(-0.1)
+                .foregroundStyle(TTColor.inkSecondary)
+                .lineLimit(1)
+        }
+    }
+
+    /// "+2 more" and "Lakeshore East, Sat".
+    private func more(_ more: LargeContent.More) -> some View {
+        HStack(spacing: 5) {
+            Text(verbatim: more.count)
+                .font(TTFont.widgetFooterTime)
+                .foregroundStyle(TTColor.ink)
+                .padding(.trailing, 4)
+            if let detail = more.detail {
+                Text(verbatim: detail)
+                    .font(TTFont.widgetDays)
+                    .foregroundStyle(TTColor.inkSecondary)
+            }
+        }
+        .lineLimit(1)
+        .frame(height: 17)
+    }
+}
+
+/// The destination's pin in a route's marks (board "Commute first" 2): a drop on its point, 24 units square.
+struct WidgetPin: Shape {
+    func path(in rect: CGRect) -> Path {
+        let scale = min(rect.width, rect.height) / 24
+        var path = Path()
+        path.move(to: CGPoint(x: 12, y: 22))
+        path.addCurve(to: CGPoint(x: 19, y: 10), control1: CGPoint(x: 12, y: 22), control2: CGPoint(x: 19, y: 15.8))
+        path.addArc(center: CGPoint(x: 12, y: 10), radius: 7, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: true)
+        path.addCurve(to: CGPoint(x: 12, y: 22), control1: CGPoint(x: 5, y: 15.8), control2: CGPoint(x: 12, y: 22))
+        path.closeSubpath()
+        return path.applying(CGAffineTransform(scaleX: scale, y: scale).translatedBy(x: rect.minX / scale, y: rect.minY / scale))
     }
 }
 

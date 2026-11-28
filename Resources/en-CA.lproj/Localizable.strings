@@ -558,6 +558,10 @@
 "widget.earlier" = "Earlier";
 "widget.first" = "First";
 "widget.next" = "Next";
+/* The large Departures widget (TT-258, D132): "My trains" over the saved trains, "+2 more" and the soonest left out's line and day. */
+"widget.large.title" = "My trains";
+"widget.large.more" = "+%d more";
+"widget.large.more_detail" = "%1$@, %2$@";
 "widget.when.today" = "Today";
 "widget.when.tomorrow" = "Tomorrow";
 "widget.when.date" = "%1$@ %2$d";
@@ -583,3 +587,10 @@
 "widget.edit.turn_around" = "Turn around at 12 PM";
 "widget.edit.turn_around.description" = "After 12 PM the widget shows the way back.";
 "widget.edit.station" = "Station";
+/* Edit widget's second route on medium and large (D132). */
+"widget.edit.also_show" = "Also show";
+"widget.edit.also.way_back" = "The way back";
+"widget.edit.also.another" = "Another route";
+"widget.edit.also.nothing" = "Nothing";
+"widget.edit.also_from" = "Also from";
+"widget.edit.also_to" = "Also to";

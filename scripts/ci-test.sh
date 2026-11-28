@@ -301,7 +301,10 @@ fi
 # "(null)" ("cannot determine the runtime bundle"). Seen on most TT-243 runs and on main after TT-241 and TT-242, with no
 # test at fault. Then restart the simulator service, settle the simulator again (above) and run the tests once more; the
 # build is done, so the second run costs the tests only. A real test failure fails the second run too.
-SIMULATOR_LOST='Failed to install or launch the test runner|Invalid device state|cannot determine the runtime bundle|Unable to boot device|Unable to find a device matching|crashed with signal term while preparing to run tests'
+# PR #273's run 705 (with the imported runtime) lost the device seconds after the boot: the unit bundle never started
+# ("Failed to establish communication with the test runner. (Underlying Error: Timed out waiting 120 seconds for simulator
+# to boot, current state is 1.)") while the UI bundle, booted again by xcodebuild, passed.
+SIMULATOR_LOST='Failed to install or launch the test runner|Invalid device state|cannot determine the runtime bundle|Unable to boot device|Unable to find a device matching|crashed with signal term while preparing to run tests|Timed out waiting [0-9]+ seconds for simulator to boot'
 # No retry once the tests recorded reference snapshots: it would pass against them and leave them uncommitted, while a
 # failure here has the workflow commit them and run the tests again itself (with this retry).
 recorded=$(git status --porcelain --untracked-files=all -- Tests 2>/dev/null | grep '__Snapshots__' || true)

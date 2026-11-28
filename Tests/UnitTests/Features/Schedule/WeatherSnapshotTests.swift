@@ -5,7 +5,8 @@ import XCTest
 
 /// TT-226 against the Schedule canvas, light and dark: the tile beside the day strip (board 21, Today with rain later;
 /// board 22, another day), every tile state (board 23's left columns) and the sheet for Today and another day (boards 14
-/// and 15), on the fixture weather.
+/// and 15), on the fixture weather. The Schedule snapshots leave out the system glass tab bar at the bottom (`keepingTop`),
+/// which in dark settles in one of two looks from run to run (TT-261).
 final class WeatherSnapshotTests: XCTestCase {
     @MainActor func testScheduleTodayLight() async throws { snapSchedule(try await .loadedFixture(), .light) }
     @MainActor func testScheduleTodayDark() async throws { snapSchedule(try await .loadedFixture(), .dark) }
@@ -52,7 +53,7 @@ final class WeatherSnapshotTests: XCTestCase {
                 perceptualPrecision: 0.98,
                 layout: .device(config: .iPhone17Pro),
                 traits: UITraitCollection(userInterfaceStyle: style)
-            ).comparedAsRecorded,
+            ).keepingTop(760).comparedAsRecorded,
             testName: testName
         )
     }

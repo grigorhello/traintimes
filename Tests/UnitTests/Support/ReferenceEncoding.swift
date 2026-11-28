@@ -22,7 +22,8 @@ extension Snapshotting where Format == UIImage {
     }
 
     /// The capture's top `points` only: a snapshot that leaves the system glass tab bar out, which in dark settles in one
-    /// of two looks from run to run (`FeedbackSnapshotTests`, `ScheduleLandingSnapshotTests`).
+    /// of two looks from run to run (`FeedbackSnapshotTests`, `ScheduleLandingSnapshotTests`, `ScheduleSnapshotTests`,
+    /// `DirectionCapsuleSnapshotTests` and `WeatherSnapshotTests`' Schedule snapshots).
     func keepingTop(_ points: CGFloat) -> Snapshotting {
         let capture = snapshot
         return Snapshotting(pathExtension: pathExtension, diffing: diffing, asyncSnapshot: { value in

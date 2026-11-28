@@ -6,7 +6,9 @@ import XCTest
 /// The Schedule screen against design/frames/schedule-timeline.png and schedule-timeline-dark.png (today: header, rail,
 /// Now line and cards in the normal state, TT-112 and TT-113), design/frames/schedule-no-trains.png (Sun 8 selected),
 /// and the delayed and cancelled states (TT-114), light and dark. Drawn inside the shell in the key window, so the bars and safe areas render as on the simulator.
-/// The screen is laid out once first, so the cards' measured sizes are in the layout the snapshot draws.
+/// The screen is laid out once first, so the cards' measured sizes are in the layout the snapshot draws. The system glass
+/// tab bar at the bottom is left out (`keepingTop`): in dark it settles in one of two looks from run to run, and failed
+/// testDepartedCancelledDark and testCancelledDark that way (TT-261).
 final class ScheduleSnapshotTests: XCTestCase {
     @MainActor func testTodayLight() async throws { snap(try await .loadedFixture(), .light) }
     @MainActor func testTodayDark() async throws { snap(try await .loadedFixture(), .dark) }
@@ -50,7 +52,7 @@ final class ScheduleSnapshotTests: XCTestCase {
                 perceptualPrecision: 0.98,
                 layout: .device(config: .iPhone17Pro),
                 traits: UITraitCollection(userInterfaceStyle: style)
-            ).comparedAsRecorded,
+            ).keepingTop(Self.keptHeight).comparedAsRecorded,
             file: #filePath,
             testName: testName,
             line: line
@@ -59,4 +61,7 @@ final class ScheduleSnapshotTests: XCTestCase {
             XCTFail(failure.replacingOccurrences(of: "\n", with: " | "), line: line)
         }
     }
+
+    /// The header and the timeline down to above the tab bar, as in `ScheduleLandingSnapshotTests`.
+    private static let keptHeight: CGFloat = 760
 }

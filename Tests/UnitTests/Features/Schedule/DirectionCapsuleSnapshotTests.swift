@@ -12,6 +12,9 @@ import XCTest
 ///
 /// Part 3 (TT-236): the first turn with the one-time strip under the day strip and the capsule (board 15), the strip alone
 /// after a first Switch, and a quiet turn from the 9th on, with the arrow on From and no capsule (board 16).
+///
+/// The system glass tab bar under the capsule is left out (`keepingTop`): in dark it settles in one of two looks from run
+/// to run, and failed testTurnedDark, testQuietTurnDark and testStripDark that way (TT-261).
 final class DirectionCapsuleSnapshotTests: XCTestCase {
     /// The strip snapshots hung on CI twice after TT-256 (main on 4bb750a, PR #262; the host was killed with SIGTERM, which
     /// leaves no crash report) and passed on three other runs of the same code, with no cause found in the code. A test here
@@ -121,9 +124,12 @@ final class DirectionCapsuleSnapshotTests: XCTestCase {
                 perceptualPrecision: 0.98,
                 layout: .device(config: .iPhone17Pro),
                 traits: UITraitCollection(userInterfaceStyle: style)
-            ).comparedAsRecorded,
+            ).keepingTop(Self.keptHeight).comparedAsRecorded,
             testName: testName,
             line: line
         )
     }
+
+    /// Down to just under the capsule, whose body ends at 776 pt, above the tab bar's top at 791 pt.
+    private static let keptHeight: CGFloat = 780
 }

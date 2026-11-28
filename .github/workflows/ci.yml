@@ -25,11 +25,13 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       # The tests run on iOS 26.5, the runtime every snapshot reference was recorded on. The image ships iOS 27 runtimes
-      # only, so the step below downloads it; on iOS 27.2, 261 of 1404 unit tests drew differently (D119).
+      # only, so the step below installs it; on iOS 27.2, 261 of 1404 unit tests drew differently (D119).
       SIMULATOR_OS: '26.5'
-    # A run that records snapshots tests twice: about 40 min a pass on this image, plus the runtime download (D119)
-    # and the wait for the downloaded runtime to settle, up to 20 min (TT-260), which also leaves a retry room.
-    timeout-minutes: 120
+    # One pass takes about 75 min on this image: installing iOS 26.5 (D119, TT-260), the build, about 9 min of unit
+    # tests and about 50 of UI tests; 20 more when the import fails and ci-test.sh waits for a downloaded runtime's
+    # moves. Some runners are slower: PR #273's UI tests took 78 min and its run was cut off at the old 120 with every
+    # test done. 180 fits a slow runner's pass, a pass with one retry, or a recording pass and its re-run.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,19 +44,129 @@ jobs:
 
       - name: Install the iOS simulator runtime if the image lacks it
         run: |
+          set -euo pipefail
+          echo "Image ${ImageOS:-?} ${ImageVersion:-?}; macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
           xcodebuild -version
-          if xcrun simctl list runtimes available | grep -q "iOS $SIMULATOR_OS"; then
+          df -h /System/Volumes/Data || true
+          echo "JOB_START=$(date '+%Y-%m-%d %H:%M:%S')" >> "$GITHUB_ENV"
+          # Every simulator runtime mount, checked every 10 s and logged on change, for the whole job; the last step
+          # prints it (TT-260).
+          cat > "$RUNNER_TEMP/mount-trace.sh" <<'EOF'
+          start=$(date +%s)
+          last=
+          while :; do
+            now=$(mount | awk '$3 ~ /cryptexd\/mnt\/|CoreSimulator\/(Volumes|Cryptex)\// { print $1, $3 }' | sort)
+            if [ "$now" != "$last" ]; then
+              echo "== $(date -u +%H:%M:%S) (+$(( $(date +%s) - start )) s)"
+              echo "${now:-(none)}"
+              last=$now
+            fi
+            sleep 10
+          done
+          EOF
+          nohup bash "$RUNNER_TEMP/mount-trace.sh" > "$RUNNER_TEMP/runtime-mounts.log" 2>&1 &
+          # One line per registered copy of the runtime: id, "asset" for a MobileAsset copy (under
+          # /System/Library/AssetsV2) or "imported", its image path, its state; "full" adds simctl's whole entry. Also read
+          # by ci-test.sh before each boot.
+          cat > "$RUNNER_TEMP/runtime-copies.py" <<'EOF'
+          import json, subprocess, sys
+          out = subprocess.run(["xcrun", "simctl", "runtime", "list", "-j"], capture_output=True, text=True, timeout=120).stdout
+          data = json.loads(out or "{}")
+          entries = data.items() if isinstance(data, dict) else ((r.get("identifier", "?"), r) for r in data)
+          for uuid, r in sorted(entries):
+              version = str(r.get("version", ""))
+              if version != sys.argv[1] and not version.startswith(sys.argv[1] + "."):
+                  continue
+              asset = any(isinstance(v, str) and v.startswith("/System/Library/AssetsV2/") for v in r.values())
+              line = "%s %s %s %s" % (uuid, "asset" if asset else "imported", str(r.get("path") or "-").replace(" ", "%20"), r.get("state", "?"))
+              print(line + (" " + json.dumps(r, sort_keys=True) if sys.argv[2:] == ["full"] else ""))
+          EOF
+          copies() { python3 -I "$RUNNER_TEMP/runtime-copies.py" "$SIMULATOR_OS" "$@"; }
+          # grep without -q: under pipefail, -q's early exit can fail simctl with SIGPIPE.
+          listed() { xcrun simctl list runtimes available | grep "iOS $SIMULATOR_OS" > /dev/null; }
+          if listed; then
             echo "iOS $SIMULATOR_OS is installed."
           else
-            # -architectureVariant: without it Xcode answers "not available for download" for iOS 26 runtimes.
-            # About 2.5 min from Apple; tried three times so one dropped download does not fail the run.
+            # TT-260: a runtime downloaded straight in is installed through MobileAsset, and CoreSimulator's
+            # simdiskimaged registers it again about every 10 min and force-unmounts the old copy, which kills the
+            # booted device (Apple's known issue 191574717). An exported runtime imported with -importPlatform is
+            # registered once. -architectureVariant: without it Xcode answers "not available for download" for iOS 26.
+            imported=false
+            exported=
+            dir="$RUNNER_TEMP/runtime-export"
             for attempt in 1 2 3; do
-              time xcodebuild -downloadPlatform iOS -buildVersion "$SIMULATOR_OS" -architectureVariant arm64 && break
-              [ "$attempt" = 3 ] && exit 1
-              sleep 30
+              rm -rf "$dir"
+              mkdir -p "$dir"
+              rc=0
+              time xcodebuild -downloadPlatform iOS -buildVersion "$SIMULATOR_OS" -architectureVariant arm64 -exportPath "$dir" || rc=$?
+              exported=$(find "$dir" -mindepth 1 -maxdepth 1 -name '*.exportedBundle' | head -n 1)
+              [ -n "$exported" ] || exported=$(find "$dir" -mindepth 1 -maxdepth 1 | head -n 1)
+              echo "Export attempt $attempt: exit $rc, ${exported:-nothing exported}"
+              if [ "$rc" = 0 ] && [ -n "$exported" ]; then break; fi
+              [ "$attempt" = 3 ] || sleep 30
             done
-            # A downloaded runtime moves about 8 to 22 min later; ci-test.sh waits for that before it boots (TT-260).
-            echo "SIMULATOR_RUNTIME_INSTALLED_AT=$(date +%s)" >> "$GITHUB_ENV"
+            if [ -n "$exported" ]; then
+              ls -la "$dir"
+              du -sh "$exported"
+              df -h /System/Volumes/Data || true
+              echo "Registered after the export:"
+              copies full || true
+              # Two copies of one build are what simdiskimaged's clean-up acts on: remove a MobileAsset copy first, and
+              # wait until it is gone (a copy being deleted still blocks an import of the same build as a duplicate).
+              assets=$(copies | awk '$2 == "asset" { print $1, $3 }' || true)
+              if [ -n "$assets" ]; then
+                echo "$assets" | while read -r id path; do
+                  echo "Deleting the MobileAsset copy $id ($path)"
+                  xcrun simctl runtime delete "$id" || echo "::warning::simctl runtime delete $id failed"
+                done
+                for i in $(seq 1 30); do
+                  copies | grep ' asset ' > /dev/null || break
+                  sleep 10
+                done
+                copies | grep ' asset ' > /dev/null && echo "::warning::The MobileAsset copy is still registered 5 min after its delete."
+                echo "$assets" | while read -r id path; do
+                  path=${path//%20/ }
+                  if [ "$path" != - ] && [ -e "$path" ]; then
+                    echo "::warning::The deleted copy's image is still on disk ($path); simdiskimaged may register it again."
+                  fi
+                done
+              fi
+              rc=0
+              time xcodebuild -importPlatform "$exported" || rc=$?
+              echo "Import exit $rc"
+              rm -rf "$dir"
+              for i in $(seq 1 30); do
+                if copies | awk 'BEGIN { s = 1 } $2 == "imported" && tolower($4) == "ready" { s = 0 } END { exit s }' && listed; then
+                  imported=true
+                  break
+                fi
+                # A failed import or an unusable copy will not turn Ready: stop polling.
+                [ "$rc" = 0 ] || break
+                copies | awk 'BEGIN { s = 1 } $2 == "imported" && tolower($4) ~ /^unusable/ { s = 0 } END { exit s }' && break
+                sleep 10
+              done
+              echo "Registered after the import:"
+              copies full || true
+              if copies | grep ' asset ' > /dev/null; then
+                echo "::warning::A MobileAsset copy of iOS $SIMULATOR_OS is registered beside the imported one."
+              fi
+              df -h /System/Volumes/Data || true
+            fi
+            if [ "$imported" = true ]; then
+              echo "iOS $SIMULATOR_OS imported: ci-test.sh boots it without waiting."
+            else
+              echo "::warning::Importing iOS $SIMULATOR_OS failed; downloading it straight in, and ci-test.sh waits for its moves."
+              # No imported copy left beside the download: two copies of one build are what this avoids.
+              for id in $(copies | awk '$2 == "imported" { print $1 }' || true); do
+                xcrun simctl runtime delete "$id" || true
+              done
+              for attempt in 1 2 3; do
+                time xcodebuild -downloadPlatform iOS -buildVersion "$SIMULATOR_OS" -architectureVariant arm64 && break
+                [ "$attempt" = 3 ] && exit 1
+                sleep 30
+              done
+              echo "SIMULATOR_RUNTIME_INSTALLED_AT=$(date +%s)" >> "$GITHUB_ENV"
+            fi
           fi
           xcrun simctl list runtimes available
 
@@ -123,3 +235,18 @@ jobs:
           path: build/TestResults.xcresult
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Simulator runtime trace
+        if: always()
+        timeout-minutes: 10
+        run: |
+          echo "Simulator runtime mounts over the job (TT-260):"
+          cat "$RUNNER_TEMP/runtime-mounts.log" 2>/dev/null || echo "No trace."
+          perl -e 'alarm shift; exec @ARGV' 120 xcrun simctl runtime list -v 2>&1 | head -n 120 || true
+          echo "simdiskimaged and cryptexd on runtime images since ${JOB_START:-3 h ago}:"
+          rc=0
+          if [ -n "${JOB_START:-}" ]; then since=(--start "$JOB_START"); else since=(--last 3h); fi
+          perl -e 'alarm shift; exec @ARGV' 240 log show "${since[@]}" --style compact \
+            --predicate 'process == "simdiskimaged" OR process == "cryptexd"' > "$RUNNER_TEMP/simdisk.log" 2>/dev/null || rc=$?
+          [ "$rc" = 0 ] || echo "log show stopped (exit $rc): the lines below may end early."
+          grep -iE 'duplicate|prefer|unusable|delet|unmount|disappear|regist|23F7' "$RUNNER_TEMP/simdisk.log" | tail -n 200 || true

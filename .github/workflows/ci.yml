@@ -27,9 +27,11 @@ jobs:
       # The tests run on iOS 26.5, the runtime every snapshot reference was recorded on. The image ships iOS 27 runtimes
       # only, so the step below downloads it; on iOS 27.2, 261 of 1404 unit tests drew differently (D119).
       SIMULATOR_OS: '26.5'
-    # A run that records snapshots tests twice: about 40 min a pass on this image, plus the runtime download (D119)
-    # and the wait for the downloaded runtime to settle, up to 20 min (TT-260), which also leaves a retry room.
-    timeout-minutes: 120
+    # One pass takes about 95 min on this image: the runtime download (D119), the wait for it to settle, 20 min after
+    # the download at the least (TT-260), about 9 min of unit tests and about 50 of UI tests. Some runners are slower:
+    # PR #273's UI tests took 78 min and its run was cut off at the old 120 with every test done. 180 fits a slow
+    # runner's pass, a normal runner's pass with one retry, or a recording pass and its re-run (about 160).
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
         with:

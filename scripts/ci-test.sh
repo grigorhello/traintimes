@@ -168,7 +168,7 @@ settle_simulator() {
     boot_simulator || echo "::warning::The simulator did not finish booting."
   fi
   tail -n 2 build/bootstatus.log
-  echo "Booted on: $(runtime_mount)"
+  echo "Booted on: $(runtime_place)"
   echo "::endgroup::"
 }
 

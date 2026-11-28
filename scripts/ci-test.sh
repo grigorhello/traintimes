@@ -67,6 +67,12 @@ runtime_mount() {
 # where the runtime was back on its cryptex mount for good. So the script builds the cache first, in the background
 # while the app builds (`simctl runtime dyld_shared_cache update`, which returns once it is built: 140 s on run 689,
 # after which the first boot took 2 min instead of 9.5), then waits for the moves to be over before it boots.
+# What moves it is CoreSimulator's simdiskimaged: about every 10 min it registers a runtime installed through MobileAsset
+# (a download straight in, under /System/Library/AssetsV2) again, prefers the new copy and force-unmounts the old one,
+# booted device or not (run 698 saw it unmounted 514 s after the download and again 9 min after the boot remounted it;
+# Apple's known issue 191574717 in the Xcode 27.3 beta 2 notes). So the workflow now exports the runtime and imports it
+# (`xcodebuild -importPlatform`), which registers it once, and leaves SIMULATOR_RUNTIME_INSTALLED_AT unset, so nothing
+# here waits. The wait below is for a run whose import failed and that downloaded the runtime straight in as before.
 start_cache_build() {
   [[ -e build/runtime-settled ]] && return 0
   touch build/runtime-settled
@@ -89,6 +95,14 @@ runtime_place() {
   [[ -n "$place" ]] && echo "$place" || echo "simctl: $(runtime_mount)"
 }
 
+# Every simulator runtime mounted now, from mount(8) only: the cryptex mounts and CoreSimulator's own. An imported
+# runtime may mount under a name other than iOS_<build>, and another runtime's teardown can take the device down too.
+runtime_mounts() {
+  local mounts
+  mounts=$(mount | awk '$3 ~ /cryptexd\/mnt\/|CoreSimulator\/(Volumes|Cryptex)\// { printf "%s %s; ", $1, $3 }')
+  echo "${mounts:-none}"
+}
+
 # Waits until the runtime has stayed on its cryptex mount for 60 s after its move (and 10 min after the download at the
 # least, since the first move came 8 to 10 min after it), or, with no move by 15 min after the download, after that;
 # never later than 32 min after the download. SIMULATOR_RUNTIME_INSTALLED_AT is set by the
@@ -99,8 +113,13 @@ wait_for_runtime() {
   last=$(cat build/runtime-place.txt 2>/dev/null || true)
   now=$(runtime_place)
   if [[ -n "$last" && "$now" != "$last" ]]; then
-    moved=true
-    echo "Runtime moved since it was last seen: $now"
+    # From unmounted (simctl's answer) to mounted is the first mount, not a move.
+    if [[ "$last" == "simctl: "* ]]; then
+      echo "Runtime mounted since it was last seen: $now"
+    else
+      moved=true
+      echo "Runtime moved since it was last seen: $now"
+    fi
   fi
   last=$now
   if [[ -n "$installed" ]]; then
@@ -158,12 +177,23 @@ settle_simulator() {
     cat build/dyld-cache.log
   fi
   wait_for_runtime
+  # The copies of the runtime registered now (the workflow's helper, TT-260): a MobileAsset copy beside an imported one
+  # is what simdiskimaged's clean-up acts on.
+  if [[ -f "${RUNNER_TEMP:-}/runtime-copies.py" ]]; then
+    local copies
+    copies=$(python3 -I "$RUNNER_TEMP/runtime-copies.py" "$IOS_VERSION" 2>&1 || true)
+    echo "Registered copies of iOS $IOS_VERSION:"
+    echo "$copies"
+    if [[ "$copies" == *" asset "* && "$copies" == *" imported "* ]]; then
+      echo "::warning::A MobileAsset copy of iOS $IOS_VERSION is registered again beside the imported one."
+    fi
+  fi
   if ! boot_simulator; then
     xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
     boot_simulator || echo "::warning::The simulator did not finish booting."
   fi
   tail -n 2 build/bootstatus.log
-  echo "Booted on: $(runtime_mount)"
+  echo "Booted on: $(runtime_mounts)"
   echo "::endgroup::"
 }
 
@@ -219,15 +249,31 @@ watch_for_silence() {
   done
 }
 
+# Logs each change in the simulator runtimes' mounts while the tests run (mount(8) only, every 10 s): a teardown is one
+# way the device gets lost, though a quiet trace does not rule out a loss (run 695 lost it with no move seen).
+trace_runtime() {
+  local last now
+  last=$(runtime_mounts)
+  while sleep 10; do
+    now=$(runtime_mounts)
+    if [[ "$now" != "$last" ]]; then
+      echo "::warning::A simulator runtime moved during the tests: $now"
+      last=$now
+    fi
+  done
+}
+
 # A test that hangs fails after 10 min (xcodebuild's default allowance once timeouts are on) instead of running the job
 # into its limit, which cancels the step before anything below can say which test it was. Arguments go to
 # xcodebuild (the retry's -skip-testing).
 run_tests() {
-  local watcher
+  local watcher tracer
   rm -rf "$RESULT" build/tests-went-silent
   : > build/xcodebuild.log
   watch_for_silence &
   watcher=$!
+  trace_runtime &
+  tracer=$!
   status=0
   xcodebuild test-without-building \
     -project TrainTimes.xcodeproj \
@@ -238,8 +284,8 @@ run_tests() {
     -test-timeouts-enabled YES \
     "$@" \
     2>&1 | tee build/xcodebuild.log | "${FORMATTER[@]}" || status=$?
-  kill "$watcher" 2>/dev/null || true
-  wait "$watcher" 2>/dev/null || true
+  kill "$watcher" "$tracer" 2>/dev/null || true
+  wait "$watcher" "$tracer" 2>/dev/null || true
 }
 
 start_cache_build

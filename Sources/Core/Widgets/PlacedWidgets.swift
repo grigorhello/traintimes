@@ -3,21 +3,26 @@ import Foundation
 import WidgetKit
 
 /// One widget on the Home Screen, in StandBy or on the Lock Screen (TT-183, TT-184): which one, its own route when
-/// Edit widget shows A route with a From and a To, and its Show (TT-257, D131).
+/// Edit widget shows A route with a From and a To, and its Show (TT-257, D131). On medium and large (TT-258, D132):
+/// Another route's stations as `second`, and whether it shows two routes at all (the way back too).
 struct PlacedWidget: Equatable, Sendable {
     let kind: WidgetKind
     let route: WidgetFile.RouteKey?
     var mode: WidgetMode = .myTrains
+    var second: WidgetFile.RouteKey? = nil
+    var showsTwoRoutes = false
 }
 
 extension WidgetKind {
-    /// A placed widget by its WidgetKit kind and family: Next train's Lock Screen sizes go by their own names (TT-184).
+    /// A placed widget by its WidgetKit kind and family: Next train's Lock Screen sizes go by their own names (TT-184), and
+    /// Departures' large size too (TT-258).
     init?(kind: String, family: WidgetFamily) {
         guard let widget = WidgetKind(kind: kind) else { return nil }
         switch (widget, family) {
         case (.nextTrain, .accessoryRectangular): self = .lockRectangular
         case (.nextTrain, .accessoryCircular): self = .lockCircular
         case (.nextTrain, .accessoryInline): self = .lockInline
+        case (.departures, .systemLarge): self = .large
         default: self = widget
         }
     }
@@ -37,7 +42,13 @@ struct SystemPlacedWidgets: PlacedWidgetsProviding {
                 let placed = (try? result.get())?.compactMap { info -> PlacedWidget? in
                     guard let kind = WidgetKind(kind: info.kind, family: info.family) else { return nil }
                     let intent = info.widgetConfigurationIntent(of: TrainWidgetIntent.self)
-                    return PlacedWidget(kind: kind, route: intent?.route, mode: intent?.mode ?? .myTrains)
+                    // Only medium and large draw a second route; the provider asks the same.
+                    let second = info.family == .systemMedium || info.family == .systemLarge ? intent?.second : nil
+                    var other: WidgetFile.RouteKey?
+                    if case .route(let key) = second { other = key }
+                    return PlacedWidget(
+                        kind: kind, route: intent?.route, mode: intent?.mode ?? .myTrains, second: other, showsTwoRoutes: second != nil
+                    )
                 }
                 continuation.resume(returning: placed)
             }
@@ -57,7 +68,8 @@ struct PlacedWidgetRoutes: WidgetRoutesProviding {
 
     func routes() async throws -> [Route] {
         guard let placed = await widgets.widgets() else { throw Unreadable() }
-        let keys = placed.compactMap(\.route)
+        // Another route's stations too (D132), so its timetable is in the file; the way back is in its route's already.
+        let keys = placed.flatMap { [$0.route, $0.second].compactMap { $0 } }
         guard !keys.isEmpty else { return [] }
         let all = try await stations.stations()
         var routes: [Route] = []

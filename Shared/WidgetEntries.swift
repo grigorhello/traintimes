@@ -27,6 +27,22 @@ struct WidgetEntry: Equatable, Sendable {
         case noTrainsToday(header: Header, next: Train?)
         /// My trains (TT-257, D131): the saved trains, on any route.
         case myTrains(MyTrains)
+        /// A route with a second route beside it (TT-258, D132; medium and large only): each direction's next trains.
+        case pair(Pair)
+    }
+
+    /// Two directions at once (TT-258, D132), in the order the widget shows them: the widget's route and the way back (the
+    /// way back on top from 12 PM), or the widget's route and another one.
+    struct Pair: Equatable, Sendable {
+        /// Two, or one when the other has no train left in the file.
+        let ways: [Way]
+    }
+
+    /// One direction of a pair: its route and its next trains from this moment, on any day of the file.
+    struct Way: Equatable, Sendable {
+        let header: Header
+        /// Six at most (`WidgetEntryBuilder.aheadCount`), soonest first; never empty.
+        let trains: [Train]
     }
 
     /// The trains whose bell is on (a switched-on alert, D70), on every route in the file, at this moment.
@@ -47,6 +63,9 @@ struct WidgetEntry: Equatable, Sendable {
         /// The trains that leave after it in its direction on its service day, three at most: the medium's "Next" line and
         /// the small's "Then" when it is the only saved train.
         let after: [Train]
+
+        /// Its alert's days (TT-258, D132): the large widget's days row. Nil in a file written before TT-258.
+        var days: WidgetFile.SavedDays? = nil
 
         /// Its direction, by station ids.
         var route: WidgetFile.RouteKey { WidgetFile.RouteKey(fromId: header.from.id, toId: header.to.id) }
@@ -86,6 +105,8 @@ struct WidgetEntry: Equatable, Sendable {
         /// The trains that leave after the first one on its service day, in time order whatever has an alert, three at most:
         /// the medium's "Next" line (TT-257, D131; TT-183's Departures listed two).
         var later: [Train] = []
+        /// The next six trains from this moment in time order, on any day of the file: the large widget's rows (TT-258).
+        var ahead: [Train] = []
     }
 
     /// True while the widgets write a countdown: a train is still to leave today; in My trains, the first saved train is
@@ -94,8 +115,17 @@ struct WidgetEntry: Equatable, Sendable {
         switch state {
         case .trains(let trains): !trains.trains.isEmpty
         case .myTrains(let mine): mine.saved.first.map { $0.train.departure.timeIntervalSince(date) <= WidgetEntryBuilder.countdownSpan } ?? false
+        // A pair writes the minutes of each direction's trains of the day (TT-258, D132).
+        case .pair(let pair): pair.ways.contains { way in way.trains.first.map { countsDown($0) } ?? false }
         default: false
         }
+    }
+
+    /// A route's train is written as minutes (TT-258, D132): any train of the current service day, and one of the next
+    /// day within 2 h (`WidgetEntryBuilder.countdownSpan`); another day's is written as its day.
+    func countsDown(_ train: Train) -> Bool {
+        train.key.serviceDay <= ServiceDay(containing: date)
+            || train.departure.timeIntervalSince(date) <= WidgetEntryBuilder.countdownSpan
     }
 }
 
@@ -107,8 +137,10 @@ struct WidgetTimeline: Equatable, Sendable {
 }
 
 /// Builds a widget's entries from the widget file (TT-182, D107), pure Foundation so the extension and the tests share it.
-/// In: the file, the widget's route (nil is the app's open route), "Turn around at 12 PM", its Show (TT-257, D131) and now.
-/// My trains lists the saved trains while there is one to come, else shows the open route turned around at 12 PM.
+/// In: the file, the widget's route (nil is the app's open route), "Turn around at 12 PM", its Show (TT-257, D131), its
+/// second route (TT-258, D132: the medium and large sizes' Also show; nil elsewhere) and now.
+/// My trains lists the saved trains while there is one to come, else shows the open route turned around at 12 PM. A route
+/// with a second route shows both directions (`.pair`), whatever "Turn around at 12 PM" says.
 enum WidgetEntryBuilder {
     /// Turn-around on: From → To from 3 AM to 12 PM, To → From from 12 PM to 3 AM (D101).
     static let turnAroundHour = 12
@@ -117,6 +149,8 @@ enum WidgetEntryBuilder {
     static let yourTrainLead: TimeInterval = 2 * 60 * 60
     static let relevanceLead: TimeInterval = 30 * 60
     static let trainCount = 3
+    /// The large widget's rows for one route, and each direction's trains in a pair (TT-258, D132).
+    static let aheadCount = 6
     /// The last minute before a departure, when the countdown reads "now" (TT-183).
     static let leavingLead: TimeInterval = 60
     /// The countdown is text in each entry, so the timeline has an entry a minute while one shows (TT-183, D113: in a
@@ -130,14 +164,17 @@ enum WidgetEntryBuilder {
     static let horizon: TimeInterval = 3 * 60 * 60
 
     static func timeline(
-        file: WidgetFile?, route: WidgetFile.RouteKey?, turnsAround: Bool, mode: WidgetMode = .route, now: Date
+        file: WidgetFile?, route: WidgetFile.RouteKey?, turnsAround: Bool, mode: WidgetMode = .route,
+        second: WidgetSecondRoute? = nil, now: Date
     ) -> WidgetTimeline {
         let cutoff = ServiceDay(containing: now).adding(days: 1).date(hour: ServiceDay.cutoffHour, minute: 0)
         let end = min(cutoff, now.addingTimeInterval(horizon))
         func make(_ date: Date) -> WidgetEntry {
-            entry(file: file, route: route, turnsAround: turnsAround, mode: mode, at: date)
+            entry(file: file, route: route, turnsAround: turnsAround, mode: mode, second: second, at: date)
         }
-        let moments = [now] + changes(file: file, route: route, turnsAround: turnsAround, mode: mode, after: now, before: end)
+        let moments = [now] + changes(
+            file: file, route: route, turnsAround: turnsAround, mode: mode, second: second, after: now, before: end
+        )
         // Each whole minute of the next 2 h that is not a change already, kept where a countdown shows.
         let known = Set(moments)
         let firstMinute = (now.timeIntervalSince1970 / 60).rounded(.down) * 60 + 60
@@ -158,7 +195,8 @@ enum WidgetEntryBuilder {
 
     /// The entry at one moment.
     static func entry(
-        file: WidgetFile?, route: WidgetFile.RouteKey?, turnsAround: Bool, mode: WidgetMode = .route, at date: Date
+        file: WidgetFile?, route: WidgetFile.RouteKey?, turnsAround: Bool, mode: WidgetMode = .route,
+        second: WidgetSecondRoute? = nil, at date: Date
     ) -> WidgetEntry {
         guard let file else { return WidgetEntry(date: date, state: .notLoaded, relevance: 0, timeFormat: .device, mode: mode) }
         if mode == .myTrains, let mine = myTrains(file: file, at: date) {
@@ -166,6 +204,18 @@ enum WidgetEntryBuilder {
                 date: date, state: .myTrains(mine), relevance: savedRelevance(file: file, at: date), timeFormat: file.timeFormat,
                 mode: mode
             )
+        }
+        // A route with a second route (TT-258, D132): both directions while both are in the file and one has a train left;
+        // else the widget's route alone, as before.
+        if mode == .route, let second, let ways = pairWays(file: file, route: route, second: second, at: date) {
+            let pair = WidgetEntry.Pair(ways: ways.compactMap { shown in
+                let trains = shown.trains.filter { $0.departure > date }.prefix(aheadCount).map { train($0, shown) }
+                return trains.isEmpty ? nil : WidgetEntry.Way(header: shown.header, trains: trains)
+            })
+            if !pair.ways.isEmpty {
+                let relevance = ways.map { Self.relevance(file: file, shown: $0, at: date) }.max() ?? 0
+                return WidgetEntry(date: date, state: .pair(pair), relevance: relevance, timeFormat: file.timeFormat, mode: mode)
+            }
         }
         // A route, or My trains with no saved train to come: the widget's route, else the open route (My trains has none
         // of its own and keeps "Turn around at 12 PM" on).
@@ -216,9 +266,10 @@ enum WidgetEntryBuilder {
         let saved = next.map { item in
             let day = item.departure.serviceDay
             let after = item.shown.trains.filter { $0.serviceDay == day && $0.departure > item.departure.departure }
+            let days = item.departure.alertId.flatMap { id in file.alerts?.first { $0.id == id } }
             return WidgetEntry.Saved(
                 header: item.shown.header, train: train(item.departure, item.shown),
-                after: after.prefix(trainCount).map { train($0, item.shown) }
+                after: after.prefix(trainCount).map { train($0, item.shown) }, days: days
             )
         }
         var mine = WidgetEntry.MyTrains(saved: saved)
@@ -261,6 +312,33 @@ enum WidgetEntryBuilder {
         return Shown(key: key, header: WidgetEntry.Header(from: way.from, to: way.to, line: line, link: WidgetLink.route(key)), trains: trains)
     }
 
+    /// A pair's two directions at `date` (TT-258, D132): the widget's route (or the open route's morning way) and the way
+    /// back, the way back first from 12 PM; or the widget's route and another one, in that order. Nil when the file is past
+    /// its last day, the widget has no route, the second route is the first one, or either direction is not in the file
+    /// (the app has not written it yet): the widget then shows its route alone.
+    private static func pairWays(
+        file: WidgetFile, route: WidgetFile.RouteKey?, second: WidgetSecondRoute, at date: Date
+    ) -> [Shown]? {
+        guard ServiceDay(containing: date) <= file.lastDay, let keys = pairKeys(file: file, route: route, second: second, at: date)
+        else { return nil }
+        let ways = keys.compactMap { direction(file: file, route: $0, turnsAround: false, at: date) }
+        return ways.count == keys.count ? ways : nil
+    }
+
+    private static func pairKeys(
+        file: WidgetFile, route: WidgetFile.RouteKey?, second: WidgetSecondRoute, at date: Date
+    ) -> [WidgetFile.RouteKey]? {
+        guard let base = route ?? file.openRoute else { return nil }
+        switch second {
+        case .wayBack:
+            let day = ServiceDay(containing: date)
+            let afternoon = date >= day.date(hour: turnAroundHour, minute: 0)
+            return afternoon ? [base.reversed, base] : [base, base.reversed]
+        case .route(let other):
+            return other == base ? nil : [base, other]
+        }
+    }
+
     // MARK: - State
 
     private static func state(file: WidgetFile, shown: Shown, at date: Date) -> WidgetEntry.State {
@@ -282,6 +360,7 @@ enum WidgetEntryBuilder {
             three = Array(upcoming.prefix(trainCount - 1)) + [yours]
         }
         var trains = WidgetEntry.Trains(header: shown.header, trains: three.map { train($0, shown) })
+        trains.ahead = upcoming.prefix(aheadCount).map { train($0, shown) }
         if let first = upcoming.first {
             trains.later = upcoming.dropFirst().prefix { $0.serviceDay == first.serviceDay }.prefix(trainCount).map { train($0, shown) }
         }
@@ -339,10 +418,27 @@ enum WidgetEntryBuilder {
     /// My trains (TT-257, D131): each saved train's departure, the minute before it, 2 h before it (its countdown starts)
     /// and 30 min before it (the Lock Screen hands over), and 30 min before a usual time. Its direction's own departures in
     /// those 30 min fall on the countdown's minutes. After the last saved train to come leaves, the open route's changes.
+    ///
+    /// A pair (TT-258, D132): each departure of both directions and the minute before it, and 12 PM (the way back goes on
+    /// top). With a direction missing from the file, the widget's route alone, as before.
     private static func changes(
-        file: WidgetFile?, route: WidgetFile.RouteKey?, turnsAround: Bool, mode: WidgetMode, after start: Date, before end: Date
+        file: WidgetFile?, route: WidgetFile.RouteKey?, turnsAround: Bool, mode: WidgetMode, second: WidgetSecondRoute?,
+        after start: Date, before end: Date
     ) -> [Date] {
         guard let file else { return [] }
+        if mode == .route, let second, pairWays(file: file, route: route, second: second, at: start) != nil {
+            let noon = ServiceDay(containing: start).date(hour: turnAroundHour, minute: 0)
+            var moments = [noon]
+            for key in Set([noon, start].compactMap { pairKeys(file: file, route: route, second: second, at: $0) }.flatMap { $0 }) {
+                guard let shown = direction(file: file, route: key, turnsAround: false, at: start) else { continue }
+                for train in shown.trains {
+                    moments += [train.departure, train.departure.addingTimeInterval(-leavingLead)]
+                    if train.isAlerted { moments.append(train.departure.addingTimeInterval(-relevanceLead)) }
+                }
+                moments += usualMoments(file: file, key: key, around: start).map { $0.addingTimeInterval(-relevanceLead) }
+            }
+            return Array(Set(moments.filter { $0 > start && $0 < end })).sorted()
+        }
         var fallbackFrom = start
         var mine: [Date] = []
         if mode == .myTrains {

@@ -25,6 +25,9 @@ struct WidgetFile: Codable, Equatable, Sendable {
     /// Every station, and the ids of Your stations (the recent routes' stations), for the widget's station search (TT-183).
     var stations: [Stop]
     var yourStationIds: [String]
+    /// Each switched-on alert's days (TT-258, D132): the large widget's days row under its saved train. Nil in a file
+    /// written before TT-258 (the file stays version 1).
+    var alerts: [SavedDays]? = nil
 
     /// A direction between two stations, by id.
     struct RouteKey: Codable, Hashable, Sendable {
@@ -92,6 +95,15 @@ struct WidgetFile: Codable, Equatable, Sendable {
         var key: TripKey { TripKey(serviceDay: serviceDay, tripId: tripId) }
     }
 
+    /// An alert's days as the Alerts tab's card says them (TT-253, D129): the ISO weekdays a Repeat alert rings on (1 is
+    /// Monday), a one-day alert's own weekday (its ring), and the words ("Mon to Fri", "2 days", "Every Fri", "Once").
+    struct SavedDays: Codable, Hashable, Sendable {
+        var id: String
+        var weekdays: [Int]
+        var onceDay: Int?
+        var words: String
+    }
+
     /// A Repeat alert's usual train: its direction, minutes into the service day and ISO weekdays (1 is Monday).
     struct UsualTime: Codable, Hashable, Sendable {
         var route: RouteKey
@@ -137,20 +149,30 @@ enum WidgetMode: String, CaseIterable, Sendable {
     case route
 }
 
-/// The widgets by the names links and analytics use, and each one's WidgetKit kind: the Home Screen's two (TT-183) and
-/// Next train's three Lock Screen sizes (TT-184), which are the same WidgetKit widget under names of their own.
+/// A route widget's second route (TT-258, D132): Edit widget's Also show on the medium and large sizes. Nothing is nil.
+enum WidgetSecondRoute: Equatable, Sendable {
+    /// The widget's route the other way: on top from 12 PM.
+    case wayBack
+    /// Another route, below the widget's own.
+    case route(WidgetFile.RouteKey)
+}
+
+/// The widgets by the names links and analytics use, and each one's WidgetKit kind: the Home Screen's two (TT-183),
+/// Next train's three Lock Screen sizes (TT-184), which are the same WidgetKit widget under names of their own, and
+/// Departures' large size (TT-258, D132), told from the medium the same way.
 enum WidgetKind: String, CaseIterable, Sendable {
     case nextTrain = "next_train"
     case departures
     case lockRectangular = "lock_rectangular"
     case lockCircular = "lock_circular"
     case lockInline = "lock_inline"
+    case large
 
     /// The kind WidgetKit knows the widget by.
     var kind: String {
         switch self {
         case .nextTrain, .lockRectangular, .lockCircular, .lockInline: "NextTrain"
-        case .departures: "Departures"
+        case .departures, .large: "Departures"
         }
     }
 
@@ -158,11 +180,12 @@ enum WidgetKind: String, CaseIterable, Sendable {
     var isOnLockScreen: Bool {
         switch self {
         case .lockRectangular, .lockCircular, .lockInline: true
-        case .nextTrain, .departures: false
+        case .nextTrain, .departures, .large: false
         }
     }
 
-    /// The widget of a WidgetKit kind; a Lock Screen size is told from Next train by its family (`init(kind:family:)`).
+    /// The widget of a WidgetKit kind; a Lock Screen size and the large Departures are told from Next train and the medium
+    /// by their family (`init(kind:family:)`).
     init?(kind: String) {
         guard let match = [Self.nextTrain, .departures].first(where: { $0.kind == kind }) else { return nil }
         self = match

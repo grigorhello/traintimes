@@ -263,6 +263,16 @@ final class WidgetFileWriterTests: XCTestCase {
             file.usualTimes,
             [WidgetFile.UsualTime(route: WidgetFile.RouteKey(fromId: "OA", toId: "UN"), minutesIntoDay: 17 * 60 + 30, weekdays: [3])]
         )
+        // The large widget's days rows (TT-258, D132): the This-trip alert's own day as "Once", the Repeat alert's days;
+        // nothing for the switched-off one.
+        let ids = Dictionary(uniqueKeysWithValues: rig.rules.rules.map { ($0.kind == .repeating ? "repeat" : $0.paused ? "paused" : "once", $0.id) })
+        XCTAssertEqual(
+            Set(file.alerts ?? []),
+            [
+                WidgetFile.SavedDays(id: try XCTUnwrap(ids["once"]), weekdays: [], onceDay: 4, words: String(localized: "alerts.days.once")),
+                WidgetFile.SavedDays(id: try XCTUnwrap(ids["repeat"]), weekdays: [3], onceDay: nil, words: AlertDays.cardWords(of: [3]) ?? ""),
+            ]
+        )
     }
 
     /// My trains (TT-257, D131): each switched-on alert's route is in the file whatever route is open, and each saved

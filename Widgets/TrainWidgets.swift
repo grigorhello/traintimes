@@ -18,7 +18,8 @@ struct NextTrainWidget: Widget {
     }
 }
 
-/// Departures, medium (TT-183, revised Nov 13): the next train with its arrival, and the two after it.
+/// Departures (TT-183; two rows since TT-257, D131): medium, and large since TT-258 (D132): the saved trains under their
+/// routes with their days, or a route's trains, or two routes'.
 struct DeparturesWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: WidgetKind.departures.kind, intent: TrainWidgetIntent.self, provider: TrainWidgetProvider()) {
@@ -26,7 +27,7 @@ struct DeparturesWidget: Widget {
         }
         .configurationDisplayName("widget.departures.name")
         .description("widget.departures.description")
-        .supportedFamilies([.systemMedium])
+        .supportedFamilies([.systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }
 }
@@ -69,18 +70,23 @@ struct TrainWidgetProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: TrainWidgetIntent, in context: Context) async -> TrainWidgetEntry {
-        context.isPreview ? .sample : entries(for: configuration).entries.first.map { TrainWidgetEntry(entry: $0) } ?? .sample
+        context.isPreview
+            ? .sample
+            : entries(for: configuration, family: context.family).entries.first.map { TrainWidgetEntry(entry: $0) } ?? .sample
     }
 
     func timeline(for configuration: TrainWidgetIntent, in context: Context) async -> Timeline<TrainWidgetEntry> {
-        let timeline = entries(for: configuration)
+        let timeline = entries(for: configuration, family: context.family)
         return Timeline(entries: timeline.entries.map { TrainWidgetEntry(entry: $0) }, policy: .after(timeline.reloadAt))
     }
 
-    private func entries(for configuration: TrainWidgetIntent) -> WidgetTimeline {
+    /// Medium and large take Also show's second route (D132); small and the Lock Screen keep one.
+    private func entries(for configuration: TrainWidgetIntent, family: WidgetFamily) -> WidgetTimeline {
         let file = WidgetFile.containerFileURL.flatMap { WidgetFile.read(from: $0) }
+        let second = family == .systemMedium || family == .systemLarge ? configuration.second : nil
         return WidgetEntryBuilder.timeline(
-            file: file, route: configuration.route, turnsAround: configuration.turnsAround, mode: configuration.mode, now: .now
+            file: file, route: configuration.route, turnsAround: configuration.turnsAround, mode: configuration.mode,
+            second: second, now: .now
         )
     }
 }
@@ -123,7 +129,11 @@ struct TrainWidgetEntryView: View {
     /// The Home Screen and StandBy.
     @ViewBuilder
     private var home: some View {
-        if widget == .departures {
+        if widget == .departures, family == .systemLarge {
+            let model = LargeContent(entry.entry)
+            LargeWidgetView(content: model)
+                .widgetURL(model.link)
+        } else if widget == .departures {
             let model = DeparturesContent(entry.entry)
             DeparturesWidgetView(content: model)
                 .widgetURL(model.link)

@@ -338,10 +338,12 @@ extension AnalyticsEvent {
 
     /// The placed widgets, when their counts change (`WidgetsPlacedCount`): the Home Screen's two, Next train's three Lock
     /// Screen sizes together as `lock` (TT-184), and how many of them all show My trains and A route (TT-257).
-    static func widgetsPlaced(nextTrain: Int, departures: Int, lock: Int, myTrains: Int, route: Int) -> Self {
+    static func widgetsPlaced(
+        nextTrain: Int, departures: Int, lock: Int, myTrains: Int, route: Int, large: Int = 0, twoRoutes: Int = 0
+    ) -> Self {
         Self("widgets_placed", [
             "next_train": .int(nextTrain), "departures": .int(departures), "lock": .int(lock), "my_trains": .int(myTrains),
-            "route": .int(route),
+            "route": .int(route), "large": .int(large), "two_routes": .int(twoRoutes),
         ])
     }
 

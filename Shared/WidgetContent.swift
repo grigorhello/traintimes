@@ -74,7 +74,7 @@ struct WidgetMessage: Equatable, Sendable {
     /// The message for an entry with no trains; nil while it has some. Departures adds when the first train arrives.
     init?(_ entry: WidgetEntry, formatter: any TimeFormatting, addsArrival: Bool) {
         switch entry.state {
-        case .trains, .myTrains:
+        case .trains, .myTrains, .pair:
             return nil
         case .notLoaded:
             title = String(localized: "widget.not_loaded.title")
@@ -129,6 +129,7 @@ extension WidgetEntry {
         case .outOfDate(let header), .noMoreTrainsTonight(let header, _, _), .noTrainsToday(let header, _): header
         case .trains(let trains): trains.header
         case .myTrains(let mine): mine.saved.first?.header
+        case .pair(let pair): pair.ways.first?.header
         }
     }
 
@@ -279,13 +280,18 @@ enum WidgetWhen: Equatable, Sendable {
     case countdown(String)
     case day(String)
 
-    init(_ train: WidgetEntry.Train, at date: Date, fullWeekday: Bool) {
+    /// `countsAllDay`: a route's train (TT-258, D132), its minutes all through its own service day (`WidgetEntry.countsDown`),
+    /// as A route's first train always was; a saved train's from 2 h before.
+    init(_ train: WidgetEntry.Train, at date: Date, fullWeekday: Bool, countsAllDay: Bool = false) {
         let lead = train.departure.timeIntervalSince(date)
         if lead <= WidgetEntryBuilder.leavingLead {
             self = .now
             return
         }
-        if lead <= WidgetEntryBuilder.countdownSpan {
+        let countsDown = countsAllDay
+            ? train.key.serviceDay <= ServiceDay(containing: date) || lead <= WidgetEntryBuilder.countdownSpan
+            : lead <= WidgetEntryBuilder.countdownSpan
+        if countsDown {
             self = .countdown(WidgetCountdown.minutes(from: date, to: train.departure))
             return
         }
@@ -309,6 +315,15 @@ enum WidgetWhen: Equatable, Sendable {
     var day: String? {
         if case .day(let day) = self { day } else { nil }
     }
+
+    /// "in 11 min", "now" or the day, in one line: the large widget's "+2 more" detail.
+    var text: String {
+        switch self {
+        case .now: String(localized: "widget.now")
+        case .countdown(let minutes): String(format: String(localized: "widget.lock.in"), minutes)
+        case .day(let day): day
+        }
+    }
 }
 
 extension WidgetMessage {
@@ -321,7 +336,9 @@ extension WidgetMessage {
 /// Departures, medium (TT-257, D131; board "Commute first" 6): two train rows, each the route with its line and the bell of
 /// a saved train, the minutes or the day, and the time with its arrival. My trains: the next saved train of each of two
 /// routes; with saved trains on one route only, its next two; with one saved train, it and a "Next" line of the trains
-/// after it. A route (and My trains with no saved train): the next train and "Next" with the three after it that day.
+/// after it. A route (and My trains with no saved train): the next train and "Next" with the three after it that day, or
+/// "First" and the next day's first train when it is the day's last (TT-258). A route with a second route (TT-258, D132):
+/// each direction's next train with the two after it that day in the arrival's place.
 struct DeparturesContent: Equatable, Sendable {
     /// The route over a message; the rows carry their own.
     let header: WidgetHeaderContent?
@@ -344,6 +361,8 @@ struct DeparturesContent: Equatable, Sendable {
         case row(Row)
         /// "Next 8:06 8:28 8:58": the trains after the first row's on its service day, three at most.
         case next([Later])
+        /// "First 5:43 AM": the first row's train is the day's last, so the next day's first train (TT-258).
+        case first(Later)
     }
 
     struct Row: Equatable, Sendable {
@@ -355,6 +374,8 @@ struct DeparturesContent: Equatable, Sendable {
         let isExpress: Bool
         /// "8:38", no AM or PM.
         let arrival: String
+        /// A route beside another (TT-258, D132): the two trains after it that day ("8:06", "8:28"), in the arrival's place.
+        var nextTimes: [String] = []
         /// The minutes ("in 11 min"), "now", or the day.
         let when: WidgetWhen
         /// The first row: its minutes in the accent. Every other word at the right is ink secondary.
@@ -384,6 +405,19 @@ struct DeparturesContent: Equatable, Sendable {
             trains.isEmpty ? nil : .next(trains.map { Later(time: formatter.railTime($0.departure), link: entry.tagged($0.link, from: .departures)) })
         }
         switch entry.state {
+        case .pair(let pair) where !pair.ways.isEmpty:
+            func wayRow(_ way: WidgetEntry.Way, isLead: Bool) -> Row {
+                let train = way.trains[0]
+                var made = row(
+                    way.header, train, when: WidgetWhen(train, at: entry.date, fullWeekday: false, countsAllDay: true), isLead: isLead
+                )
+                made.nextTimes = way.trains.dropFirst().prefix { $0.key.serviceDay == train.key.serviceDay }.prefix(2)
+                    .map { formatter.railTime($0.departure) }
+                return made
+            }
+            header = nil
+            link = entry.routeLink(from: .departures)
+            body = .rows(Rows(first: wayRow(pair.ways[0], isLead: true), second: pair.ways.dropFirst().first.map { .row(wayRow($0, isLead: false)) }))
         case .myTrains(let mine) where !mine.saved.isEmpty:
             let first = mine.saved[0]
             let others = mine.saved.dropFirst()
@@ -409,12 +443,170 @@ struct DeparturesContent: Equatable, Sendable {
             let when: WidgetWhen = entry.isLeaving(train) ? .now : .countdown(WidgetCountdown.minutes(from: entry.date, to: train.departure))
             header = WidgetHeaderContent(trains.header)
             link = entry.routeLink(from: .departures)
-            body = .rows(Rows(first: row(trains.header, train, when: when, isLead: true), second: next(trains.later)))
+            // The day's last train: the next day's first in the lower half rather than nothing (TT-258).
+            let first = trains.later.isEmpty ? trains.nextDayFirst ?? trains.trains.dropFirst().first : nil
+            let second = first.map { Second.first(Later(time: formatter.time($0.departure), link: entry.tagged($0.link, from: .departures))) }
+            body = .rows(Rows(first: row(trains.header, train, when: when, isLead: true), second: second ?? next(trains.later)))
         default:
             header = entry.header.map(WidgetHeaderContent.init)
             link = entry.routeLink(from: .departures)
             let message = WidgetMessage(entry, formatter: formatter, addsArrival: true)
             body = .message(message ?? WidgetMessage(title: String(localized: "widget.not_loaded.title"), detail: nil))
+        }
+    }
+}
+
+/// Departures, large (TT-258, D132; boards "Commute first" 2 and 6): trains under their routes. My trains: "My trains" over
+/// the four saved trains that leave soonest, grouped by route (the route of the next one on top), each with its alert's
+/// days, then "+2 more" with the soonest hidden train's line and day. A route with a second route: each direction's next
+/// three trains; one route: its next six. Messages keep the medium's layout.
+struct LargeContent: Equatable, Sendable {
+    /// The saved trains the large lists at most; the rest are counted.
+    static let savedRows = 4
+    /// A pair's trains per direction.
+    static let pairRows = 3
+    /// The large's room for saved trains on the iPhone 17 Pro, in points: about 368 pt tall, less its margins (15 and 14),
+    /// the title (22) and the "+2 more" line (17), with a little to spare. A saved train's row is 52 pt with its days, a
+    /// route's marks 32 with the gap above them, so four rows fit under two routes and a third route takes a row's place.
+    static let savedRoom: CGFloat = 298
+    /// The "+2 more" line, room the last saved train may use since no line follows it: four trains on three routes fit.
+    static let moreHeight: CGFloat = 17
+    static let savedRowHeight: CGFloat = 52
+    static let sectionHeight: CGFloat = 32
+    /// A route's row, with no days (24 pt times).
+    static let routeRowHeight: CGFloat = 38
+
+    let body: Body
+    /// A tap outside the trains: the Alerts tab in My trains, else Schedule on the (first) route.
+    let link: URL
+
+    enum Body: Equatable, Sendable {
+        /// `title`: the bell and "My trains" on top. `more`: the saved trains left out.
+        case sections([Section], title: Bool, more: More?)
+        case message(header: WidgetHeaderContent?, WidgetMessage)
+    }
+
+    /// A route's marks and line tile over its trains.
+    struct Section: Equatable, Sendable, Identifiable {
+        let header: WidgetHeaderContent
+        let rows: [Row]
+
+        var id: String { "\(header.from)>\(header.to)>\(rows.first?.link.absoluteString ?? "")" }
+    }
+
+    struct Row: Equatable, Sendable, Identifiable {
+        let time: WidgetClock
+        let isExpress: Bool
+        /// "8:38", no AM or PM.
+        let arrival: String
+        let when: WidgetWhen
+        /// The first row: its minutes in the accent.
+        let isLead: Bool
+        /// A saved train's days row; nil on a route's rows, which are shorter (24 pt times).
+        let days: Days?
+        /// Trip details for the train.
+        let link: URL
+
+        var id: URL { link }
+    }
+
+    /// The Alerts tab card's days (TT-253): seven dots from Monday and the words.
+    struct Days: Equatable, Sendable {
+        enum Dot: Equatable, Sendable {
+            case off, on
+            /// A one-day alert's own day.
+            case ring
+        }
+
+        let dots: [Dot]
+        let words: String
+
+        init(_ days: WidgetFile.SavedDays) {
+            dots = (1...7).map { day in
+                days.weekdays.contains(day) ? .on : days.onceDay == day ? .ring : .off
+            }
+            words = days.words
+        }
+    }
+
+    /// "+2 more" and "Lakeshore East, Sat": how many saved trains are left out, and the soonest one's line and day.
+    struct More: Equatable, Sendable {
+        let count: String
+        let detail: String?
+    }
+
+    init(_ entry: WidgetEntry) {
+        let formatter = TimeFormatter(format: entry.timeFormat)
+        func row(_ train: WidgetEntry.Train, when: WidgetWhen, isLead: Bool, days: Days?) -> Row {
+            Row(
+                time: WidgetClock(train.departure, formatter: formatter), isExpress: train.isExpress,
+                arrival: formatter.railTime(train.arrival), when: when, isLead: isLead, days: days,
+                link: entry.tagged(train.link, from: .large)
+            )
+        }
+        func routeRows(_ trains: [WidgetEntry.Train], leads: Bool) -> [Row] {
+            trains.enumerated().map { index, train in
+                row(
+                    train, when: WidgetWhen(train, at: entry.date, fullWeekday: false, countsAllDay: true),
+                    isLead: leads && index == 0, days: nil
+                )
+            }
+        }
+        switch entry.state {
+        case .myTrains(let mine) where !mine.saved.isEmpty:
+            var groups: [(route: WidgetFile.RouteKey, header: WidgetEntry.Header, rows: [Row])] = []
+            var used: CGFloat = 0
+            var listed = 0
+            for (index, saved) in mine.saved.prefix(Self.savedRows).enumerated() {
+                // Soonest first while they fit: a train that would not stops the list, so none after it jumps ahead.
+                let isNewRoute = !groups.contains { $0.route == saved.route }
+                let cost = Self.savedRowHeight + (isNewRoute ? Self.sectionHeight : 0)
+                let room = Self.savedRoom + (index == mine.saved.count - 1 ? Self.moreHeight : 0)
+                guard used + cost <= room else { break }
+                used += cost
+                listed += 1
+                let made = row(
+                    saved.train, when: WidgetWhen(saved.train, at: entry.date, fullWeekday: false), isLead: index == 0,
+                    days: saved.days.map(Days.init)
+                )
+                if let group = groups.firstIndex(where: { $0.route == saved.route }) {
+                    groups[group].rows.append(made)
+                } else {
+                    groups.append((saved.route, saved.header, [made]))
+                }
+            }
+            let hidden = mine.saved.dropFirst(listed)
+            let more = hidden.first.map { first -> More in
+                let day = WidgetWhen(first.train, at: entry.date, fullWeekday: false).text
+                let detail = first.header.line.map { String(format: String(localized: "widget.large.more_detail"), $0.name, day) } ?? day
+                return More(count: String(format: String(localized: "widget.large.more"), hidden.count), detail: detail)
+            }
+            body = .sections(
+                groups.map { Section(header: WidgetHeaderContent($0.header), rows: $0.rows) }, title: true, more: more
+            )
+            link = entry.tagged(WidgetLink.alerts(), from: .large)
+        case .pair(let pair) where !pair.ways.isEmpty:
+            body = .sections(
+                pair.ways.enumerated().map { index, way in
+                    Section(header: WidgetHeaderContent(way.header), rows: routeRows(Array(way.trains.prefix(Self.pairRows)), leads: index == 0))
+                },
+                title: false, more: nil
+            )
+            link = entry.routeLink(from: .large)
+        case .trains(let trains) where !trains.trains.isEmpty:
+            let ahead = trains.ahead.isEmpty ? trains.trains : trains.ahead
+            body = .sections(
+                [Section(header: WidgetHeaderContent(trains.header), rows: routeRows(Array(ahead.prefix(WidgetEntryBuilder.aheadCount)), leads: true))],
+                title: false, more: nil
+            )
+            link = entry.routeLink(from: .large)
+        default:
+            let message = WidgetMessage(entry, formatter: formatter, addsArrival: true)
+            body = .message(
+                header: entry.header.map(WidgetHeaderContent.init),
+                message ?? WidgetMessage(title: String(localized: "widget.not_loaded.title"), detail: nil)
+            )
+            link = entry.routeLink(from: .large)
         }
     }
 }

@@ -328,6 +328,7 @@ final class LockWidgetContentTests: XCTestCase {
         XCTAssertEqual(WidgetKind(kind: "NextTrain", family: .accessoryCircular), .lockCircular)
         XCTAssertEqual(WidgetKind(kind: "NextTrain", family: .accessoryInline), .lockInline)
         XCTAssertEqual(WidgetKind(kind: "Departures", family: .systemMedium), .departures)
+        XCTAssertEqual(WidgetKind(kind: "Departures", family: .systemLarge), .large)
         XCTAssertNil(WidgetKind(kind: "RideActivity", family: .accessoryCircular))
         XCTAssertEqual(WidgetKind.lockRectangular.rawValue, "lock_rectangular")
         XCTAssertEqual(WidgetKind.lockCircular.rawValue, "lock_circular")
@@ -356,6 +357,7 @@ final class LockWidgetContentTests: XCTestCase {
         XCTAssertEqual(recorder.events.last, .widgetsPlaced(nextTrain: 1, departures: 0, lock: 2, myTrains: 3, route: 0))
         XCTAssertEqual(recorder.events.last?.properties, [
             "next_train": .int(1), "departures": .int(0), "lock": .int(2), "my_trains": .int(3), "route": .int(0),
+            "large": .int(0), "two_routes": .int(0),
         ])
         count.report([small, PlacedWidget(kind: .lockRectangular, route: nil), PlacedWidget(kind: .lockCircular, route: nil)])
         XCTAssertEqual(recorder.events.count, 2)

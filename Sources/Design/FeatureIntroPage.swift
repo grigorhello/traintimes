@@ -57,6 +57,7 @@ struct FeatureIntroPage<Scene: View, Trailing: View, Controls: View>: View {
                     VStack(alignment: .leading, spacing: 0) {
                         stage(position)
                             .stagedEntrance(rise: 14, scale: 0.97, on: SettingsMotion.rise, delay: 0.06)
+                            .padding(.top, TTSpace.s4)
                         bars(position)
                             .padding(.top, TTSpace.s4)
                         caption(position)

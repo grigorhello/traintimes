@@ -1,0 +1,392 @@
+import SwiftUI
+
+// The scenes of the features' pages and of Settings' film (TT-262, D134; boards 34 to 37), drawn from the app's own pieces
+// (the route card, the bell and its capsule, the rail, the Lock Screen card) on Oakville to Union and the 5:13 PM train. One
+// thing moves at a time; `progress` runs 0 to 1 over a step's 3 s, and 1 is the step's last frame, where a scene rests.
+
+/// The names and times every scene uses: Oakville to Union, the 5:13 PM train arriving 5:43 PM.
+enum IntroSceneData {
+    static var from: String { shortName(of: "OA", on: "LW") ?? "Oakville" }
+    static var to: String { StationNames.short(GONetwork.union.name) }
+    static var line: Line { GONetwork.line("LW")?.line ?? Line(id: "LW", name: "Lakeshore West", colorHex: nil) }
+
+    /// A clock time on an ordinary Thursday in Toronto.
+    static func time(_ hour: Int, _ minute: Int) -> Date {
+        ServiceDay(year: 2026, month: 11, day: 5).date(hour: hour, minute: minute)
+    }
+
+    private static func shortName(of id: String, on line: String) -> String? {
+        GONetwork.line(line)?.stations.first { $0.id == id }.map { StationNames.short($0.name) }
+    }
+}
+
+/// A card standing on the stage: the surface with the card shadow in light, raised in dark.
+private struct SceneCard: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    var radius: CGFloat = TTRadius.lg
+
+    func body(content: Content) -> some View {
+        content
+            .background(colorScheme == .dark ? TTColor.surfaceRaised : TTColor.surface, in: RoundedRectangle(cornerRadius: radius))
+            .shadow(color: TTColor.ink.opacity(colorScheme == .dark ? 0 : 0.10), radius: 14, y: 6)
+    }
+}
+
+/// The capsule Schedule shows under the route card or a bell, dark in both appearances as on the boards: the words, then
+/// the action in the accent.
+private struct SceneCapsule: View {
+    let words: String
+    let action: LocalizedStringKey
+    var fingerShown = 0.0
+    var press = 0.0
+
+    var body: some View {
+        HStack(spacing: TTSpace.s3) {
+            Text(verbatim: words).foregroundStyle(TTColor.ink)
+            Text(action)
+                .foregroundStyle(TTColor.accent)
+                .overlay { IntroFinger(shown: fingerShown, press: press) }
+        }
+        .font(TTFont.badgeLarge)
+        .lineLimit(1)
+        .padding(.horizontal, 18)
+        .frame(height: 40)
+        .background(TTColor.capsuleGlass, in: Capsule())
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// A station's ring on a rail: the accent where the ride starts, grey at the other end.
+private struct SceneRing: View {
+    var isStart = false
+
+    var body: some View {
+        Circle()
+            .strokeBorder(isStart ? TTColor.accent : TTColor.inkSecondary, lineWidth: 3)
+            .background(Circle().fill(TTColor.surface))
+            .frame(width: 18, height: 18)
+    }
+}
+
+/// The phone's place, iOS's blue dot with its white rim.
+private struct SceneLocationDot: View {
+    var body: some View {
+        Circle()
+            // The system's location blue: the dot every map draws for the phone, not a colour of the app's own.
+            .fill(Color.blue)
+            .frame(width: 13, height: 13)
+            .overlay(Circle().strokeBorder(.white, lineWidth: 2.5))
+            .shadow(color: Color.blue.opacity(0.35), radius: 6)
+    }
+}
+
+// MARK: Nearest station first
+
+/// The route card, its names trading rows as the route turns (`turn` 0 to 1) and the arrow arriving on From (`arrow`).
+struct SceneRouteCard: View {
+    var turn = 1.0
+    var arrow = 1.0
+    private let rowHeight: CGFloat = 52
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // The markers: From's ring giving way to the arrow, the dots, To's ring.
+            VStack(spacing: 0) {
+                ZStack {
+                    Circle().strokeBorder(TTColor.inkTertiary, lineWidth: 2).frame(width: 12, height: 12).opacity(1 - arrow)
+                    Image(systemName: "location.fill")
+                        .font(TTFont.badge)
+                        .foregroundStyle(TTColor.accent)
+                        .scaleEffect(0.6 + 0.4 * arrow)
+                        .opacity(arrow)
+                }
+                .frame(height: rowHeight)
+                VStack(spacing: 4) {
+                    ForEach(0 ..< 4, id: \.self) { _ in Circle().fill(TTColor.inkTertiary).frame(width: 2, height: 2) }
+                }
+                .frame(height: 0)
+                Circle().strokeBorder(TTColor.inkTertiary, lineWidth: 2).frame(width: 12, height: 12).frame(height: rowHeight)
+            }
+            .frame(width: 20)
+            .padding(.leading, TTSpace.s4)
+
+            Rectangle().fill(TTColor.hairline).frame(height: 1).padding(.leading, 48).offset(y: rowHeight)
+
+            // Union stood on top before the turn, Oakville under it; they trade rows on the turn.
+            name(IntroSceneData.to).offset(y: rowHeight * turn)
+            name(IntroSceneData.from).offset(y: rowHeight * (1 - turn))
+        }
+        .frame(width: 262, height: rowHeight * 2, alignment: .topLeading)
+        .clipped()
+        .modifier(SceneCard())
+    }
+
+    private func name(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(TTFont.headline)
+            .foregroundStyle(TTColor.ink)
+            .frame(height: rowHeight)
+            .padding(.leading, 48)
+    }
+}
+
+/// Nearest station first's three steps (board 37): where you are, the route turning, Undo.
+struct NearestStationScene: View {
+    let step: Int
+    let progress: Double
+
+    var body: some View {
+        switch step {
+        case 0: whereYouAre
+        case 1: SceneRouteCard(turn: IntroBeat.at(progress, from: 0.22, to: 0.52), arrow: IntroBeat.at(progress, from: 0.52, to: 0.70))
+        default: undo
+        }
+    }
+
+    /// The phone's dot moves towards Oakville, then "Oakville is closer".
+    private var whereYouAre: some View {
+        let near = IntroBeat.at(progress, from: 0.08, to: 0.5)
+        let closer = IntroBeat.at(progress, from: 0.56, to: 0.72)
+        return GeometryReader { proxy in
+            let left: CGFloat = 52, right = proxy.size.width - 52, lineY: CGFloat = 140
+            ZStack(alignment: .topLeading) {
+                Text(verbatim: String(format: String(localized: "intro.nearest.closer"), IntroSceneData.from))
+                    .font(TTFont.badgeLarge)
+                    .foregroundStyle(TTColor.accent)
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .background(TTColor.accentSoft, in: Capsule())
+                    .scaleEffect(0.8 + 0.2 * closer)
+                    .opacity(closer)
+                    .frame(width: proxy.size.width)
+                    .offset(y: 26)
+                Capsule().fill(TTColor.hairline).frame(width: right - left, height: 4).offset(x: left, y: lineY - 2)
+                SceneRing(isStart: true).position(x: left, y: lineY)
+                SceneRing().position(x: right, y: lineY)
+                label(IntroSceneData.from).position(x: left, y: lineY + 26)
+                label(IntroSceneData.to).position(x: right, y: lineY + 26)
+                SceneLocationDot()
+                    .position(x: left + (right - left) * (0.62 - 0.52 * near), y: 104)
+            }
+        }
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(verbatim: text).font(TTFont.badge).foregroundStyle(TTColor.ink).fixedSize()
+    }
+
+    /// The route as it turned, then "Now from Oakville" with Undo, and the finger tapping it.
+    private var undo: some View {
+        let capsule = IntroBeat.at(progress, from: 0.08, to: 0.3)
+        return VStack(spacing: 30) {
+            SceneRouteCard()
+            SceneCapsule(
+                words: String(format: String(localized: "direction.capsule.turned"), IntroSceneData.from),
+                action: "button.undo",
+                fingerShown: IntroBeat.at(progress, from: 0.5, to: 0.62),
+                press: IntroBeat.press(progress, from: 0.68, to: 0.86)
+            )
+            .offset(y: 12 * (1 - capsule))
+            .opacity(capsule)
+        }
+    }
+}
+
+// MARK: Ride starts by itself
+
+/// Ride starts by itself's three steps (board 35): the bell, the ride starting, the Lock Screen.
+struct RideStartsScene: View {
+    let step: Int
+    let progress: Double
+    @Environment(\.timeFormatter) private var formatter
+
+    var body: some View {
+        switch step {
+        case 0: saveYourTrain
+        case 1: SceneRide(progress: progress)
+        default: lockScreen
+        }
+    }
+
+    /// The train's card, the finger on its bell, the bell turning on and "Alert on" with Repeat.
+    private var saveYourTrain: some View {
+        let finger = IntroBeat.at(progress, from: 0.18, to: 0.3)
+        let press = IntroBeat.press(progress, from: 0.34, to: 0.5)
+        let on = progress >= 0.42
+        let capsule = IntroBeat.at(progress, from: 0.54, to: 0.72)
+        let departs = IntroSceneData.time(17, 13)
+        return VStack(spacing: 28) {
+            HStack(spacing: TTSpace.s3) {
+                VStack(alignment: .leading, spacing: 4) {
+                    timeText(departs)
+                    Text(verbatim: [
+                        String(format: String(localized: "schedule.route_title"), IntroSceneData.from, IntroSceneData.to),
+                        String(localized: "status.on_time"),
+                    ].joined(separator: " · "))
+                        .font(TTFont.footnote)
+                        .foregroundStyle(TTColor.inkSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: on ? "bell.fill" : "bell")
+                    .font(TTFont.headline)
+                    .foregroundStyle(on ? TTColor.onAccent : TTColor.inkSecondary)
+                    .frame(width: 44, height: 44)
+                    .background(on ? TTColor.accent : TTColor.surfaceRaised, in: Circle())
+                    .settingsPop(trigger: on, from: 0.8)
+                    .overlay { IntroFinger(shown: finger, press: press) }
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 14)
+            .frame(width: 290, height: 84)
+            .modifier(SceneCard())
+            SceneCapsule(words: String(localized: "button.alert_on"), action: "button.repeat")
+                .offset(y: 12 * (1 - capsule))
+                .opacity(capsule)
+        }
+    }
+
+    /// "5:13" with a small "PM" where the format has one.
+    private func timeText(_ date: Date) -> some View {
+        let full = formatter.time(date)
+        let clock = formatter.railTime(date)
+        let period = full.dropFirst(clock.count).trimmingCharacters(in: .whitespaces)
+        return HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(verbatim: clock).font(TTFont.stripMinutes).monospacedDigit()
+            if !period.isEmpty { Text(verbatim: period).font(TTFont.badge) }
+        }
+        .foregroundStyle(TTColor.ink)
+    }
+
+    /// The Lock Screen: the clock over the ride's card, the minutes going down one and the card buzzing before your stop.
+    private var lockScreen: some View {
+        let later = progress >= 0.5
+        let now = IntroSceneData.time(17, later ? 20 : 19)
+        let arrives = IntroSceneData.time(17, 43)
+        let minutes = Int(arrives.timeIntervalSince(now) / 60)
+        let travelled = 0.42 + 0.08 * IntroBeat.at(progress, from: 0.3, to: 0.7)
+        let buzz = IntroBeat.press(progress, from: 0.74, to: 0.9)
+        return VStack(spacing: TTSpace.s4) {
+            Text(verbatim: formatter.railTime(now))
+                .font(TTFont.introClock)
+                .monospacedDigit()
+                .foregroundStyle(TTColor.ink)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            LineTile(line: IntroSceneData.line, kind: .widgetSmall)
+                            Text(verbatim: String(format: String(localized: "intro.lock.to"), IntroSceneData.to))
+                                .font(TTFont.footnote)
+                        }
+                        Text(verbatim: TimeFormatter.duration(minutes: minutes))
+                            .font(TTFont.widgetTime)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("depart.arrivesLabel").font(TTFont.footnote).foregroundStyle(TTColor.inkSecondary)
+                        Text(verbatim: formatter.time(arrives)).font(TTFont.badgeLarge).monospacedDigit()
+                    }
+                }
+                SceneProgressRail(travelled: travelled)
+            }
+            .foregroundStyle(TTColor.ink)
+            .padding(TTSpace.s4)
+            .frame(width: 300)
+            .background(TTColor.canvas, in: RoundedRectangle(cornerRadius: 22))
+            .environment(\.colorScheme, .dark)
+            .rotationEffect(.degrees(2.5 * sin(buzz * .pi * 4)))
+        }
+    }
+}
+
+/// The Lock Screen card's line: the stops as small rings, the part travelled in the accent.
+private struct SceneProgressRail: View {
+    let travelled: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(TTColor.inkTertiary.opacity(0.6)).frame(height: 3)
+                Capsule().fill(TTColor.accent).frame(width: width * travelled, height: 3)
+                ForEach(0 ..< 4, id: \.self) { index in
+                    Circle()
+                        .strokeBorder(TTColor.ink.opacity(0.8), lineWidth: 1.5)
+                        .background(Circle().fill(TTColor.canvas))
+                        .frame(width: 8, height: 8)
+                        .position(x: 4 + (width - 8) * Double(index) / 3, y: 4)
+                }
+            }
+            .frame(height: 8)
+        }
+        .frame(height: 8)
+    }
+}
+
+/// "You’re on board" over the rail, the train and the phone's dot leaving Oakville together. Also the film's slide.
+struct SceneRide: View {
+    let progress: Double
+
+    var body: some View {
+        let mark = IntroBeat.at(progress, from: 0.06, to: 0.22)
+        let moved = 0.08 + 0.7 * IntroBeat.at(progress, from: 0.18, to: 0.96)
+        return GeometryReader { proxy in
+            let left: CGFloat = 52, right = proxy.size.width - 52, lineY: CGFloat = 150
+            let trainX = left + (right - left) * moved
+            ZStack(alignment: .topLeading) {
+                OnBoardMark()
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .background(TTColor.accentSoft, in: Capsule())
+                    .scaleEffect(0.8 + 0.2 * mark)
+                    .opacity(mark)
+                    .frame(width: proxy.size.width)
+                    .offset(y: 22)
+                Capsule().fill(TTColor.hairline).frame(width: right - left, height: 4).offset(x: left, y: lineY - 2)
+                Capsule().fill(TTColor.accent).frame(width: trainX - left, height: 4).offset(x: left, y: lineY - 2)
+                SceneRing(isStart: true).position(x: left, y: lineY)
+                SceneRing().position(x: right, y: lineY)
+                Text(verbatim: IntroSceneData.from).font(TTFont.badge).foregroundStyle(TTColor.inkSecondary).fixedSize()
+                    .position(x: left, y: lineY + 24)
+                Text(verbatim: IntroSceneData.to).font(TTFont.badge).foregroundStyle(TTColor.inkSecondary).fixedSize()
+                    .position(x: right, y: lineY + 24)
+                TrainGlyph()
+                    .fill(TTColor.onAccent, style: FillStyle(eoFill: true))
+                    .frame(width: 20, height: 20)
+                    .frame(width: 40, height: 40)
+                    .background(TTColor.accent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .position(x: trainX, y: lineY - 38)
+                SceneLocationDot().position(x: trainX, y: lineY - 76)
+            }
+        }
+    }
+}
+
+// MARK: The film
+
+/// A feature's slide in Settings' film: its scene, scaled to the film's 136 pt.
+struct FilmSlide: View {
+    let feature: IntroFeature
+    let progress: Double
+
+    var body: some View {
+        Group {
+            switch feature {
+            case .nearestStation:
+                SceneRouteCard(turn: IntroBeat.at(progress, from: 0.2, to: 0.45), arrow: IntroBeat.at(progress, from: 0.45, to: 0.6))
+                    .scaleEffect(0.95)
+            case .autoRide:
+                SceneRide(progress: progress)
+                    .frame(height: IntroMetrics.sceneHeight)
+                    .scaleEffect(0.72)
+                    .offset(y: 6)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: SettingsFilm.height)
+        .clipped()
+    }
+}

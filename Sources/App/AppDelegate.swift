@@ -211,10 +211,8 @@ extension WrongTrain {
             store: WrongTrainStore(defaults: .standard),
             haptics: TTHaptics.shared,
             isActive: { UIApplication.shared.applicationState == .active },
-            formatter: {
-                let stored = UserDefaults.standard.string(forKey: AppSettings.timeFormatKey).flatMap(TimeFormat.init(rawValue:))
-                return TimeFormatter(format: stored ?? .device)
-            },
+            // The iPhone's 12 or 24-hour setting, as every time on screen (TT-262, D134).
+            formatter: { TimeFormatter(format: .device) },
             background: SystemBackgroundTime()
         )
     }

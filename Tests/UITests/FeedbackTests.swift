@@ -1,6 +1,6 @@
 import XCTest
 
-/// Feedback and questions (TT-202, D85): from Schedule's Feedback pill and from Settings › Support. UI tests run on the
+/// Feedback and questions (TT-202, D85): from Schedule's Feedback pill and from Settings' Send feedback. UI tests run on the
 /// fixtures, so Send reaches the fixture sender, never the alert server.
 final class FeedbackTests: XCTestCase {
     override func setUp() {
@@ -55,7 +55,7 @@ final class FeedbackTests: XCTestCase {
         app.launch()
 
         app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["settings.emailUs"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["settings.feedback"].waitForExistence(timeout: 15))
         app.buttons["settings.feedback"].tap()
 
         XCTAssertTrue(app.buttons["feedback.kind.question"].waitForExistence(timeout: 15))

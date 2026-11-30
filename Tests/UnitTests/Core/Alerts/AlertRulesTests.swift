@@ -11,7 +11,6 @@ final class AlertRulesTests: XCTestCase {
         let server = FakeAlertServer()
         await server.holdSaves()
         let settings = AppSettings(defaults: .ephemeral())
-        settings.timeFormat = .twentyFourHour
         let rules = AlertFixtures.rules(server, settings: settings)
         let rule = AlertRule(kind: .thisTrip, trip: AlertFixtures.trip(), route: route)
 
@@ -23,7 +22,10 @@ final class AlertRulesTests: XCTestCase {
         await saving.value
         XCTAssertEqual(rules.state(of: rule), .on)
         let registrations = await server.registrations
-        XCTAssertEqual(registrations, [InstallationRegistration(deviceToken: String(repeating: "0", count: 64), timeFormat: "24h", environment: "sandbox")])
+        XCTAssertEqual(
+            registrations,
+            [InstallationRegistration(deviceToken: String(repeating: "0", count: 64), timeFormat: deviceFormat, environment: "sandbox")]
+        )
         let saved = await server.saved
         XCTAssertEqual(saved, [rule])
     }
@@ -131,19 +133,21 @@ final class AlertRulesTests: XCTestCase {
         XCTAssertEqual(saved.map(\.id), [rule.id, rule.id])
     }
 
-    /// TT-153: a Time format change reaches the server on the next foreground, so notifications show times as the app does.
-    func testRefreshSendsANewTimeFormat() async {
+    /// TT-153: notifications show times as the app does, which since TT-262 (D134) is the iPhone's 12 or 24-hour setting;
+    /// a refresh with nothing changed registers nothing again.
+    func testTheRegistrationFollowsTheIPhonesTimeFormat() async {
         let server = FakeAlertServer()
         let settings = AppSettings(defaults: .ephemeral())
-        settings.timeFormat = .twelveHour
         let rules = AlertFixtures.rules(server, settings: settings)
         await rules.save(AlertRule(kind: .thisTrip, trip: AlertFixtures.trip(), route: route))
 
-        settings.timeFormat = .twentyFourHour
         await rules.refresh()
         let registrations = await server.registrations
-        XCTAssertEqual(registrations.map(\.timeFormat), ["12h", "24h"])
+        XCTAssertEqual(registrations.map(\.timeFormat), [deviceFormat])
     }
+
+    /// "24h" or "12h", as the simulator's region writes times.
+    private var deviceFormat: String { TimeFormatter(format: .device).usesTwentyFourHour ? "24h" : "12h" }
 
     func testDeleteRemovesAtOnceAndRetriesTheServerLater() async {
         let server = FakeAlertServer()

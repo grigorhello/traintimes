@@ -1,18 +1,13 @@
 import Foundation
 import Observation
 
-/// Time format and the Testing switches, stored on device (TT-105). One instance, owned by the root view.
-/// The root puts `timeFormatter` in the environment, so a change applies at once. The app follows the iOS appearance (D84).
+/// The Testing switches, stored on device (TT-105). One instance, owned by the root view, which puts `timeFormatter` in the
+/// environment. Times follow the iPhone's 12 or 24-hour setting: the Time format choice went with TT-262 (D134). The app
+/// follows the iOS appearance (D84).
 @Observable @MainActor
 final class AppSettings {
-    static let timeFormatKey = "settings.timeFormat"
-
-    var timeFormat: TimeFormat {
-        didSet {
-            defaults.set(timeFormat.rawValue, forKey: Self.timeFormatKey)
-            if timeFormat != oldValue { Analytics.track(.settingChanged("time_format", value: timeFormat.rawValue)) }
-        }
-    }
+    /// Where Time format was stored until TT-262; a stored 12h or 24h choice is dropped at launch.
+    static let retiredTimeFormatKey = "settings.timeFormat"
 
     /// Settings › Testing › Demo trains (D49), shown in TestFlight and Debug builds only.
     var demoTrains: DemoTrains {
@@ -57,14 +52,14 @@ final class AppSettings {
 
     static let demoWrongTrainKey = "settings.demoWrongTrain"
 
-    /// The one formatter (D17), following the Time format setting.
-    var timeFormatter: TimeFormatter { TimeFormatter(format: timeFormat) }
+    /// The one formatter (D17), following the iPhone's 12 or 24-hour setting.
+    var timeFormatter: TimeFormatter { TimeFormatter(format: .device) }
 
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        timeFormat = defaults.string(forKey: Self.timeFormatKey).flatMap(TimeFormat.init(rawValue:)) ?? .device
+        defaults.removeObject(forKey: Self.retiredTimeFormatKey)
         demoTrains = defaults.string(forKey: DemoTrains.key).flatMap(DemoTrains.init(rawValue:)) ?? .off
         demoExpress = defaults.bool(forKey: DemoRide.expressKey)
         demoAutoRide = defaults.string(forKey: DemoAutoRide.key).flatMap(DemoAutoRide.init(rawValue:)) ?? .off

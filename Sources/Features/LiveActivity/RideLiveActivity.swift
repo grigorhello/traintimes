@@ -743,10 +743,8 @@ extension RideLiveActivity {
                 if trip.tripId == DemoRide.tripId { return DemoRide.plan(on: trip.tripKey.serviceDay) }
                 return await ride.plan(for: trip)
             },
-            formatter: {
-                let stored = UserDefaults.standard.string(forKey: AppSettings.timeFormatKey).flatMap(TimeFormat.init(rawValue:))
-                return TimeFormatter(format: stored ?? .device)
-            },
+            // The iPhone's 12 or 24-hour setting, as every time on screen (TT-262, D134).
+            formatter: { TimeFormatter(format: .device) },
             canStart: { UIApplication.shared.applicationState == .active },
             backgroundReport: { report in
                 // Only an installation the server knows: it registered with the rider's first alert.

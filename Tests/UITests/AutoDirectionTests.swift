@@ -114,7 +114,7 @@ final class AutoDirectionTests: XCTestCase {
         expect(from, value: "Union")
         expect(app.buttons["schedule.to"], value: "Oakville")
 
-        // The same place, with the stored "off": no turn, and the switch reads off.
+        // The same place, with the stored "off": no turn, and Settings' row reads off (TT-262, D134).
         app.terminate()
         app.launchArguments = LaunchArguments.fixtureRoute + LaunchArguments.noRecents + LaunchArguments.demoPlace("UN")
             + LaunchArguments.noDirectionUndo + LaunchArguments.noDirectionChoice + LaunchArguments.noDirectionStrip
@@ -123,9 +123,9 @@ final class AutoDirectionTests: XCTestCase {
         XCTAssertTrue(from.waitForExistence(timeout: Self.waitTime))
         expect(from, value: "Oakville")
         app.tabBars.buttons["Settings"].tap()
-        let setting = app.switches["settings.autoDirection"]
-        XCTAssertTrue(setting.waitForExistence(timeout: Self.waitTime))
-        XCTAssertEqual(setting.value as? String, "0")
+        let row = app.buttons["settings.feature.nearest_station"]
+        XCTAssertTrue(row.waitForExistence(timeout: Self.waitTime))
+        XCTAssertTrue(row.label.hasSuffix("Off"), "line \(#line): \(row.label)")
     }
 
     /// A query's first check can take over 5 s on a slow CI runner, so waits after a launch or a tap get 15 s.

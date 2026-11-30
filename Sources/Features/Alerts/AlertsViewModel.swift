@@ -481,12 +481,6 @@ final class AlertsViewModel {
         rules.permission == .off && switchedOnCount > 0
     }
 
-    /// Settings › Notifications' card body: "Your 2 alerts are saved, but they can't reach you."
-    static func offDetail(count: Int) -> String {
-        count == 1
-            ? String(localized: "alerts.off.detail") : String(format: String(localized: "alerts.off.detail_plural"), count)
-    }
-
     /// The Alerts tab card's one line: "3 alerts can’t reach you."; "1 alert can’t reach you."
     static func offLine(count: Int) -> String {
         count == 1 ? String(localized: "alerts.off.line") : String(format: String(localized: "alerts.off.line_plural"), count)

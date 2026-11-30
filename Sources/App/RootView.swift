@@ -430,7 +430,7 @@ struct RootView: View {
             }
             .tag(AppTab.alerts)
 
-            SettingsView(viewModel: settingsModel, onShowAlerts: { router.showAlerts() })
+            SettingsView(viewModel: settingsModel)
                 .tabItem {
                     TabBarStyle.icon(
                         "gearshape.fill", label: String(localized: "tab.settings"), isSelected: router.selectedTab == .settings,
@@ -620,7 +620,6 @@ struct RootView: View {
             .task { widgetFile?.update() }
             .onChange(of: schedule.route) { widgetFile?.update() }
             .onChange(of: alerts.rules) { widgetFile?.update() }
-            .onChange(of: settings.timeFormat) { widgetFile?.update() }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .inactive { widgetFile?.update() }
             }

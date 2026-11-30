@@ -112,6 +112,13 @@ enum TTFont {
     static let lockNumber = Font.system(size: 24, weight: .bold)                              // circular: the minutes, "now"
     static let lockUnit = Font.system(size: 11, weight: .semibold)                            // circular: "min", the time under "now"
     static let weatherTemperature = Font.system(size: 48, weight: .semibold)                  // the weather sheet's temperature (TT-226)
+    static let introTitle = Font.system(size: 30, weight: .bold)                              // a feature's page: "Nearest station first" (TT-262, D134)
+    static let introHeadline = Font.system(size: 21, weight: .bold)                           // a step's headline, "The route turns itself"
+    static let introDetail = Font.system(size: 16, weight: .regular)                          // the line under it
+    static let introBadge = Font.system(size: 12, weight: .semibold)                          // the "On" badge beside the name
+    static let introClock = Font.system(size: 52, weight: .light)                             // the Lock Screen's clock in a scene
+    static let filmName = Font.system(size: 16, weight: .semibold)                            // the film's feature name on Settings
+    static let footName = Font.system(size: 15, weight: .semibold)                            // "Train Times" in Settings' foot
     // Times use monospaced digits: .monospacedDigit() on every time label.
 }
 

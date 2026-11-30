@@ -60,7 +60,6 @@ final class WidgetFileWriterTests: XCTestCase {
         let rig = rig(widgetRoutes: [Route(from: union, to: oakville, line: line), Route(from: burlington, to: union, line: line)])
         rig.routeStore.save(open)
         rig.recents.record(open)
-        rig.settings.timeFormat = .twentyFourHour
 
         let wrote = await rig.writer.write()
         XCTAssertTrue(wrote)
@@ -81,7 +80,7 @@ final class WidgetFileWriterTests: XCTestCase {
         XCTAssertEqual(oakvilleUnion.outbound.first?.arrival, wed.date(hour: 7, minute: 40))
         XCTAssertEqual(oakvilleUnion.outbound.first?.isExpress, true)
         XCTAssertEqual(oakvilleUnion.outbound[1].isExpress, false)
-        XCTAssertEqual(file.timeFormat, .twentyFourHour)
+        XCTAssertEqual(file.timeFormat, .device, "the iPhone's 12 or 24-hour setting (TT-262, D134)")
         XCTAssertEqual(file.stations.map(\.id), ["BU", "OA", "UN"])
         XCTAssertEqual(file.yourStationIds, ["OA", "UN"])
     }
@@ -311,8 +310,8 @@ final class WidgetFileWriterTests: XCTestCase {
         XCTAssertEqual(mine.saved.map(\.train.key.tripId), ["BU-UN-20261111-1730"])
     }
 
-    /// The widgets reload only when the bytes change: a route, alert or Time format change does, backgrounding with nothing
-    /// changed does not.
+    /// The widgets reload only when the bytes change: a route or alert change does, backgrounding with nothing changed does
+    /// not.
     @MainActor
     func testOnlyAChangeReloadsTheWidgets() async throws {
         let rig = rig()
@@ -324,9 +323,6 @@ final class WidgetFileWriterTests: XCTestCase {
         XCTAssertFalse(unchanged)
         XCTAssertEqual(rig.reloads.count, 1)
 
-        rig.settings.timeFormat = .twelveHour
-        let format = await rig.writer.write()
-        XCTAssertTrue(format)
         rig.routeStore.save(Route(from: burlington, to: union, line: line))
         let route = await rig.writer.write()
         XCTAssertTrue(route)
@@ -335,7 +331,7 @@ final class WidgetFileWriterTests: XCTestCase {
         )
         let alert = await rig.writer.write()
         XCTAssertTrue(alert)
-        XCTAssertEqual(rig.reloads.count, 4)
+        XCTAssertEqual(rig.reloads.count, 3)
     }
 
     @MainActor

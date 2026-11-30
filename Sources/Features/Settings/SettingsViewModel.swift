@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import UIKit
 
-/// Version and build from the bundle, for Settings › About.
+/// Version and build from the bundle, for Settings' foot.
 struct AppInfo: Equatable, Sendable {
     var version: String
     var build: String
@@ -21,15 +21,14 @@ struct DemoPlaceStation: Equatable, Identifiable, Sendable {
     let name: String
 }
 
-/// Settings (TT-105, redesigned in TT-168, D57): the two on-device choices, the Notifications row and page, the Automatic
-/// card (Automatic direction, TT-234, D116; Automatic ride and When the app is closed, TT-243, D120), About and the Testing
-/// page of TestFlight and Debug builds.
+/// Settings (TT-105, TT-168, redesigned in TT-262, D134): the film and the features' rows with their pages (Nearest station
+/// first, TT-234, D116; Ride starts by itself and its closed switch, TT-243, D120), the Notifications row, the foot and the
+/// Testing page of TestFlight and Debug builds.
 @Observable @MainActor
 final class SettingsViewModel {
-    /// Pages on traintimes.ca (TT-151) and the official GO service updates page, opened in Safari.
+    /// Pages on traintimes.ca (TT-151), the foot's links, opened in Safari.
     static let dataURL = URL(string: "https://traintimes.ca/data")!
     static let privacyURL = URL(string: "https://traintimes.ca/privacy")!
-    static let officialUpdatesURL = URL(string: "https://www.gotransit.com/en/service-updates")!
     /// The app's page in the Settings app, where location and Precise Location are allowed (TT-234, D116).
     static let locationSettingsURL = URL(string: UIApplication.openSettingsURLString)!
 
@@ -46,8 +45,7 @@ final class SettingsViewModel {
     /// nil until the first read from the system; refreshed each time Settings appears or the app returns to the foreground.
     var permission: NotificationPermission?
     private let permissions: any NotificationPermissionProviding
-    /// The alert rules, for the Notifications page's "My trains" count and its "Turn on notifications" button; nil in tests
-    /// that need neither.
+    /// The alert rules, for the Notifications row's prompt and the off card's count; nil in tests that need neither.
     private let alerts: AlertRules?
     /// The app's clock (with Mock time off, the device or fixture clock): Mock time starts from its "now".
     private let clock: any AppClock
@@ -57,7 +55,7 @@ final class SettingsViewModel {
     private let autoRideWake: AutoRideWake?
     /// The one-time strip on Schedule, drawn again when Automatic ride changes here.
     private let autoRideStrip: AutoRideStrip?
-    /// Done when "Turn on notifications" turned them on (TT-215, D100).
+    /// Done when the Notifications row turned them on (TT-215, D100); the feature pages' feels (TT-262, D134).
     private let haptics: any HapticPlaying
     /// Automatic direction's location reader and what it keeps on device (TT-234, D116). With either missing (previews,
     /// most tests) the switch reads off and a tap does nothing, as with a reader that is `.unavailable` (fixture runs).
@@ -73,10 +71,10 @@ final class SettingsViewModel {
     private let wrongTrainCheck: @MainActor () -> WrongTrainCheckResult?
     /// Where Demo place is stored: the app's defaults, as `AppSettings` stores Demo trains; tests pass their own.
     private let defaults: UserDefaults
-    /// Opens a page of the Settings app, as the Notifications page does with `openURL`; tests record the page instead.
+    /// Opens a page of the Settings app or Safari; tests record the page instead.
     private let openSettings: @MainActor (URL) -> Void
     /// Bumped when the location permission, the stored "off" or Demo place may have changed. The reader is not observed,
-    /// so the Automatic direction switch and its note read this to be drawn again.
+    /// so the features' states read this to be drawn again.
     private var directionReads = 0
     /// The stored Demo place, whichever route shows.
     private var storedDemoPlace: String?
@@ -120,11 +118,6 @@ final class SettingsViewModel {
         self.defaults = defaults
         self.openSettings = openSettings
         storedDemoPlace = defaults.string(forKey: DemoPlace.key).flatMap { $0.isEmpty ? nil : $0 }
-    }
-
-    var timeFormat: TimeFormat {
-        get { settings.timeFormat }
-        set { settings.timeFormat = newValue }
     }
 
     /// Delays, Offline and Platform make their own live status, so choosing one turns Live data off (TT-195).
@@ -199,11 +192,6 @@ final class SettingsViewModel {
         }
     }
 
-    /// "My trains · N": every saved rule, paused or not.
-    var alertCount: Int {
-        alerts?.rules.count ?? 0
-    }
-
     /// Alerts switched on and still in force: the number the off card speaks of, as on the Alerts tab (TT-169).
     var switchedOnCount: Int {
         alerts?.switchedOnCount(on: ServiceDay(containing: clock.now)) ?? 0
@@ -212,6 +200,32 @@ final class SettingsViewModel {
     /// The app's page in the Settings app, where notifications are turned back on.
     var notificationSettingsURL: URL {
         URL(string: UIApplication.openNotificationSettingsURLString)!
+    }
+
+    /// The "Notifications are off" card over the film (TT-262, D134), as on the My trains tab: notifications turned off in
+    /// iOS Settings with alerts switched on.
+    var warnsNotificationsOff: Bool {
+        permission == .off && switchedOnCount > 0
+    }
+
+    /// The Notifications row: the iOS prompt while the app has never asked, otherwise the app's page in iOS Settings.
+    func notificationsTapped() async {
+        if permission == .notAsked {
+            await turnOnNotifications()
+        } else {
+            open(.iosNotifications)
+        }
+    }
+
+    /// Opens one of Settings' links outside the app and counts it (`settings_link_opened`).
+    func open(_ link: SettingsLink) {
+        Analytics.track(.settingsLinkOpened(link))
+        switch link {
+        case .privacy: openSettings(Self.privacyURL)
+        case .scheduleData: openSettings(Self.dataURL)
+        case .iosNotifications: openSettings(notificationSettingsURL)
+        case .iosLocation: openSettings(Self.locationSettingsURL)
+        }
     }
 
     /// Reads the notification permission, and has the Automatic direction switch read the location permission again
@@ -223,8 +237,7 @@ final class SettingsViewModel {
         directionReads += 1
     }
 
-    /// "Turn on notifications": the iOS prompt, once, through the alert rules (D41, revised by D57); the page and the row
-    /// update with the answer.
+    /// The iOS prompt, once, through the alert rules (D41, revised by D57); the row updates with the answer.
     func turnOnNotifications() async {
         if let alerts {
             await alerts.requestPermission()
@@ -255,20 +268,16 @@ final class SettingsViewModel {
         set { tapAutoDirection(newValue) }
     }
 
-    /// The one note under the Automatic card, as its key in the strings file, the first that applies: what iOS keeps
-    /// Automatic direction and Automatic ride from (location refused, Precise Location off), that two Not on it turned
-    /// Automatic ride off (until it is turned on again, TT-243), else what the card does.
-    var automaticNote: String {
+    /// What iOS keeps the features from, as a strings key: location refused, or Precise Location off; nil when neither
+    /// (or with no location reader).
+    private var locationBlock: String? {
         _ = directionReads
-        if let location = directionReader?.location {
-            switch location.permission {
-            case .refused: return "settings.auto_direction.needs_location"
-            case .allowed where !location.isPrecise: return "settings.auto_direction.needs_precise"
-            case .allowed, .notAsked, .unavailable: break
-            }
+        guard let location = direction, location.permission != .unavailable else { return nil }
+        switch location.permission {
+        case .refused: return "settings.auto_direction.needs_location"
+        case .allowed where !location.isPrecise: return "settings.auto_direction.needs_precise"
+        case .allowed, .notAsked, .unavailable: return nil
         }
-        if let autoRideStore, autoRideStore.isOff, autoRideStore.turnedOffAt != nil { return "settings.auto_ride.turned_off" }
-        return "settings.automatic.note"
     }
 
     /// The rider's tap on the switch. Off stores the "off". On clears it, and then: location never asked (or Allow Once
@@ -292,9 +301,9 @@ final class SettingsViewModel {
                     self.autoDirectionSettled(from: was)
                 }
             case .refused:
-                openSettings(Self.locationSettingsURL)
+                open(.iosLocation)
             case .allowed:
-                if !reader.location.isPrecise { openSettings(Self.locationSettingsURL) }
+                if !reader.location.isPrecise { open(.iosLocation) }
             case .unavailable:
                 break
             }
@@ -313,7 +322,7 @@ final class SettingsViewModel {
     private func autoDirectionSettled(from was: Bool) {
         directionReads += 1
         let isOn = autoDirection
-        if isOn != was { Analytics.track(.settingChanged("auto_direction", value: isOn ? "on" : "off")) }
+        if isOn != was { Analytics.track(.settingChanged("auto_direction", value: isOn ? "on" : "off", from: "intro")) }
     }
 
     // MARK: Automatic ride (TT-243, D120)
@@ -362,9 +371,9 @@ final class SettingsViewModel {
                         self.autoRideSettled(from: was)
                     }
                 case .refused:
-                    openSettings(Self.locationSettingsURL)
+                    open(.iosLocation)
                 case .allowed:
-                    if !reader.location.isPrecise { openSettings(Self.locationSettingsURL) }
+                    if !reader.location.isPrecise { open(.iosLocation) }
                 case .unavailable:
                     break
                 }
@@ -382,7 +391,7 @@ final class SettingsViewModel {
     private func autoRideSettled(from was: Bool) {
         directionReads += 1
         let isOn = autoRide
-        if isOn != was { Analytics.track(.settingChanged("auto_ride", value: isOn ? "on" : "off")) }
+        if isOn != was { Analytics.track(.settingChanged("auto_ride", value: isOn ? "on" : "off", from: "intro")) }
         autoRideStrip?.refresh()
         autoRideWake?.resume()
     }
@@ -417,7 +426,7 @@ final class SettingsViewModel {
                         self.autoRideClosedSettled(from: was)
                     }
                 } else {
-                    openSettings(Self.locationSettingsURL)
+                    open(.iosLocation)
                 }
             }
         } else if was {
@@ -430,7 +439,67 @@ final class SettingsViewModel {
     private func autoRideClosedSettled(from was: Bool) {
         directionReads += 1
         let isOn = autoRideClosed
-        if isOn != was { Analytics.track(.settingChanged("auto_ride_closed", value: isOn ? "on" : "off")) }
+        if isOn != was { Analytics.track(.settingChanged("auto_ride_closed", value: isOn ? "on" : "off", from: "intro")) }
+    }
+
+    // MARK: The features (TT-262, D134)
+
+    /// A feel of the film or a page: the swipe's Tick, the open's Tap, a step moved by hand.
+    func play(_ moment: HapticMoment) {
+        haptics.play(moment)
+    }
+
+    /// The film's slides and the rows, in order.
+    var features: [IntroFeature] { IntroFeature.allCases }
+
+    /// A feature's row: On; "Needs your location" while iOS keeps it off (location refused or Precise Location off) and
+    /// the rider did not turn it off; otherwise Off.
+    func state(of feature: IntroFeature) -> FeatureState {
+        switch feature {
+        case .nearestStation:
+            if autoDirection { return .on }
+            if locationBlock != nil, directionStore?.isOff == false { return .needsLocation }
+            return .off
+        case .autoRide:
+            if autoRide { return .on }
+            if locationBlock != nil, !demoAutoRideOn, autoRideStore?.isOff == false { return .needsLocation }
+            return .off
+        }
+    }
+
+    /// The film rests on the first feature that is not set up (not on), with "Not set up yet · See how"; with every one
+    /// set up, on the first.
+    var restingFeature: IntroFeature {
+        features.first { state(of: $0) != .on } ?? features[0]
+    }
+
+    /// The quiet line under a page's button, as a strings key: what iOS keeps the feature from, that two Not on it turned
+    /// Ride starts by itself off (until it is turned on again, TT-243), else that the location stays on the phone.
+    func quietLine(for feature: IntroFeature) -> String {
+        if state(of: feature) != .on, let block = locationBlock, !(feature == .autoRide && demoAutoRideOn) { return block }
+        if feature == .autoRide, let autoRideStore, autoRideStore.isOff, autoRideStore.turnedOffAt != nil {
+            return "settings.auto_ride.turned_off"
+        }
+        return "intro.location_stays"
+    }
+
+    /// A page's button, with the same rules and prompts as the switches it replaces (`tapAutoDirection(_:)`,
+    /// `tapAutoRide(_:)`), and its feel: Rail joint when it turned on, Tap when it turned off, Warning when iOS kept it off
+    /// (refused, or the tap could only open iOS Settings). Returns true in that last case, so the page shakes its line.
+    @discardableResult
+    func turn(_ feature: IntroFeature, on: Bool) async -> Bool {
+        let was = state(of: feature) == .on
+        switch feature {
+        case .nearestStation: await tapAutoDirection(on)?.value
+        case .autoRide: await tapAutoRide(on)?.value
+        }
+        let isOn = state(of: feature) == .on
+        if on, !isOn {
+            haptics.play(.featureRefused)
+            return true
+        }
+        if isOn != was { haptics.play(isOn ? .featureOn : .featureOff) }
+        return false
     }
 
     // MARK: Testing
@@ -619,16 +688,11 @@ final class SettingsViewModel {
         isDemoWeatherOn = false
     }
 
-    // MARK: About
+    // MARK: The foot
 
-    /// The About row's value, "1.0 (12)".
+    /// "1.0 (169)" beside the name.
     var versionValue: String {
         String(format: String(localized: "settings.version_value"), appInfo.version, appInfo.build)
-    }
-
-    /// The About page's pill, "Version 1.0 (12)".
-    var versionLine: String {
-        String(format: String(localized: "settings.version"), appInfo.version, appInfo.build)
     }
 }
 

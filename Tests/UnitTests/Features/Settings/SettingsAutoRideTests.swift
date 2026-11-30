@@ -42,7 +42,7 @@ final class SettingsAutoRideTests: XCTestCase {
         let model = makeModel(FakeDirectionLocation(), store: store)
         XCTAssertTrue(model.autoRide)
         XCTAssertFalse(store.isOff)
-        XCTAssertEqual(model.automaticNote, "settings.automatic.note")
+        XCTAssertEqual(model.quietLine(for: .autoRide), "intro.location_stays")
         XCTAssertTrue(recorder.events.isEmpty, "Reading the switch sends nothing")
     }
 
@@ -54,14 +54,14 @@ final class SettingsAutoRideTests: XCTestCase {
 
         XCTAssertFalse(model.autoRide)
         XCTAssertTrue(AutoRideStore(defaults: defaults).isOff)
-        XCTAssertEqual(events, [.settingChanged("auto_ride", value: "off")])
-        XCTAssertEqual(model.automaticNote, "settings.automatic.note", "The rider's own off needs no note")
+        XCTAssertEqual(events, [.settingChanged("auto_ride", value: "off", from: "intro")])
+        XCTAssertEqual(model.quietLine(for: .autoRide), "intro.location_stays", "The rider's own off needs no note")
 
         model.tapAutoRide(true)
 
         XCTAssertTrue(model.autoRide)
         XCTAssertFalse(AutoRideStore(defaults: defaults).isOff)
-        XCTAssertEqual(events, [.settingChanged("auto_ride", value: "off"), .settingChanged("auto_ride", value: "on")])
+        XCTAssertEqual(events, [.settingChanged("auto_ride", value: "off", from: "intro"), .settingChanged("auto_ride", value: "on", from: "intro")])
         XCTAssertTrue(opened.isEmpty)
     }
 
@@ -74,7 +74,7 @@ final class SettingsAutoRideTests: XCTestCase {
 
         XCTAssertEqual(location.requests, 1)
         XCTAssertTrue(model.autoRide)
-        XCTAssertEqual(events, [.settingChanged("auto_ride", value: "on")])
+        XCTAssertEqual(events, [.settingChanged("auto_ride", value: "on", from: "intro")])
     }
 
     func testARefusedPromptLeavesItOffAndSendsNothing() async {
@@ -86,7 +86,7 @@ final class SettingsAutoRideTests: XCTestCase {
 
         XCTAssertFalse(model.autoRide)
         XCTAssertTrue(events.isEmpty)
-        XCTAssertEqual(model.automaticNote, "settings.auto_direction.needs_location")
+        XCTAssertEqual(model.quietLine(for: .autoRide), "settings.auto_direction.needs_location")
     }
 
     func testLocationRefusedOpensTheSettingsApp() {
@@ -100,7 +100,7 @@ final class SettingsAutoRideTests: XCTestCase {
     func testPreciseLocationOffOpensTheSettingsApp() {
         let model = makeModel(FakeDirectionLocation(isPrecise: false), store: AutoRideStore(defaults: .ephemeral()))
         XCTAssertFalse(model.autoRide)
-        XCTAssertEqual(model.automaticNote, "settings.auto_direction.needs_precise")
+        XCTAssertEqual(model.quietLine(for: .autoRide), "settings.auto_direction.needs_precise")
 
         model.tapAutoRide(true)
 
@@ -124,13 +124,13 @@ final class SettingsAutoRideTests: XCTestCase {
         store.recordNotOnIt(at: Date(timeIntervalSince1970: 1_795_000_600))
         let model = makeModel(FakeDirectionLocation(), store: store)
         XCTAssertFalse(model.autoRide)
-        XCTAssertEqual(model.automaticNote, "settings.auto_ride.turned_off")
+        XCTAssertEqual(model.quietLine(for: .autoRide), "settings.auto_ride.turned_off")
 
         model.tapAutoRide(true)
 
         XCTAssertTrue(model.autoRide)
         XCTAssertNil(store.turnedOffAt)
-        XCTAssertEqual(model.automaticNote, "settings.automatic.note")
+        XCTAssertEqual(model.quietLine(for: .autoRide), "intro.location_stays")
     }
 
     /// Location refused says so before the two Not on it do: the rider has to fix that first.
@@ -139,13 +139,13 @@ final class SettingsAutoRideTests: XCTestCase {
         store.recordNotOnIt(at: Date(timeIntervalSince1970: 1_795_000_000))
         store.recordNotOnIt(at: Date(timeIntervalSince1970: 1_795_000_600))
         XCTAssertEqual(
-            makeModel(FakeDirectionLocation(permission: .refused), store: store).automaticNote,
+            makeModel(FakeDirectionLocation(permission: .refused), store: store).quietLine(for: .autoRide),
             "settings.auto_direction.needs_location"
         )
         XCTAssertEqual(
-            makeModel(FakeDirectionLocation(isPrecise: false), store: store).automaticNote, "settings.auto_direction.needs_precise"
+            makeModel(FakeDirectionLocation(isPrecise: false), store: store).quietLine(for: .autoRide), "settings.auto_direction.needs_precise"
         )
-        XCTAssertEqual(makeModel(FakeDirectionLocation(), store: store).automaticNote, "settings.auto_ride.turned_off")
+        XCTAssertEqual(makeModel(FakeDirectionLocation(), store: store).quietLine(for: .autoRide), "settings.auto_ride.turned_off")
     }
 
     func testADemoModeReadsOnWithNoLocation() {
@@ -201,14 +201,14 @@ final class SettingsAutoRideTests: XCTestCase {
         XCTAssertTrue(store.closed)
         XCTAssertTrue(location.isWaking)
         XCTAssertTrue(location.asks.isEmpty)
-        XCTAssertEqual(events, [.settingChanged("auto_ride_closed", value: "on")])
+        XCTAssertEqual(events, [.settingChanged("auto_ride_closed", value: "on", from: "intro")])
 
         model.tapAutoRideClosed(false)
 
         XCTAssertFalse(model.autoRideClosed)
         XCTAssertFalse(store.closed)
         XCTAssertFalse(location.isWaking)
-        XCTAssertEqual(events.last, .settingChanged("auto_ride_closed", value: "off"))
+        XCTAssertEqual(events.last, .settingChanged("auto_ride_closed", value: "off", from: "intro"))
     }
 
     func testOnAsksWhenInUseThenAlways() async {
@@ -222,7 +222,7 @@ final class SettingsAutoRideTests: XCTestCase {
 
         XCTAssertEqual(location.asks, [.whenInUse, .always])
         XCTAssertTrue(model.autoRideClosed)
-        XCTAssertEqual(events, [.settingChanged("auto_ride_closed", value: "on")])
+        XCTAssertEqual(events, [.settingChanged("auto_ride_closed", value: "on", from: "intro")])
     }
 
     func testAlwaysRefusedLeavesItOffAndTheNextTapOpensTheSettingsApp() async {

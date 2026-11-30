@@ -369,8 +369,36 @@ extension AnalyticsEvent {
         Self("interest_tapped", ["element": .string(element), "screen": .string(screen), "count": .int(count)])
     }
 
-    static func settingChanged(_ setting: String, value: String) -> Self {
-        Self("setting_changed", ["setting": .string(setting), "value": .string(value)])
+    /// `from` is `intro` when the change was made on a feature's page (TT-262, D134); nil leaves it out (a one-time strip's
+    /// Turn off).
+    static func settingChanged(_ setting: String, value: String, from: String? = nil) -> Self {
+        var properties: [String: AnalyticsValue] = ["setting": .string(setting), "value": .string(value)]
+        if let from { properties["from"] = .string(from) }
+        return Self("setting_changed", properties)
+    }
+
+    /// A feature's page opened from Settings' film or its row (TT-262, D134).
+    static func featureIntroOpened(_ feature: IntroFeature, source: IntroSource) -> Self {
+        Self("feature_intro_opened", ["feature": .string(feature.rawValue), "source": .string(source.rawValue)])
+    }
+
+    /// A feature's page closed: how many of its three steps showed, whether the rider moved one, how long it was open and
+    /// what the button did last.
+    static func featureIntroClosed(
+        _ feature: IntroFeature, stepsSeen: Int, byHand: Bool, seconds: Int, outcome: IntroOutcome
+    ) -> Self {
+        Self(
+            "feature_intro_closed",
+            [
+                "feature": .string(feature.rawValue), "steps_seen": .int(stepsSeen), "by_hand": .bool(byHand),
+                "seconds": .int(seconds), "outcome": .string(outcome.rawValue),
+            ]
+        )
+    }
+
+    /// Settings opened a page outside the app: Privacy, Schedule data, or the app's page in iOS Settings.
+    static func settingsLinkOpened(_ link: SettingsLink) -> Self {
+        Self("settings_link_opened", ["link": .string(link.rawValue)])
     }
 }
 

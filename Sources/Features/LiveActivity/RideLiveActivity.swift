@@ -93,6 +93,8 @@ final class RideLiveActivity: RideActivityFollowing {
     private var reporter: (any LiveActivityReporting)?
     /// The trains whose departure has had an activity while the app runs: one the rider swiped away does not come back.
     private var departureStarted: Set<Ride> = []
+    /// The rides reported as the hand-off while the Lock Screen card was off (TT-264): once each.
+    private var offHandedOff: Set<Ride> = []
     /// A hand-off the server has not taken yet: sent again on each pass, or the server would end the ride's activity 2 min
     /// after the train left.
     private var pendingHandOff: LiveActivityReport?
@@ -335,8 +337,9 @@ final class RideLiveActivity: RideActivityFollowing {
 
     /// The rider has the Lock Screen card off (TT-264, D136): every card leaves at once, the ride's and the departure's, and
     /// none starts. Nothing is reported for them: the server heard the switch with the registration and took their tokens
-    /// off (a `removed` here would stop the question's notification). With no ride running, the question is still told to
-    /// come silently while the app is in front, as with no card, so Schedule asks in its strip.
+    /// off (a `removed` here would stop the question's notification). A ride running is reported as the hand-off, once; with
+    /// none, the question is still told to come silently while the app is in front, as with no card, so Schedule asks in its
+    /// strip.
     private func reconcileOff(_ activities: [Activity<RideActivityAttributes>], engine: RideEngine?) async {
         let riding = engine?.state.flatMap { $0.phase == .ended ? nil : engine?.ride }
         let source = departures?()
@@ -352,6 +355,16 @@ final class RideLiveActivity: RideActivityFollowing {
         }
         if let kept = pass.startedRide { startedRide = kept }
         departureStarted.formUnion(pass.departures)
+        // A real ride runs with no card: the server hears the hand-off once, as the card's would have told it, so no
+        // "On board?" notification comes to a rider already on the train.
+        if let riding, demo == nil, offHandedOff.insert(riding).inserted {
+            await handOff(
+                LiveActivityReport(
+                    tripId: riding.tripId, serviceDate: String(riding.serviceDate), originId: riding.originId,
+                    destinationId: riding.destinationId, handedOff: true
+                )
+            )
+        }
         if riding == nil, let source { await tellSilentlyIfNeeded(source) }
     }
 

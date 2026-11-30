@@ -22,14 +22,15 @@ struct DemoPlaceStation: Equatable, Identifiable, Sendable {
 }
 
 /// Settings (TT-105, TT-168, redesigned in TT-262, D134): the film and the features' rows with their pages (Nearest station
-/// first, TT-234, D116; Ride starts by itself and its closed switch, TT-243, D120), the Notifications row, the foot and the
-/// Testing page of TestFlight and Debug builds.
+/// first, TT-234, D116; Ride starts by itself and its closed switch, TT-243, D120; the Lock Screen card, TT-264, D136), the
+/// Notifications row, the foot and the Testing page of TestFlight and Debug builds.
 @Observable @MainActor
 final class SettingsViewModel {
     /// Pages on traintimes.ca (TT-151), the foot's links, opened in Safari.
     static let dataURL = URL(string: "https://traintimes.ca/data")!
     static let privacyURL = URL(string: "https://traintimes.ca/privacy")!
-    /// The app's page in the Settings app, where location and Precise Location are allowed (TT-234, D116).
+    /// The app's page in the Settings app, where location and Precise Location are allowed (TT-234, D116), and Live
+    /// Activities (TT-264).
     static let locationSettingsURL = URL(string: UIApplication.openSettingsURLString)!
 
     /// The Notifications row's dot: green while notifications are allowed, red once the rider turned them off in iOS
@@ -69,12 +70,17 @@ final class SettingsViewModel {
     private let autoRideCheck: @MainActor () -> AutoRideCheck?
     /// How the last wrong train check ended (TT-251, D127), for Settings › Testing › Last wrong train check; nil before any.
     private let wrongTrainCheck: @MainActor () -> WrongTrainCheckResult?
+    /// The Lock Screen card switch (TT-264, D136): the rider's "off". Nil (previews, most tests) reads on.
+    private let lockCard: LockCardStore?
+    /// Live Activities are allowed for the app in iOS Settings (`ActivityAuthorizationInfo`); true where nothing reads it
+    /// (fixture runs, previews, tests that do not set it).
+    private let liveActivitiesEnabled: @MainActor () -> Bool
     /// Where Demo place is stored: the app's defaults, as `AppSettings` stores Demo trains; tests pass their own.
     private let defaults: UserDefaults
     /// Opens a page of the Settings app or Safari; tests record the page instead.
     private let openSettings: @MainActor (URL) -> Void
-    /// Bumped when the location permission, the stored "off" or Demo place may have changed. The reader is not observed,
-    /// so the features' states read this to be drawn again.
+    /// Bumped when the location permission, Live Activities in iOS Settings, the stored "off" or Demo place may have
+    /// changed. Neither iOS reading is observed, so the features' states read this to be drawn again.
     private var directionReads = 0
     /// The stored Demo place, whichever route shows.
     private var storedDemoPlace: String?
@@ -96,6 +102,8 @@ final class SettingsViewModel {
         route: @escaping @MainActor () -> Route? = { nil },
         autoRideCheck: @escaping @MainActor () -> AutoRideCheck? = { nil },
         wrongTrainCheck: @escaping @MainActor () -> WrongTrainCheckResult? = { nil },
+        lockCard: LockCardStore? = nil,
+        liveActivitiesEnabled: @escaping @MainActor () -> Bool = { true },
         defaults: UserDefaults = .standard,
         openSettings: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0, options: [:], completionHandler: nil) }
     ) {
@@ -115,6 +123,8 @@ final class SettingsViewModel {
         self.route = route
         self.autoRideCheck = autoRideCheck
         self.wrongTrainCheck = wrongTrainCheck
+        self.lockCard = lockCard
+        self.liveActivitiesEnabled = liveActivitiesEnabled
         self.defaults = defaults
         self.openSettings = openSettings
         storedDemoPlace = defaults.string(forKey: DemoPlace.key).flatMap { $0.isEmpty ? nil : $0 }
@@ -224,7 +234,7 @@ final class SettingsViewModel {
         case .privacy: openSettings(Self.privacyURL)
         case .scheduleData: openSettings(Self.dataURL)
         case .iosNotifications: openSettings(notificationSettingsURL)
-        case .iosLocation: openSettings(Self.locationSettingsURL)
+        case .iosLocation, .iosLiveActivities: openSettings(Self.locationSettingsURL)
         }
     }
 
@@ -442,6 +452,32 @@ final class SettingsViewModel {
         if isOn != was { Analytics.track(.settingChanged("auto_ride_closed", value: isOn ? "on" : "off", from: "intro")) }
     }
 
+    // MARK: The Lock Screen card (TT-264, D136)
+
+    /// Live Activities are allowed for the app in iOS Settings, as last read.
+    private var liveActivitiesAllowed: Bool {
+        _ = directionReads
+        return liveActivitiesEnabled()
+    }
+
+    /// The rider's tap on the Lock Screen card's button. Off stores the "off": the app ends a card that runs at the tap
+    /// (`RideLiveActivity`, through `RootView`) and the alert server hears it with the registration. On clears it, and while
+    /// Live Activities are off for the app in iOS opens the app's page in iOS Settings, the card staying off.
+    /// `setting_changed` only when the tap left it changed.
+    func tapLockCard(_ on: Bool) {
+        guard let lockCard else { return }
+        let was = state(of: .lockCard) == .on
+        if on {
+            lockCard.isOff = false
+            if !liveActivitiesAllowed { open(.iosLiveActivities) }
+        } else {
+            lockCard.isOff = true
+        }
+        directionReads += 1
+        let isOn = state(of: .lockCard) == .on
+        if isOn != was { Analytics.track(.settingChanged("live_activity", value: isOn ? "on" : "off", from: "intro")) }
+    }
+
     // MARK: The features (TT-262, D134)
 
     /// A feel of the film or a page: the swipe's Tick, the open's Tap, a step moved by hand.
@@ -464,6 +500,10 @@ final class SettingsViewModel {
             if autoRide { return .on }
             if locationBlock != nil, !demoAutoRideOn, autoRideStore?.isOff == false { return .needsLocation }
             return .off
+        case .lockCard:
+            // The rider's "off" first, as the location features' (a card iOS would allow still stays off); then iOS's.
+            if lockCard?.isOff == true { return .off }
+            return liveActivitiesAllowed ? .on : .offInIOS
         }
     }
 
@@ -474,8 +514,12 @@ final class SettingsViewModel {
     }
 
     /// The quiet line under a page's button, as a strings key: what iOS keeps the feature from, that two Not on it turned
-    /// Ride starts by itself off (until it is turned on again, TT-243), else that the location stays on the phone.
+    /// Ride starts by itself off (until it is turned on again, TT-243), else that the location stays on the phone; for the
+    /// Lock Screen card, that Live Activities are off in iOS Settings, else that notifications still come (TT-264).
     func quietLine(for feature: IntroFeature) -> String {
+        if feature == .lockCard {
+            return state(of: feature) == .offInIOS ? "intro.lock.needs_ios" : "intro.lock.notifications"
+        }
         if state(of: feature) != .on, let block = locationBlock, !(feature == .autoRide && demoAutoRideOn) { return block }
         if feature == .autoRide, let autoRideStore, autoRideStore.isOff, autoRideStore.turnedOffAt != nil {
             return "settings.auto_ride.turned_off"
@@ -484,14 +528,16 @@ final class SettingsViewModel {
     }
 
     /// A page's button, with the same rules and prompts as the switches it replaces (`tapAutoDirection(_:)`,
-    /// `tapAutoRide(_:)`), and its feel: Rail joint when it turned on, Tap when it turned off, Warning when iOS kept it off
-    /// (refused, or the tap could only open iOS Settings). Returns true in that last case, so the page shakes its line.
+    /// `tapAutoRide(_:)`; the Lock Screen card's `tapLockCard(_:)`), and its feel: Rail joint when it turned on, Tap when it
+    /// turned off, Warning when iOS kept it off (refused, or the tap could only open iOS Settings). Returns true in that last
+    /// case, so the page shakes its line.
     @discardableResult
     func turn(_ feature: IntroFeature, on: Bool) async -> Bool {
         let was = state(of: feature) == .on
         switch feature {
         case .nearestStation: await tapAutoDirection(on)?.value
         case .autoRide: await tapAutoRide(on)?.value
+        case .lockCard: tapLockCard(on)
         }
         let isOn = state(of: feature) == .on
         if on, !isOn {

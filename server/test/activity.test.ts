@@ -922,6 +922,124 @@ describe('the rules', () => {
   });
 });
 
+describe('the Lock Screen card switched off (TT-264)', () => {
+  const ASK_ALERT = { title: 'On the 7:13 AM train?', body: '', sound: 'default' };
+  const questions = () => apns.pushes.filter((push) => push.category === 'depart.question').length;
+  const activity = () => db.prepare('SELECT token, state FROM activities').first<{ token: string | null; state: string }>();
+  /** The rider's switch, sent with the registration as the app does. */
+  const switchCard = (on: boolean | undefined, installation = INSTALLATION) =>
+    call(api, 'PUT', `/v1/installations/${installation}`, { deviceToken: TOKEN, timeFormat: '12h', startToken: START_TOKEN, liveActivities: on });
+
+  test('off before the window: no card starts, nothing follows, and the question goes once as the notification', async () => {
+    await setUp();
+    assert.equal((await switchCard(false)).status, 204);
+    assert.deepEqual(await cycle('6:43:00'), [], 'No push-to-start at T−30');
+    assert.deepEqual(await cycle('7:11:30'), [], 'No Boarding now');
+    assert.equal(await activity(), null, 'No card row: the push-to-start token is kept but not used');
+    assert.equal(apns.pushes.length, 0, 'No notification before it leaves');
+    assert.deepEqual(await cycle('7:13:30'), [], 'No question on a card');
+    assert.equal(questions(), 1, 'The question as its notification');
+    assert.equal(apns.pushes[0].title, 'On the 7:13 AM train?');
+    assert.deepEqual(await cycle('7:14:30'), []);
+    assert.deepEqual(await cycle('7:23:30'), [], 'No end: there is no card');
+    assert.equal(questions(), 1, 'Once');
+    assert.deepEqual(await db.prepare('SELECT token FROM start_tokens').first(), { token: START_TOKEN });
+  });
+
+  test('off while the card runs: the app ended it, and nothing pushes to it again, the sweep included', async () => {
+    await setUp();
+    assert.equal((await cycle('6:43:00'))[0].event, 'start');
+    await report({ token: ACTIVITY_TOKEN });
+    assert.equal((await cycle('6:44:00'))[0].event, 'update');
+    assert.equal((await switchCard(false)).status, 204);
+    assert.deepEqual(await activity(), { token: null, state: 'started' }, 'The card’s token is gone');
+    assert.deepEqual(await cycle('6:45:00'), [], 'No update');
+    assert.deepEqual(await cycle('7:13:30'), [], 'No question on the card');
+    assert.equal(questions(), 1, 'It goes as the notification');
+    assert.deepEqual(await cycle('7:23:30'), [], 'No end');
+
+    // The alert removed while it is off: the sweep finds nothing to end.
+    db = memoryD1();
+    apns = new FakeApns();
+    await saveSampleTimetables(db, ['20261109']);
+    await setUp();
+    await cycle('6:43:00');
+    await report({ token: ACTIVITY_TOKEN });
+    await cycle('6:44:00');
+    await switchCard(false);
+    await deleteRule();
+    assert.deepEqual(await cycle('6:45:00'), [], 'The sweep pushes nothing to a phone that turned the card off');
+    assert.deepEqual(await cycle('6:46:00'), []);
+  });
+
+  test('a token that comes after the switch (a start already on its way) is never pushed to', async () => {
+    await setUp();
+    await switchCard(false);
+    assert.equal((await report({ token: ACTIVITY_TOKEN })).status, 204);
+    assert.deepEqual(await cycle('6:44:00'), [], 'No update');
+    assert.deepEqual(await cycle('7:13:30'), [], 'No question on it');
+    assert.equal(questions(), 1, 'The notification instead');
+    assert.deepEqual(await cycle('7:23:30'), [], 'No end');
+  });
+
+  test('a silent or held question stays silent with the card off, and a hold let go asks with the notification', async () => {
+    await setUp();
+    await cycle('6:43:00');
+    await report({ token: ACTIVITY_TOKEN });
+    await report({ asked: true });
+    await switchCard(false);
+    assert.deepEqual(await cycle('7:13:30'), []);
+    assert.equal(apns.pushes.length, 0, 'The app in front asks itself');
+
+    db = memoryD1();
+    apns = new FakeApns();
+    await saveSampleTimetables(db, ['20261109']);
+    await setUp();
+    await cycle('6:43:00');
+    await report({ token: ACTIVITY_TOKEN });
+    await report({ holds: true });
+    await switchCard(false);
+    assert.deepEqual(await cycle('7:13:30'), [], 'No question on the card');
+    assert.equal(questions(), 0, 'Held: silent while the app decides');
+    await report({ holds: false });
+    await cycle('7:14:30');
+    assert.equal(questions(), 1, 'Let go: the notification');
+  });
+
+  test('on again: cards start as before, so a train whose window is open and that had no card gets one', async () => {
+    await setUp();
+    await switchCard(false);
+    assert.deepEqual(await cycle('6:43:00'), []);
+    assert.equal((await switchCard(true)).status, 204);
+    const [start] = await cycle('6:44:00');
+    assert.equal(start.event, 'start', 'This one’s window is still open with no card in it');
+    assert.equal(apns.activityPushes.at(-1)!.token, START_TOKEN);
+    await report({ token: ACTIVITY_TOKEN });
+    const [asking] = await cycle('7:13:30');
+    assert.equal(asking['content-state'].asks, true);
+    assert.deepEqual(asking.alert, ASK_ALERT, 'The question on the card again, with its buzz');
+    assert.equal(questions(), 0);
+  });
+
+  test('a registration with no switch (an older build, or the token refreshed) leaves it as it is', async () => {
+    await setUp();
+    await switchCard(false);
+    assert.equal((await switchCard(undefined)).status, 204);
+    assert.deepEqual(await cycle('6:43:00'), [], 'Still off');
+    assert.deepEqual(await db.prepare('SELECT * FROM cards_off').first(), { installation_id: INSTALLATION });
+    assert.deepEqual(await switchCard('no' as unknown as boolean), { status: 400, json: { error: 'invalid', field: 'liveActivities' } });
+  });
+
+  test('another rider on the same train keeps their card', async () => {
+    await setUp();
+    await setUp(OTHER);
+    await switchCard(false);
+    const starts = await cycle('6:43:00');
+    assert.equal(starts.length, 1);
+    assert.equal(starts[0].event, 'start');
+  });
+});
+
 describe('the API', () => {
   test('stores the push-to-start token with the registration, and keeps it when left out', async () => {
     const base = `/v1/installations/${INSTALLATION}`;
@@ -949,5 +1067,13 @@ describe('the API', () => {
     assert.equal((await call(api, 'DELETE', `/v1/installations/${INSTALLATION}`)).status, 204);
     assert.equal(await db.prepare('SELECT * FROM start_tokens').first(), null);
     assert.equal(await db.prepare('SELECT * FROM activities').first(), null);
+  });
+
+  test('deleting the installation deletes its Lock Screen card switch (TT-264)', async () => {
+    await setUp();
+    await call(api, 'PUT', `/v1/installations/${INSTALLATION}`, { deviceToken: TOKEN, timeFormat: '12h', liveActivities: false });
+    assert.notEqual(await db.prepare('SELECT * FROM cards_off').first(), null);
+    assert.equal((await call(api, 'DELETE', `/v1/installations/${INSTALLATION}`)).status, 204);
+    assert.equal(await db.prepare('SELECT * FROM cards_off').first(), null);
   });
 });

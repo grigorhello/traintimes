@@ -146,6 +146,37 @@ final class AlertRulesTests: XCTestCase {
         XCTAssertEqual(registrations.map(\.timeFormat), [deviceFormat])
     }
 
+    /// The Lock Screen card switch goes with the registration (TT-264, D136): a change registers again while the rider has
+    /// an alert, none before the first save, and one that cannot reach the server goes with the next refresh.
+    func testTheRegistrationCarriesTheLockScreenCardSwitch() async {
+        let server = FakeAlertServer()
+        let lockCard = LockCardStore(defaults: nil)
+        let rules = AlertRules(
+            server: server, push: FixturePushRegistration(), permissions: FakeNotificationPermission(.allowed), settings: nil,
+            defaults: nil, lockCard: lockCard
+        )
+        lockCard.isOff = true
+        await rules.lockCardChanged()
+        var registrations = await server.registrations
+        XCTAssertTrue(registrations.isEmpty, "no alert yet: it goes with the first save")
+
+        await rules.save(AlertRule(kind: .thisTrip, trip: AlertFixtures.trip(), route: route))
+        registrations = await server.registrations
+        XCTAssertEqual(registrations.map(\.liveActivities), [false])
+
+        await server.setFailing(true)
+        lockCard.isOff = false
+        await rules.lockCardChanged()
+        await server.setFailing(false)
+        await rules.refresh()
+        registrations = await server.registrations
+        XCTAssertEqual(registrations.map(\.liveActivities), [false, true])
+
+        await rules.lockCardChanged()
+        registrations = await server.registrations
+        XCTAssertEqual(registrations.count, 2, "nothing changed: nothing sent")
+    }
+
     /// "24h" or "12h", as the simulator's region writes times.
     private var deviceFormat: String { TimeFormatter(format: .device).usesTwentyFourHour ? "24h" : "12h" }
 

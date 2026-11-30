@@ -49,6 +49,8 @@ final class AlertRules: WatchedTripsProviding, LiveActivityReporting {
     private let settings: AppSettings?
     /// Nil keeps everything in memory (previews and tests that do not check storage).
     private let defaults: UserDefaults?
+    /// The Lock Screen card switch (TT-264, D136), sent with the registration; nil sends none.
+    private let lockCard: LockCardStore?
     @ObservationIgnored private var registered: InstallationRegistration?
     /// The Live Activity push-to-start token, sent with the registration once iOS issues it (TT-178).
     @ObservationIgnored private var startToken: String?
@@ -58,13 +60,14 @@ final class AlertRules: WatchedTripsProviding, LiveActivityReporting {
 
     init(
         server: any AlertServer, push: any PushRegistering, permissions: any NotificationPermissionProviding,
-        settings: AppSettings? = nil, defaults: UserDefaults? = .standard
+        settings: AppSettings? = nil, defaults: UserDefaults? = .standard, lockCard: LockCardStore? = nil
     ) {
         self.server = server
         self.push = push
         self.permissions = permissions
         self.settings = settings
         self.defaults = defaults
+        self.lockCard = lockCard
         let installation = defaults?.string(forKey: Self.installationKey) ?? UUID().uuidString.lowercased()
         defaults?.set(installation, forKey: Self.installationKey)
         self.installation = installation
@@ -371,7 +374,8 @@ final class AlertRules: WatchedTripsProviding, LiveActivityReporting {
         let token = try await push.deviceToken()
         let twentyFourHour = settings?.timeFormatter.usesTwentyFourHour ?? false
         let registration = InstallationRegistration(
-            deviceToken: token, timeFormat: twentyFourHour ? "24h" : "12h", environment: Self.apnsEnvironment, startToken: startToken
+            deviceToken: token, timeFormat: twentyFourHour ? "24h" : "12h", environment: Self.apnsEnvironment, startToken: startToken,
+            liveActivities: lockCard.map { !$0.isOff }
         )
         guard registration != registered else { return }
         try await server.register(registration, installation: installation)
@@ -385,6 +389,14 @@ final class AlertRules: WatchedTripsProviding, LiveActivityReporting {
     func reportStartToken(_ token: String) async {
         guard token != startToken else { return }
         startToken = token
+        guard !rules.isEmpty else { return }
+        try? await registerIfNeeded()
+    }
+
+    /// The rider turned the Lock Screen card on or off (TT-264, D136): the server hears it with the registration, now if the
+    /// rider has an alert (only alerted trains go live), else with the first save. One that cannot reach the server goes
+    /// with the next refresh or save, as the registration differs from what the server has.
+    func lockCardChanged() async {
         guard !rules.isEmpty else { return }
         try? await registerIfNeeded()
     }

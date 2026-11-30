@@ -7,8 +7,8 @@ final class SettingsTests: XCTestCase {
 
     /// Settings since TT-262 (D134): no Time format, About or Email us; a feature's row opens its page, whose button turns
     /// it off and on again, and back on Settings the row says so. Ride starts by itself reads on through the Demo Automatic
-    /// ride mode (fixture runs have no location reader); Nearest station first reads off there. The foot's links and
-    /// Testing › Haptics (TT-214) are still reached.
+    /// ride mode (fixture runs have no location reader); Nearest station first reads off there; the Lock Screen card turns
+    /// off and on again (TT-264). The foot's links and Testing › Haptics (TT-214) are still reached.
     @MainActor
     func testOpenAFeatureTurnItOffAndOnAndComeBack() {
         let app = XCUIApplication.onFixtures()
@@ -51,6 +51,26 @@ final class SettingsTests: XCTestCase {
         app.buttons["settings.back"].tap()
         XCTAssertTrue(ride.waitForExistence(timeout: 15))
         XCTAssertTrue(ride.label.hasSuffix("On"), ride.label)
+
+        // The Lock Screen card (TT-264, D136): on by default, Turn off and on again on its page, and the row follows. A
+        // fixture run keeps the switch in memory, so nothing stays on the simulator.
+        let lockCard = app.buttons["settings.feature.lock_card"]
+        XCTAssertTrue(lockCard.label.hasSuffix("On"), lockCard.label)
+        lockCard.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["intro.lock_card"].waitForExistence(timeout: 15))
+        XCTAssertTrue(wait(for: button, label: "Turn off"))
+        button.tap()
+        XCTAssertTrue(wait(for: button, label: "Turn on"))
+        app.buttons["settings.back"].tap()
+        XCTAssertTrue(lockCard.waitForExistence(timeout: 15))
+        XCTAssertTrue(lockCard.label.hasSuffix("Off"), lockCard.label)
+        lockCard.tap()
+        XCTAssertTrue(wait(for: button, label: "Turn on"))
+        button.tap()
+        XCTAssertTrue(wait(for: button, label: "Turn off"))
+        app.buttons["settings.back"].tap()
+        XCTAssertTrue(lockCard.waitForExistence(timeout: 15))
+        XCTAssertTrue(lockCard.label.hasSuffix("On"), lockCard.label)
 
         // The app never asks before an alert is set or the row is tapped (TT-142), so a fresh install reads Off.
         let notifications = app.buttons["settings.notifications"]

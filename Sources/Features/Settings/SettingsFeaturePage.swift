@@ -61,10 +61,11 @@ extension IntroFeature {
         switch self {
         case .nearestStation: "settings.auto_direction"
         case .autoRide: "settings.auto_ride"
+        case .lockCard: "settings.lock_card"
         }
     }
 
-    /// Boards 37 and 35.
+    /// Boards 37, 35 and 36.
     var captions: [IntroCaption] {
         switch self {
         case .nearestStation:
@@ -79,6 +80,12 @@ extension IntroFeature {
                 IntroCaption(title: "intro.ride.2.title", detail: "intro.ride.2.detail"),
                 IntroCaption(title: "intro.ride.3.title", detail: "intro.ride.3.detail"),
             ]
+        case .lockCard:
+            [
+                IntroCaption(title: "intro.lock.1.title", detail: "intro.lock.1.detail"),
+                IntroCaption(title: "intro.lock.2.title", detail: "intro.lock.2.detail"),
+                IntroCaption(title: "intro.lock.3.title", detail: "intro.lock.3.detail"),
+            ]
         }
     }
 
@@ -88,7 +95,7 @@ extension IntroFeature {
 
 /// A feature's page (boards 34 to 37): the shared three-step component with the feature's scenes, its "Turn on" or "Turn
 /// off" (today's switch rules, `SettingsViewModel.turn(_:on:)`), and for Ride starts by itself the "Also when the app is
-/// closed" switch over the button while it is on.
+/// closed" switch over the button while it is on. The Lock Screen card's page (board 36, TT-264) has its button alone.
 struct SettingsFeaturePage: View {
     let viewModel: SettingsViewModel
     @State private var session: FeatureIntroSession
@@ -118,6 +125,7 @@ struct SettingsFeaturePage: View {
                 switch feature {
                 case .nearestStation: NearestStationScene(step: step, progress: progress)
                 case .autoRide: RideStartsScene(step: step, progress: progress)
+                case .lockCard: LockCardScene(step: step, progress: progress)
                 }
             },
             trailing: { TabFeedbackEntry(tab: .settings, source: .settingsTab) },

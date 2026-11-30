@@ -94,8 +94,13 @@ interface RuleRow {
   device_token: string;
   environment: ApnsEnvironment;
   time_format: TimeFormat;
-  /** The push-to-start token for the before-departure Live Activity (TT-178); null before iOS 17.2 or until the app sends it. */
+  /**
+   * The push-to-start token for the before-departure Live Activity (TT-178); null before iOS 17.2, until the app sends it,
+   * and while the rider has the Lock Screen card off (TT-264).
+   */
   start_token: string | null;
+  /** 1 while the rider has the Lock Screen card off in Settings (TT-264, D136): no card is followed for this installation. */
+  cards_off: number;
 }
 
 interface ActivityRow {
@@ -289,9 +294,12 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
   });
   const rules = await db
     .prepare(
-      `SELECT r.*, i.device_token, i.environment, i.time_format, s.token AS start_token FROM rules r
+      `SELECT r.*, i.device_token, i.environment, i.time_format,
+         CASE WHEN c.installation_id IS NULL THEN s.token END AS start_token,
+         CASE WHEN c.installation_id IS NULL THEN 0 ELSE 1 END AS cards_off FROM rules r
        JOIN installations i ON i.id = r.installation_id
        LEFT JOIN start_tokens s ON s.installation_id = r.installation_id
+       LEFT JOIN cards_off c ON c.installation_id = r.installation_id
        WHERE r.paused = 0 AND r.state = 'on' AND i.device_token IS NOT NULL
          AND (r.departure BETWEEN ? AND ? OR r.departure BETWEEN ? AND ?)
          AND (r.kind = 'repeat' OR r.service_date IN (?, ?))`,
@@ -577,6 +585,10 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
   async function followActivity(watch: Watch & { key: string }, status: LiveStatus | null, activity: ActivityRow | null, update: TripUpdate | undefined) {
     const { rule, call, key, date } = watch;
     if (activity && !follows(activity)) return;
+    // The Lock Screen card is off (TT-264, D136): no card is reached, as if it had no token (a token reported after the
+    // switch, by a card whose push-to-start was already on its way, which the app ends). Its question goes as the
+    // notification, and no card starts, since the rule has no push-to-start token.
+    if (activity?.token && rule.cards_off) activity = { ...activity, token: null };
     const sighting = sightings.get(trainKey(watch));
     const train: Departure = {
       ...departureOf(watch, status),
@@ -808,6 +820,7 @@ export async function applyRetention(db: D1Database, now: number): Promise<void>
     db.prepare('DELETE FROM activities WHERE installation_id NOT IN (SELECT id FROM installations)'),
     db.prepare('DELETE FROM feedback WHERE created_at < ?').bind(now - 365 * DAY),
     db.prepare('DELETE FROM start_tokens WHERE installation_id NOT IN (SELECT id FROM installations)'),
+    db.prepare('DELETE FROM cards_off WHERE installation_id NOT IN (SELECT id FROM installations)'),
     db.prepare('DELETE FROM timetables WHERE service_date < ?').bind(addDays(today, -1)),
   ]);
 }

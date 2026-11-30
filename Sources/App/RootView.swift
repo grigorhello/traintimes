@@ -45,6 +45,9 @@ struct RootView: View {
     @State private var direction: DirectionLook
     /// The automatic ride's one-time strip on Schedule (TT-243, D120).
     @State private var autoRideStrip: AutoRideStrip
+    /// The Lock Screen card switch (TT-264, D136, `AppDelegate.lockCard`): Settings changes it, the Live Activity and the
+    /// alert rules follow it.
+    @State private var lockCard: LockCardStore
     private let liveActivity: RideLiveActivity?
     /// When the app is closed (TT-243, D120): its wake-ups start again when the app comes to the front; nil in fixture runs.
     private let autoRideWake: AutoRideWake?
@@ -81,11 +84,13 @@ struct RootView: View {
         autoRideWake: AutoRideWake? = nil,
         wrongTrain: WrongTrain? = nil,
         wrongTrainCheck: WrongTrainCheck? = nil,
+        lockCard: LockCardStore = LockCardStore(defaults: nil),
         feedbackNudge: FeedbackNudge = .app(),
         direction: DirectionDependencies = .app()
     ) {
         let bells = bells ?? AlertBellModel(
-            rules: alertDependencies.rules(settings: settings), actionDuration: alertDependencies.capsuleActionDuration,
+            rules: alertDependencies.rules(settings: settings, lockCard: lockCard),
+            actionDuration: alertDependencies.capsuleActionDuration,
             plainDuration: alertDependencies.capsulePlainDuration
         )
         let schedule = schedule ?? ScheduleViewModel(
@@ -147,9 +152,12 @@ struct RootView: View {
                 autoRideStore: autoRideStore, autoRideWake: autoRideWake, autoRideStrip: strip,
                 direction: location, directionStore: direction.store, look: look,
                 route: { [weak schedule] in schedule?.route }, autoRideCheck: { [weak onBoard] in onBoard?.autoRideCheck },
-                wrongTrainCheck: { [weak wrongTrainCheck] in wrongTrainCheck?.lastCheck }
+                wrongTrainCheck: { [weak wrongTrainCheck] in wrongTrainCheck?.lastCheck },
+                // Live Activities in iOS Settings, read where the app has a Live Activity (not in fixture runs).
+                lockCard: lockCard, liveActivitiesEnabled: liveActivity == nil ? { true } : { RideLiveActivity.enabledInIOS }
             )
         )
+        _lockCard = State(initialValue: lockCard)
         _welcome = State(
             initialValue: WelcomeViewModel(stations: dependencies.stations, clock: dependencies.clock, recents: schedule.recents)
         )
@@ -198,6 +206,12 @@ struct RootView: View {
             .onChange(of: alerts.rules) {
                 liveActivity?.alertsChanged()
                 onBoard.autoRide?.alertsChanged(alerts)
+            }
+            // The Lock Screen card turned off or on in Settings (TT-264, D136): a card that runs ends at the tap, and the
+            // alert server hears it with the registration, so it sends no push-to-start and follows no card meanwhile.
+            .onChange(of: lockCard.isOff) {
+                liveActivity?.lockCardChanged()
+                Task { await alerts.lockCardChanged() }
             }
             // Schedule's time away is kept here, whichever tab is shown, so the Schedule tab coming back after more than
             // 10 min in the background goes back to Now (TT-222, TT-246). Not during the welcome, which has no Schedule.

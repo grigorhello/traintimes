@@ -102,11 +102,13 @@ enum HapticMoment: String, CaseIterable, Sendable {
     case featureOff
     /// iOS kept a feature off (location refused, Precise Location off).
     case featureRefused
+    /// "Got it" on a page with nothing to turn on (Widgets, TT-263).
+    case introGotIt
 
     var feel: HapticFeel {
         switch self {
         case .tab, .day, .filmSwipe, .introStep: .tick
-        case .swap, .undo, .introOpen, .featureOff: .tap
+        case .swap, .undo, .introOpen, .featureOff, .introGotIt: .tap
         case .remove: .drop
         case .confirmed: .done
         case .late, .featureRefused: .warning

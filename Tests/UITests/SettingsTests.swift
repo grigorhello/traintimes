@@ -7,8 +7,8 @@ final class SettingsTests: XCTestCase {
 
     /// Settings since TT-262 (D134): no Time format, About or Email us; a feature's row opens its page, whose button turns
     /// it off and on again, and back on Settings the row says so. Ride starts by itself reads on through the Demo Automatic
-    /// ride mode (fixture runs have no location reader); Nearest station first reads off there. The foot's links and
-    /// Testing › Haptics (TT-214) are still reached.
+    /// ride mode (fixture runs have no location reader); Nearest station first reads off there. Widgets' row reads "None
+    /// yet" and its page closes with "Got it" (TT-263). The foot's links and Testing › Haptics (TT-214) are still reached.
     @MainActor
     func testOpenAFeatureTurnItOffAndOnAndComeBack() {
         let app = XCUIApplication.onFixtures()
@@ -52,6 +52,19 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(ride.waitForExistence(timeout: 15))
         XCTAssertTrue(ride.label.hasSuffix("On"), ride.label)
 
+        // Widgets (TT-263): the row says how many are placed (none in a fixture run), its page closes with "Got it".
+        let widgets = app.buttons["settings.feature.widgets"]
+        XCTAssertTrue(widgets.waitForExistence(timeout: 15))
+        XCTAssertTrue(wait(for: widgets, labelEndingWith: "None yet"), widgets.label)
+        widgets.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["intro.widgets"].waitForExistence(timeout: 15))
+        let gotIt = app.buttons["intro.button"]
+        XCTAssertTrue(wait(for: gotIt, label: "Got it"))
+        XCTAssertEqual(app.staticTexts["intro.badge"].label, "None yet")
+        gotIt.tap()
+        XCTAssertTrue(gotIt.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(widgets.waitForExistence(timeout: 15))
+
         // The app never asks before an alert is set or the row is tapped (TT-142), so a fresh install reads Off.
         let notifications = app.buttons["settings.notifications"]
         XCTAssertTrue(notifications.exists)
@@ -82,6 +95,13 @@ final class SettingsTests: XCTestCase {
     @MainActor
     private func wait(for element: XCUIElement, label: String) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: 15) == .completed
+    }
+
+    /// Waits up to 15 s for a row's label to end with `suffix` (its value, read a moment after the row shows).
+    @MainActor
+    private func wait(for element: XCUIElement, labelEndingWith suffix: String) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH %@", suffix), object: element)
         return XCTWaiter.wait(for: [expectation], timeout: 15) == .completed
     }
 

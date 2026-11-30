@@ -205,8 +205,8 @@ struct IntroBadge: View {
     }
 }
 
-/// The page's one button: "Turn on" filled in the accent, "Turn off" (or "Got it" on a page with nothing to turn) a quiet
-/// grey pill. 56 pt, the screen less the margins.
+/// The page's one button: "Turn on" (and "Got it" on a page with nothing to turn, board 34) filled in the accent, "Turn off"
+/// a quiet grey pill. 56 pt, the screen less the margins.
 struct IntroButtonStyle: ButtonStyle {
     let isFilled: Bool
 

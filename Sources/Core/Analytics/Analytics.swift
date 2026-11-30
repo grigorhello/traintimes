@@ -378,8 +378,11 @@ extension AnalyticsEvent {
     }
 
     /// A feature's page opened from Settings' film or its row (TT-262, D134).
-    static func featureIntroOpened(_ feature: IntroFeature, source: IntroSource) -> Self {
-        Self("feature_intro_opened", ["feature": .string(feature.rawValue), "source": .string(source.rawValue)])
+    static func featureIntroOpened(_ feature: IntroFeature, source: IntroSource, placed: Int? = nil) -> Self {
+        var properties: [String: AnalyticsValue] = ["feature": .string(feature.rawValue), "source": .string(source.rawValue)]
+        // Widgets' page (TT-263): how many widgets are placed, when WidgetKit has said.
+        if let placed { properties["placed"] = .int(placed) }
+        return Self("feature_intro_opened", properties)
     }
 
     /// A feature's page closed: how many of its three steps showed, whether the rider moved one, how long it was open and

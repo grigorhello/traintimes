@@ -4,16 +4,17 @@ import XCTest
 @testable import TrainTimes
 
 /// Settings since TT-262 (D134) against boards 51 to 53 and the feature pages against boards 34 to 37 of the Settings canvas,
-/// light and dark: the screen with everything set up, resting on a feature that is not set up, and with notifications off;
-/// each feature's page at each of its three steps and with the feature off; and the Testing and Haptics pages. Drawn in the
+/// light and dark: the screen with everything set up, resting on a feature that is not set up (Widgets with none placed
+/// too, TT-263), and with notifications off; each feature's page at each of its three steps and with the feature off; and
+/// the Testing and Haptics pages. Drawn in the
 /// key window so the safe areas render as on the simulator; the tab bar is in the app shell snapshots. Glass is drawn as
 /// its solid fallback and nothing plays (`\.rendersGlass`, `\.playsSettingsMotion` and `\.playsFeatureIntros` off), so
 /// the film rests and every step is its last frame.
 final class SettingsSnapshotTests: XCTestCase {
     // MARK: Settings (boards 51 to 53)
 
-    /// Board 51: both features on, notifications on, Testing under the foot (a TestFlight build); the film rests on the
-    /// first feature, "See how it works".
+    /// Board 51: both features on, two widgets placed, notifications on, Testing under the foot (a TestFlight build); the
+    /// film rests on the first feature, "See how it works".
     @MainActor func testMainLight() { snapMain(.allowed, .light, showsTesting: true, direction: FakeDirectionLocation()) }
     /// Board 52: the same in dark, with Delays and Mock time on in Testing.
     @MainActor func testMainDark() {
@@ -26,6 +27,10 @@ final class SettingsSnapshotTests: XCTestCase {
     /// Ride starts by itself turned off by two "Not on it", Nearest station first on: the film rests on the ride.
     @MainActor func testMainRideOffLight() { snapMain(.allowed, .light, direction: FakeDirectionLocation(), autoRideTurnedOff: true) }
     @MainActor func testMainRideOffDark() { snapMain(.allowed, .dark, direction: FakeDirectionLocation(), autoRideTurnedOff: true) }
+    /// Board 53 (TT-263): both features on and no widget placed, so the Widgets row says "None yet" and the film rests on
+    /// Widgets with "Not set up yet · See how", the widget landed on its small Home Screen.
+    @MainActor func testMainNoWidgetsLight() { snapMain(.allowed, .light, direction: FakeDirectionLocation(), placed: 0) }
+    @MainActor func testMainNoWidgetsDark() { snapMain(.allowed, .dark, direction: FakeDirectionLocation(), placed: 0) }
     /// Notifications off with two alerts switched on: the My trains tab's card over the film (board 13).
     @MainActor func testMainNotificationsOffLight() async {
         snapMain(.off, .light, direction: FakeDirectionLocation(), alerts: await twoAlerts())
@@ -60,6 +65,14 @@ final class SettingsSnapshotTests: XCTestCase {
     /// Off after two "Not on it": no closed switch, "Turn on" and its quiet line.
     @MainActor func testRideOffLight() { snapPage(.autoRide, step: 0, .light, autoRideTurnedOff: true) }
     @MainActor func testRideOffDark() { snapPage(.autoRide, step: 0, .dark, autoRideTurnedOff: true) }
+    /// Board 34 (TT-263): Widgets with none placed, "None yet", "Got it" and Edit Widget's line, at each step: the finger
+    /// holding while the apps wiggle, Edit and Add Widget tapped, the widget landed with its check.
+    @MainActor func testWidgetsStep1Light() { snapPage(.widgets, step: 0, .light, placed: 0) }
+    @MainActor func testWidgetsStep1Dark() { snapPage(.widgets, step: 0, .dark, placed: 0) }
+    @MainActor func testWidgetsStep2Light() { snapPage(.widgets, step: 1, .light, placed: 0) }
+    @MainActor func testWidgetsStep2Dark() { snapPage(.widgets, step: 1, .dark, placed: 0) }
+    @MainActor func testWidgetsStep3Light() { snapPage(.widgets, step: 2, .light, placed: 0) }
+    @MainActor func testWidgetsStep3Dark() { snapPage(.widgets, step: 2, .dark, placed: 0) }
 
     // MARK: Testing
 
@@ -206,28 +219,29 @@ final class SettingsSnapshotTests: XCTestCase {
     private func snapMain(
         _ permission: NotificationPermission, _ style: UIUserInterfaceStyle, showsTesting: Bool = false, testingOn: Bool = false,
         direction: (any DirectionLocating)? = nil, autoRideTurnedOff: Bool = false, alerts: AlertRules? = nil,
-        testName: String = #function, line: UInt = #line
+        placed: Int = 2, testName: String = #function, line: UInt = #line
     ) {
         let (store, wake) = rideParts(turnedOff: autoRideTurnedOff)
-        let view = SettingsView(
-            viewModel: model(
-                permission, showsTesting: showsTesting, testingOn: testingOn, alerts: alerts, direction: direction,
-                autoRideStore: store, wake: wake, clock: FixedClock(now: AlertsFixtures.now)
-            )
+        let settings = model(
+            permission, showsTesting: showsTesting, testingOn: testingOn, alerts: alerts, direction: direction,
+            autoRideStore: store, wake: wake, clock: FixedClock(now: AlertsFixtures.now)
         )
-        snap(view, style, testName: testName, line: line)
+        // How many widgets are placed (TT-263): set here, as the snapshot's model reads no WidgetKit.
+        settings.placedCount = placed
+        snap(SettingsView(viewModel: settings), style, testName: testName, line: line)
     }
 
     @MainActor
     private func snapPage(
         _ feature: IntroFeature, step: Int, _ style: UIUserInterfaceStyle,
-        direction: any DirectionLocating = FakeDirectionLocation(), autoRideTurnedOff: Bool = false,
+        direction: any DirectionLocating = FakeDirectionLocation(), autoRideTurnedOff: Bool = false, placed: Int? = nil,
         testName: String = #function, line: UInt = #line
     ) {
         let (store, wake) = rideParts(turnedOff: autoRideTurnedOff)
+        let settings = model(.allowed, direction: direction, autoRideStore: store, wake: wake)
+        settings.placedCount = placed
         let page = SettingsFeaturePage(
-            viewModel: model(.allowed, direction: direction, autoRideStore: store, wake: wake),
-            session: FeatureIntroSession(feature: feature, source: .row, step: step)
+            viewModel: settings, session: FeatureIntroSession(feature: feature, source: .row, step: step)
         )
         snap(page.environment(\.timeFormatter, TimeFormatter(format: .twelveHour)), style, testName: testName, line: line)
     }

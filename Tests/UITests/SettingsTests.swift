@@ -14,7 +14,10 @@ final class SettingsTests: XCTestCase {
         let app = XCUIApplication.onFixtures()
         // Not asked yet, whatever an earlier test answered in the iOS dialog (TT-142).
         app.launchEnvironment["TT_NOTIFICATIONS"] = "notAsked"
-        app.launchArguments += LaunchArguments.noAlerts + LaunchArguments.demoAutoRide("boards") + LaunchArguments.noAutoRideHolds
+        // Not `noAutoRideOff`: it reads the stored "off" as cleared for the whole run, so Turn off could never stick. The
+        // test ends with the feature on again, which removes the "off".
+        app.launchArguments += LaunchArguments.noAlerts + LaunchArguments.demoAutoRide("boards") + LaunchArguments.noAutoRideStrip
+            + LaunchArguments.noAutoRideNotOnIt
         app.launch()
 
         app.tabBars.buttons["Settings"].tap()
@@ -29,12 +32,16 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(nearest.label.contains("Off"), "no location reader in a fixture run")
 
         let ride = app.buttons["settings.feature.auto_ride"]
-        XCTAssertTrue(ride.label.contains("On"))
+        XCTAssertTrue(ride.label.hasSuffix("On") || ride.label.hasSuffix("Off"), ride.label)
         ride.tap()
         let button = app.buttons["intro.button"]
         XCTAssertTrue(button.waitForExistence(timeout: 15))
         XCTAssertTrue(app.descendants(matching: .any)["intro.auto_ride"].exists)
-        XCTAssertEqual(button.label, "Turn off")
+        // On through the demo mode, unless a run that stopped half way left the rider's "off": then turn it on first.
+        if button.label == "Turn on" {
+            button.tap()
+        }
+        XCTAssertTrue(wait(for: button, label: "Turn off"))
         button.tap()
         XCTAssertTrue(wait(for: button, label: "Turn on"))
         button.tap()
@@ -43,7 +50,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Settings"].exists)
         app.buttons["settings.back"].tap()
         XCTAssertTrue(ride.waitForExistence(timeout: 15))
-        XCTAssertTrue(ride.label.contains("On"))
+        XCTAssertTrue(ride.label.hasSuffix("On"), ride.label)
 
         // The app never asks before an alert is set or the row is tapped (TT-142), so a fresh install reads Off.
         let notifications = app.buttons["settings.notifications"]

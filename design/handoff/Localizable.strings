@@ -216,8 +216,6 @@
 "alert.bell.label" = "Alert for %@ train";
 "alert.bell.label_on" = "Alert on for %@ train";
 "alerts.today_only" = "Today only";
-"alerts.off.detail" = "Your alert is saved, but it can't reach you.";
-"alerts.off.detail_plural" = "Your %d alerts are saved, but they can't reach you.";
 "alerts.notifications_on" = "Notifications are on";
 
 /* Alert days, the glass capsule and the Alerts tab (TT-191, TT-193) */
@@ -314,7 +312,6 @@
 "settings.notifications.off" = "Off";
 "settings.notifications.status_off" = "Notifications are off";
 "settings.notifications.turn_on_ios" = "Turn on in iOS Settings";
-"settings.notifications.turn_on" = "Turn on notifications";
 "settings.support.feedback" = "Send feedback";
 "feedback.title" = "Send feedback";
 "feedback.subtitle" = "Tell us what works, what doesn’t, or ask anything. We read every message.";

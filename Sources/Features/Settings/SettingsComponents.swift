@@ -47,13 +47,17 @@ struct SettingsRow<Trailing: View>: View {
     }
 }
 
-/// Tints a pressed row: the ink at 6 % in light, white at 8 % in dark (as the station picker's rows).
+/// Tints a pressed row: the ink at 6 % in light, white at 8 % in dark (as the station picker's rows). A row that pushes a
+/// feature's page also presses to 0.98, as the film does (`presses`, TT-262, D134).
 struct SettingsRowButtonStyle: ButtonStyle {
+    var presses = false
     @Environment(\.colorScheme) private var colorScheme
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(configuration.isPressed ? (colorScheme == .dark ? Color.white.opacity(0.08) : TTColor.ink.opacity(0.06)) : Color.clear)
+            .scaleEffect(presses && configuration.isPressed ? 0.98 : 1)
+            .animation(presses ? TTMotion.press : nil, value: configuration.isPressed)
     }
 }
 

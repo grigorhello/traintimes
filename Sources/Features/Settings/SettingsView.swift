@@ -158,7 +158,7 @@ struct SettingsMainPage: View {
                 SettingsChevron()
             }
         }
-        .buttonStyle(SettingsRowButtonStyle())
+        .buttonStyle(SettingsRowButtonStyle(presses: true))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(feature.rowID)

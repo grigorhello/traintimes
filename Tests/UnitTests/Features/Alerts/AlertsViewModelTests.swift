@@ -472,7 +472,6 @@ final class AlertsViewModelTests: XCTestCase {
         XCTAssertEqual(model.switchedOnCount, 2, "evening is switched off")
         XCTAssertEqual(AlertsViewModel.offLine(count: 3), "3 alerts can’t reach you.")
         XCTAssertEqual(AlertsViewModel.offLine(count: 1), "1 alert can’t reach you.")
-        XCTAssertEqual(AlertsViewModel.offDetail(count: 2), "Your 2 alerts are saved, but they can't reach you.")
         model.nudge()
         XCTAssertEqual(model.nudges, 1)
     }

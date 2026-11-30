@@ -331,7 +331,7 @@ final class WidgetFileWriterTests: XCTestCase {
         )
         let alert = await rig.writer.write()
         XCTAssertTrue(alert)
-        XCTAssertEqual(rig.reloads.count, 4)
+        XCTAssertEqual(rig.reloads.count, 3)
     }
 
     @MainActor

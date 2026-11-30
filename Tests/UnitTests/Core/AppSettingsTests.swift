@@ -1,5 +1,3 @@
-import Observation
-import SwiftUI
 import XCTest
 @testable import TrainTimes
 
@@ -8,9 +6,8 @@ final class AppSettingsTests: XCTestCase {
     /// 5:05 PM in Toronto on 2026-11-05 (EST).
     private var evening: Date { ISO8601DateFormatter().date(from: "2026-11-05T22:05:00Z")! }
 
-    func testDefaultsAreDeviceAndOff() {
+    func testDefaultsAreOff() {
         let settings = AppSettings(defaults: .ephemeral())
-        XCTAssertEqual(settings.timeFormat, .device)
         XCTAssertEqual(settings.demoTrains, .off)
         XCTAssertNil(settings.mockTime, "Real time unless Mock time is on (TT-158)")
     }
@@ -28,42 +25,25 @@ final class AppSettingsTests: XCTestCase {
     func testChoicesAreStoredOnDevice() {
         let defaults = UserDefaults.ephemeral()
         let settings = AppSettings(defaults: defaults)
-        settings.timeFormat = .twentyFourHour
         settings.demoTrains = .delays
 
         let reopened = AppSettings(defaults: defaults)
-        XCTAssertEqual(reopened.timeFormat, .twentyFourHour)
         XCTAssertEqual(reopened.demoTrains, .delays)
     }
 
     func testUnknownStoredValuesFallBackToDefaults() {
         let defaults = UserDefaults.ephemeral()
-        defaults.set("36-hour", forKey: AppSettings.timeFormatKey)
         defaults.set("everything", forKey: DemoTrains.key)
         let settings = AppSettings(defaults: defaults)
-        XCTAssertEqual(settings.timeFormat, .device)
         XCTAssertEqual(settings.demoTrains, .off)
     }
 
-    func testFormatterFollowsTimeFormat() {
-        let settings = AppSettings(defaults: .ephemeral())
-        settings.timeFormat = .twelveHour
-        XCTAssertEqual(settings.timeFormatter.time(evening), "5:05 PM")
-        settings.timeFormat = .twentyFourHour
-        XCTAssertEqual(settings.timeFormatter.time(evening), "17:05")
-    }
-
-    /// Anything that formatted a time through `timeFormatter` is invalidated the moment Time format changes,
-    /// so every time on screen re-renders at once.
-    func testTimeFormatChangeInvalidatesFormattedTimes() async {
-        let settings = AppSettings(defaults: .ephemeral())
-        let changed = expectation(description: "formatter observers notified")
-        withObservationTracking {
-            _ = settings.timeFormatter.time(evening)
-        } onChange: {
-            changed.fulfill()
-        }
-        settings.timeFormat = .twentyFourHour
-        await fulfillment(of: [changed], timeout: 1)
+    /// Time format went with TT-262 (D134): times follow the iPhone's 12 or 24-hour setting, and a stored choice is dropped.
+    func testTimesFollowTheIPhoneAndAStoredChoiceIsDropped() {
+        let defaults = UserDefaults.ephemeral()
+        defaults.set("twentyFourHour", forKey: AppSettings.retiredTimeFormatKey)
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertNil(defaults.string(forKey: AppSettings.retiredTimeFormatKey))
+        XCTAssertEqual(settings.timeFormatter.time(evening), TimeFormatter(format: .device).time(evening))
     }
 }

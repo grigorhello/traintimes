@@ -71,12 +71,13 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(today.days(to: ServiceDay(year: 2026, month: 10, day: 25)), -7)
     }
 
-    func testTimeFormatChangeIsTrackedOnce() {
-        let recorder = RecordingAnalytics.install()
-        let settings = AppSettings(defaults: .ephemeral())
-        settings.timeFormat = .twentyFourHour
-        settings.timeFormat = .twentyFourHour
-        XCTAssertEqual(recorder.events, [.settingChanged("time_format", value: "twentyFourHour")])
+    /// `setting_changed` carries `from` only when it is given (TT-262, D134: `intro` from a feature's page).
+    func testSettingChangedCarriesFromOnlyWhenGiven() {
+        XCTAssertEqual(
+            AnalyticsEvent.settingChanged("auto_ride", value: "off").properties,
+            ["setting": .string("auto_ride"), "value": .string("off")]
+        )
+        XCTAssertEqual(AnalyticsEvent.settingChanged("auto_ride", value: "on", from: "intro").properties["from"], .string("intro"))
     }
 
     func testSentFeedbackIsTrackedWithoutItsText() async {

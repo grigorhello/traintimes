@@ -11,7 +11,7 @@ final class SettingsDirectionTests: XCTestCase {
     /// The pages of the Settings app the model opened; a test opens nothing.
     private var opened: [URL] = []
 
-    private let plainNote = "settings.automatic.note"
+    private let plainNote = "intro.location_stays"
     private let route = AlertFixtures.route
 
     override func setUp() async throws {
@@ -44,7 +44,7 @@ final class SettingsDirectionTests: XCTestCase {
         let store = DirectionStore(defaults: nil)
         let model = makeModel(FakeDirectionLocation(), store: store)
         XCTAssertTrue(model.autoDirection)
-        XCTAssertEqual(model.automaticNote, plainNote)
+        XCTAssertEqual(model.quietLine(for: .nearestStation), plainNote)
         XCTAssertFalse(store.isOff)
         XCTAssertTrue(recorder.events.isEmpty, "reading the switch sends nothing")
     }
@@ -62,16 +62,19 @@ final class SettingsDirectionTests: XCTestCase {
         XCTAssertFalse(model.autoDirection)
         XCTAssertTrue(store.isOff)
         XCTAssertEqual(defaults.object(forKey: DirectionStore.offKey) as? Bool, true)
-        XCTAssertEqual(model.automaticNote, plainNote, "the rider's own off needs nothing from iOS")
-        XCTAssertEqual(recorder.events, [.settingChanged("auto_direction", value: "off")])
-        XCTAssertEqual(recorder.events.first?.properties, ["setting": .string("auto_direction"), "value": .string("off")])
+        XCTAssertEqual(model.quietLine(for: .nearestStation), plainNote, "the rider's own off needs nothing from iOS")
+        XCTAssertEqual(recorder.events, [.settingChanged("auto_direction", value: "off", from: "intro")])
+        XCTAssertEqual(
+            recorder.events.first?.properties,
+            ["setting": .string("auto_direction"), "value": .string("off"), "from": .string("intro")]
+        )
 
         XCTAssertNil(model.tapAutoDirection(true), "no prompt: location is allowed")
         XCTAssertTrue(model.autoDirection)
         XCTAssertFalse(store.isOff)
         XCTAssertNil(defaults.object(forKey: DirectionStore.offKey), "nothing is stored for on")
         XCTAssertEqual(
-            recorder.events, [.settingChanged("auto_direction", value: "off"), .settingChanged("auto_direction", value: "on")]
+            recorder.events, [.settingChanged("auto_direction", value: "off", from: "intro"), .settingChanged("auto_direction", value: "on", from: "intro")]
         )
         XCTAssertEqual(location.requests, 0)
         XCTAssertTrue(opened.isEmpty)
@@ -83,7 +86,7 @@ final class SettingsDirectionTests: XCTestCase {
         DirectionStore(defaults: defaults).isOff = true
         let model = makeModel(FakeDirectionLocation(), store: DirectionStore(defaults: defaults))
         XCTAssertFalse(model.autoDirection)
-        XCTAssertEqual(model.automaticNote, plainNote)
+        XCTAssertEqual(model.quietLine(for: .nearestStation), plainNote)
         XCTAssertTrue(recorder.events.isEmpty)
     }
 
@@ -95,14 +98,14 @@ final class SettingsDirectionTests: XCTestCase {
         store.isOff = true
         let model = makeModel(location, store: store)
         XCTAssertFalse(model.autoDirection)
-        XCTAssertEqual(model.automaticNote, plainNote)
+        XCTAssertEqual(model.quietLine(for: .nearestStation), plainNote)
 
         let prompt = try XCTUnwrap(model.tapAutoDirection(true))
         await prompt.value
         XCTAssertEqual(location.requests, 1)
         XCTAssertTrue(model.autoDirection)
         XCTAssertFalse(store.isOff)
-        XCTAssertEqual(recorder.events, [.settingChanged("auto_direction", value: "on")])
+        XCTAssertEqual(recorder.events, [.settingChanged("auto_direction", value: "on", from: "intro")])
         XCTAssertTrue(opened.isEmpty, "the prompt, no page of the Settings app")
     }
 
@@ -116,7 +119,7 @@ final class SettingsDirectionTests: XCTestCase {
         await prompt.value
         XCTAssertEqual(location.requests, 1)
         XCTAssertFalse(model.autoDirection)
-        XCTAssertEqual(model.automaticNote, "settings.auto_direction.needs_location")
+        XCTAssertEqual(model.quietLine(for: .nearestStation), "settings.auto_direction.needs_location")
         XCTAssertTrue(recorder.events.isEmpty, "iOS refused: the switch did not change")
         XCTAssertTrue(opened.isEmpty)
     }
@@ -130,7 +133,7 @@ final class SettingsDirectionTests: XCTestCase {
         await prompt.value
         XCTAssertEqual(location.permission, .allowed)
         XCTAssertFalse(model.autoDirection)
-        XCTAssertEqual(model.automaticNote, "settings.auto_direction.needs_precise")
+        XCTAssertEqual(model.quietLine(for: .nearestStation), "settings.auto_direction.needs_precise")
         XCTAssertTrue(recorder.events.isEmpty)
         XCTAssertTrue(opened.isEmpty)
     }
@@ -142,20 +145,20 @@ final class SettingsDirectionTests: XCTestCase {
         let location = FakeDirectionLocation(permission: .refused)
         let model = makeModel(location, store: DirectionStore(defaults: nil))
         XCTAssertFalse(model.autoDirection)
-        XCTAssertEqual(model.automaticNote, "settings.auto_direction.needs_location")
+        XCTAssertEqual(model.quietLine(for: .nearestStation), "settings.auto_direction.needs_location")
 
         XCTAssertNil(model.tapAutoDirection(true))
         XCTAssertEqual(opened, [SettingsViewModel.locationSettingsURL])
         XCTAssertEqual(opened.first?.absoluteString, UIApplication.openSettingsURLString)
         XCTAssertEqual(location.requests, 0)
         XCTAssertFalse(model.autoDirection)
-        XCTAssertTrue(recorder.events.isEmpty, "the tap only opened the Settings app")
+        XCTAssertEqual(recorder.events, [.settingsLinkOpened(.iosLocation)], "the tap only opened the Settings app")
 
         location.permission = .allowed
         await model.refreshPermission()
         XCTAssertTrue(model.autoDirection)
-        XCTAssertEqual(model.automaticNote, plainNote)
-        XCTAssertTrue(recorder.events.isEmpty)
+        XCTAssertEqual(model.quietLine(for: .nearestStation), plainNote)
+        XCTAssertEqual(recorder.events, [.settingsLinkOpened(.iosLocation)])
     }
 
     /// Location allowed with Precise Location off: the same, with its own note.
@@ -163,19 +166,19 @@ final class SettingsDirectionTests: XCTestCase {
         let location = FakeDirectionLocation(isPrecise: false)
         let model = makeModel(location, store: DirectionStore(defaults: nil))
         XCTAssertFalse(model.autoDirection)
-        XCTAssertEqual(model.automaticNote, "settings.auto_direction.needs_precise")
+        XCTAssertEqual(model.quietLine(for: .nearestStation), "settings.auto_direction.needs_precise")
 
         XCTAssertNil(model.tapAutoDirection(true))
         XCTAssertEqual(opened, [SettingsViewModel.locationSettingsURL])
         XCTAssertEqual(location.requests, 0)
         XCTAssertFalse(model.autoDirection)
-        XCTAssertTrue(recorder.events.isEmpty)
+        XCTAssertEqual(recorder.events, [.settingsLinkOpened(.iosLocation)])
 
         location.isPrecise = true
         await model.refreshPermission()
         XCTAssertTrue(model.autoDirection)
-        XCTAssertEqual(model.automaticNote, plainNote)
-        XCTAssertTrue(recorder.events.isEmpty)
+        XCTAssertEqual(model.quietLine(for: .nearestStation), plainNote)
+        XCTAssertEqual(recorder.events, [.settingsLinkOpened(.iosLocation)])
     }
 
     /// An "off" stored before location was refused goes with the tap that opens the Settings app: the rider asked for on,
@@ -192,7 +195,7 @@ final class SettingsDirectionTests: XCTestCase {
         location.permission = .allowed
         await model.refreshPermission()
         XCTAssertTrue(model.autoDirection)
-        XCTAssertTrue(recorder.events.isEmpty)
+        XCTAssertEqual(recorder.events, [.settingsLinkOpened(.iosLocation)])
     }
 
     /// No reader or no store (previews), and the reader of fixture runs and the unit test host: the row still shows, reads
@@ -206,7 +209,7 @@ final class SettingsDirectionTests: XCTestCase {
         ]
         for model in models {
             XCTAssertFalse(model.autoDirection)
-            XCTAssertEqual(model.automaticNote, plainNote)
+            XCTAssertEqual(model.quietLine(for: .nearestStation), plainNote)
             XCTAssertNil(model.tapAutoDirection(true))
             XCTAssertNil(model.tapAutoDirection(false))
             XCTAssertFalse(model.autoDirection)

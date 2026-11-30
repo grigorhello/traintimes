@@ -90,15 +90,27 @@ enum HapticMoment: String, CaseIterable, Sendable {
     case tiles
     /// The wrong train warning with the app open (TT-250, D127): Alarm, at once.
     case wrongTrain
+    /// Settings' film moved by a swipe (TT-262, D134).
+    case filmSwipe
+    /// A feature's page opened from the film or its row.
+    case introOpen
+    /// A step of a feature's page moved by a tap.
+    case introStep
+    /// A feature turned on from its page.
+    case featureOn
+    /// A feature turned off from its page.
+    case featureOff
+    /// iOS kept a feature off (location refused, Precise Location off).
+    case featureRefused
 
     var feel: HapticFeel {
         switch self {
-        case .tab, .day: .tick
-        case .swap, .undo: .tap
+        case .tab, .day, .filmSwipe, .introStep: .tick
+        case .swap, .undo, .introOpen, .featureOff: .tap
         case .remove: .drop
         case .confirmed: .done
-        case .late: .warning
-        case .firstTrains, .onBoard, .boarding: .railJoint
+        case .late, .featureRefused: .warning
+        case .firstTrains, .onBoard, .boarding, .featureOn: .railJoint
         case .tiles: .bloom
         case .wrongTrain: .alarm
         }

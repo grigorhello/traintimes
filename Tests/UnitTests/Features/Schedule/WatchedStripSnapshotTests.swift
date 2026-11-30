@@ -17,7 +17,6 @@ final class WatchedStripSnapshotTests: XCTestCase {
     @MainActor
     private func snap(_ schedule: ScheduleViewModel, _ style: UIUserInterfaceStyle, testName: String = #function, line: UInt = #line) {
         let settings = AppSettings(defaults: .ephemeral())
-        settings.timeFormat = .twelveHour
         let view = RootView(schedule: schedule, settings: settings)
         layOutOnce(view)
         assertSnapshot(

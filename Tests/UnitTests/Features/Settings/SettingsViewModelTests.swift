@@ -34,15 +34,6 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertEqual(NotificationPermission(.notDetermined), .notAsked)
     }
 
-    func testChoicesWriteThroughToSettings() {
-        let settings = AppSettings(defaults: .ephemeral())
-        let model = makeModel(settings: settings)
-        XCTAssertEqual(model.timeFormat, .device)
-
-        model.timeFormat = .twelveHour
-        XCTAssertEqual(settings.timeFormat, .twelveHour)
-    }
-
     /// Demo trains lives in the Testing section, which only TestFlight and Debug builds show (D49).
     func testDemoTrainsWritesThroughToSettings() {
         let settings = AppSettings(defaults: .ephemeral())
@@ -365,17 +356,6 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertEqual(model.lastCheckText(formatter: formatter), "Not on board after 62 s")
     }
 
-    /// TT-168: "My trains · N" counts every saved rule; none without alert rules.
-    func testAlertCountIsTheNumberOfSavedRules() async {
-        XCTAssertEqual(makeModel().alertCount, 0)
-        let rules = await AlertsFixtures.rules(FakeAlertServer(), on: [AlertsFixtures.morning, AlertsFixtures.evening])
-        let model = SettingsViewModel(
-            settings: AppSettings(defaults: .ephemeral()), permissions: FakeNotificationPermission(.allowed),
-            appInfo: AppInfo(version: "1.0", build: "1"), showsTesting: false, alerts: rules
-        )
-        XCTAssertEqual(model.alertCount, 2)
-    }
-
     /// TT-169: the off card speaks of the alerts that are switched on, not of every saved rule.
     func testSwitchedOnCountLeavesOutPausedAlerts() async {
         XCTAssertEqual(makeModel().switchedOnCount, 0)
@@ -384,8 +364,59 @@ final class SettingsViewModelTests: XCTestCase {
             settings: AppSettings(defaults: .ephemeral()), permissions: FakeNotificationPermission(.off),
             appInfo: AppInfo(version: "1.0", build: "1"), showsTesting: false, clock: FixedClock(now: AlertsFixtures.now), alerts: rules
         )
-        XCTAssertEqual(model.alertCount, 2)
         XCTAssertEqual(model.switchedOnCount, 1, "the evening alert is paused")
+        await model.refreshPermission()
+        XCTAssertTrue(model.warnsNotificationsOff, "notifications off with an alert switched on: the card over the film")
+    }
+
+    /// TT-262 (D134): the card shows only while notifications are off and an alert is switched on.
+    func testTheOffCardNeedsNotificationsOffAndASwitchedOnAlert() async {
+        let rules = await AlertsFixtures.rules(FakeAlertServer(), on: [AlertsFixtures.morning])
+        let allowed = SettingsViewModel(
+            settings: AppSettings(defaults: .ephemeral()), permissions: FakeNotificationPermission(.allowed),
+            clock: FixedClock(now: AlertsFixtures.now), alerts: rules, defaults: .ephemeral()
+        )
+        await allowed.refreshPermission()
+        XCTAssertFalse(allowed.warnsNotificationsOff)
+        let none = makeModel(.off)
+        await none.refreshPermission()
+        XCTAssertFalse(none.warnsNotificationsOff, "no alert to warn about")
+    }
+
+    /// TT-262 (D134): the Notifications row asks iOS while the app never has, and otherwise opens the app's page in iOS
+    /// Settings, counted as `settings_link_opened`.
+    func testTheNotificationsRowAsksOnceThenOpensIOSSettings() async {
+        let recorder = RecordingAnalytics.install()
+        defer { Analytics.tracker = nil }
+        let opened = OpenedPages()
+        let prompt = PromptingPermission(answer: .off)
+        let model = SettingsViewModel(
+            settings: AppSettings(defaults: .ephemeral()), permissions: prompt, defaults: .ephemeral(),
+            openSettings: { opened.urls.append($0) }
+        )
+        await model.refreshPermission()
+        await model.notificationsTapped()
+        let asked = await prompt.asked
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(opened.urls, [])
+
+        await model.notificationsTapped()
+        XCTAssertEqual(opened.urls, [model.notificationSettingsURL])
+        XCTAssertEqual(recorder.events, [.settingsLinkOpened(.iosNotifications)])
+    }
+
+    /// The foot's links open in Safari and are counted.
+    func testTheFootsLinksAreCounted() {
+        let recorder = RecordingAnalytics.install()
+        defer { Analytics.tracker = nil }
+        let opened = OpenedPages()
+        let model = SettingsViewModel(
+            settings: AppSettings(defaults: .ephemeral()), defaults: .ephemeral(), openSettings: { opened.urls.append($0) }
+        )
+        model.open(.privacy)
+        model.open(.scheduleData)
+        XCTAssertEqual(opened.urls, [SettingsViewModel.privacyURL, SettingsViewModel.dataURL])
+        XCTAssertEqual(recorder.events, [.settingsLinkOpened(.privacy), .settingsLinkOpened(.scheduleData)])
     }
 
     /// TT-168: "Turn on notifications" shows the iOS prompt once and the row and page follow the answer.
@@ -420,9 +451,8 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertEqual(asked, 1)
     }
 
-    func testVersionIsShownAsValueAndAsPill() {
+    func testVersionIsShownInTheFoot() {
         XCTAssertEqual(makeModel().versionValue, "1.0 (1)")
-        XCTAssertEqual(makeModel().versionLine, "Version 1.0 (1)")
     }
 
     func testVersionComesFromTheBundle() {
@@ -433,12 +463,17 @@ final class SettingsViewModelTests: XCTestCase {
     func testLinks() {
         XCTAssertEqual(SettingsViewModel.dataURL.absoluteString, "https://traintimes.ca/data")
         XCTAssertEqual(SettingsViewModel.privacyURL.absoluteString, "https://traintimes.ca/privacy")
-        XCTAssertEqual(SettingsViewModel.officialUpdatesURL.host(), "www.gotransit.com")
         XCTAssertEqual(makeModel().notificationSettingsURL.absoluteString, UIApplication.openNotificationSettingsURLString)
     }
 }
 
 /// A permission that has not been asked until `request()`, which answers `answer` and counts the asks.
+/// The pages a model opened outside the app.
+@MainActor
+final class OpenedPages {
+    var urls: [URL] = []
+}
+
 private actor PromptingPermission: NotificationPermissionProviding {
     private var value = NotificationPermission.notAsked
     private let answer: NotificationPermission

@@ -3,57 +3,66 @@ import SwiftUI
 import XCTest
 @testable import TrainTimes
 
-/// Settings after the redesign (TT-168, D57) against design/frames/settings*.png, light and dark: the main view with the
-/// Automatic card in each of its states (TT-234, D116; TT-243, D120, board 46), the three Notifications states, About and
-/// Testing. Drawn
-/// in the key window so the safe areas render as on the simulator; the tab bar is in the app shell snapshots. Glass is
-/// drawn as its solid fallback and the springs are not played (`\.rendersGlass` and `\.playsSettingsMotion` off), so every
-/// image is the settled page, and a dark glass control cannot differ between runs.
+/// Settings since TT-262 (D134) against boards 51 to 53 and the feature pages against boards 34 to 37 of the Settings canvas,
+/// light and dark: the screen with everything set up, resting on a feature that is not set up, and with notifications off;
+/// each feature's page at each of its three steps and with the feature off; and the Testing and Haptics pages. Drawn in the
+/// key window so the safe areas render as on the simulator; the tab bar is in the app shell snapshots. Glass is drawn as
+/// its solid fallback and nothing plays (`\.rendersGlass`, `\.playsSettingsMotion` and `\.playsFeatureIntros` off), so
+/// the film rests and every step is its last frame.
 final class SettingsSnapshotTests: XCTestCase {
-    // MARK: Main view
+    // MARK: Settings (boards 51 to 53)
 
-    /// settings.png with the Automatic card on (board 46): notifications on, Testing off (a TestFlight build); Automatic
-    /// direction and Automatic ride on, When the app is closed off.
+    /// Board 51: both features on, notifications on, Testing under the foot (a TestFlight build); the film rests on the
+    /// first feature, "See how it works".
     @MainActor func testMainLight() { snapMain(.allowed, .light, showsTesting: true, direction: FakeDirectionLocation()) }
-    /// settings-dark.png: notifications off, Delays and Mock time on, the whole Automatic card on (Always allowed).
+    /// Board 52: the same in dark, with Delays and Mock time on in Testing.
     @MainActor func testMainDark() {
-        snapMain(.off, .dark, showsTesting: true, testingOn: true, direction: FakeDirectionLocation(), closedOn: true)
+        snapMain(.allowed, .dark, showsTesting: true, testingOn: true, direction: FakeDirectionLocation())
     }
-    /// Automatic ride turned off by two "Not on it": When the app is closed hides, "Turned off after two “Not on it”."
-    @MainActor func testMainAutoRideTurnedOffLight() {
-        snapMain(.allowed, .light, direction: FakeDirectionLocation(), autoRideTurnedOff: true)
+    /// Board 53: location refused, so both rows say "Needs your location" and the film rests on Nearest station first with
+    /// "Not set up yet · See how". An App Store build: no Testing.
+    @MainActor func testMainNotSetUpLight() { snapMain(.allowed, .light, direction: FakeDirectionLocation(permission: .refused)) }
+    @MainActor func testMainNotSetUpDark() { snapMain(.allowed, .dark, direction: FakeDirectionLocation(permission: .refused)) }
+    /// Ride starts by itself turned off by two "Not on it", Nearest station first on: the film rests on the ride.
+    @MainActor func testMainRideOffLight() { snapMain(.allowed, .light, direction: FakeDirectionLocation(), autoRideTurnedOff: true) }
+    @MainActor func testMainRideOffDark() { snapMain(.allowed, .dark, direction: FakeDirectionLocation(), autoRideTurnedOff: true) }
+    /// Notifications off with two alerts switched on: the My trains tab's card over the film (board 13).
+    @MainActor func testMainNotificationsOffLight() async {
+        snapMain(.off, .light, direction: FakeDirectionLocation(), alerts: await twoAlerts())
     }
-    @MainActor func testMainAutoRideTurnedOffDark() {
-        snapMain(.allowed, .dark, direction: FakeDirectionLocation(), autoRideTurnedOff: true)
+    @MainActor func testMainNotificationsOffDark() async {
+        snapMain(.off, .dark, direction: FakeDirectionLocation(), alerts: await twoAlerts())
     }
-    /// settings-store.png: the App Store build, nothing asked yet: Automatic direction and Automatic ride off with the
-    /// plain note.
-    @MainActor func testMainStoreLight() { snapMain(.notAsked, .light, direction: FakeDirectionLocation(permission: .notAsked)) }
-    @MainActor func testMainStoreDark() { snapMain(.notAsked, .dark, direction: FakeDirectionLocation(permission: .notAsked)) }
-    /// Location refused: Automatic direction off, "Needs your location. Allow it in iOS Settings."
-    @MainActor func testMainNeedsLocationLight() {
-        snapMain(.allowed, .light, direction: FakeDirectionLocation(permission: .refused))
-    }
-    @MainActor func testMainNeedsLocationDark() {
-        snapMain(.allowed, .dark, direction: FakeDirectionLocation(permission: .refused))
-    }
-    /// Precise Location off: Automatic direction off, "Needs Precise Location. Turn it on in iOS Settings."
-    @MainActor func testMainNeedsPreciseLight() { snapMain(.allowed, .light, direction: FakeDirectionLocation(isPrecise: false)) }
-    @MainActor func testMainNeedsPreciseDark() { snapMain(.allowed, .dark, direction: FakeDirectionLocation(isPrecise: false)) }
 
-    // MARK: Notifications
+    // MARK: The feature pages (boards 34 to 37)
 
-    @MainActor func testNotificationsOnLight() async { snapNotifications(.allowed, .light, await twoAlerts()) }
-    @MainActor func testNotificationsOnDark() async { snapNotifications(.allowed, .dark, await twoAlerts()) }
-    @MainActor func testNotificationsOffLight() async { snapNotifications(.off, .light, await twoAlerts()) }
-    @MainActor func testNotificationsOffDark() async { snapNotifications(.off, .dark, await twoAlerts()) }
-    @MainActor func testNotificationsNotAskedLight() async { snapNotifications(.notAsked, .light, await twoAlerts()) }
-    @MainActor func testNotificationsNotAskedDark() async { snapNotifications(.notAsked, .dark, await twoAlerts()) }
+    /// Board 37: Nearest station first on, at each step.
+    @MainActor func testNearestStep1Light() { snapPage(.nearestStation, step: 0, .light) }
+    @MainActor func testNearestStep1Dark() { snapPage(.nearestStation, step: 0, .dark) }
+    @MainActor func testNearestStep2Light() { snapPage(.nearestStation, step: 1, .light) }
+    @MainActor func testNearestStep2Dark() { snapPage(.nearestStation, step: 1, .dark) }
+    @MainActor func testNearestStep3Light() { snapPage(.nearestStation, step: 2, .light) }
+    @MainActor func testNearestStep3Dark() { snapPage(.nearestStation, step: 2, .dark) }
+    /// Off: location never asked, "Turn on" and "Your location stays on the phone."
+    @MainActor func testNearestOffLight() {
+        snapPage(.nearestStation, step: 0, .light, direction: FakeDirectionLocation(permission: .notAsked))
+    }
+    @MainActor func testNearestOffDark() {
+        snapPage(.nearestStation, step: 0, .dark, direction: FakeDirectionLocation(permission: .notAsked))
+    }
+    /// Board 35: Ride starts by itself on, with "Also when the app is closed" over the button, at each step.
+    @MainActor func testRideStep1Light() { snapPage(.autoRide, step: 0, .light) }
+    @MainActor func testRideStep1Dark() { snapPage(.autoRide, step: 0, .dark) }
+    @MainActor func testRideStep2Light() { snapPage(.autoRide, step: 1, .light) }
+    @MainActor func testRideStep2Dark() { snapPage(.autoRide, step: 1, .dark) }
+    @MainActor func testRideStep3Light() { snapPage(.autoRide, step: 2, .light) }
+    @MainActor func testRideStep3Dark() { snapPage(.autoRide, step: 2, .dark) }
+    /// Off after two "Not on it": no closed switch, "Turn on" and its quiet line.
+    @MainActor func testRideOffLight() { snapPage(.autoRide, step: 0, .light, autoRideTurnedOff: true) }
+    @MainActor func testRideOffDark() { snapPage(.autoRide, step: 0, .dark, autoRideTurnedOff: true) }
 
-    // MARK: About and Testing
+    // MARK: Testing
 
-    @MainActor func testAboutLight() { snap(SettingsAboutPage(viewModel: model(.allowed)), .light) }
-    @MainActor func testAboutDark() { snap(SettingsAboutPage(viewModel: model(.allowed)), .dark) }
     /// settings-testing.png without Mock time: everything off, Demo place with the route's two stations and no look yet
     /// (TT-234, D116).
     @MainActor func testTestingOffLight() { snap(SettingsTestingPage(viewModel: testingModel()), .light) }
@@ -148,14 +157,15 @@ final class SettingsSnapshotTests: XCTestCase {
         return SettingsTestingPage(viewModel: page).environment(\.timeFormatter, TimeFormatter(format: .twelveHour))
     }
 
-    /// `direction` is Automatic direction's location reader, with nothing stored; nil is no reader, which reads off.
-    /// Demo place is kept in defaults of its own, never the app's. `autoRideCheck` is what Last check shows. `wake` is When
-    /// the app is closed; `autoRideStore` keeps Automatic ride's "off".
+    /// `direction` is Nearest station first's location reader, with nothing stored; nil is no reader, which reads off.
+    /// Demo place is kept in defaults of its own, never the app's. `autoRideCheck` is what Last check shows. `wake` is Also
+    /// when the app is closed; `autoRideStore` keeps Ride starts by itself's "off".
     @MainActor
     private func model(
         _ permission: NotificationPermission, showsTesting: Bool = false, testingOn: Bool = false, alerts: AlertRules? = nil,
         direction: (any DirectionLocating)? = nil, route: Route? = nil, autoRideCheck: AutoRideCheck? = nil,
-        wrongTrainCheck: WrongTrainCheckResult? = nil, autoRideStore: AutoRideStore? = nil, wake: AutoRideWake? = nil
+        wrongTrainCheck: WrongTrainCheckResult? = nil, autoRideStore: AutoRideStore? = nil, wake: AutoRideWake? = nil,
+        clock: any AppClock = SystemClock()
     ) -> SettingsViewModel {
         let settings = AppSettings(defaults: .ephemeral())
         if testingOn {
@@ -166,7 +176,7 @@ final class SettingsSnapshotTests: XCTestCase {
         }
         let model = SettingsViewModel(
             settings: settings, permissions: FakeNotificationPermission(permission), appInfo: AppInfo(version: "1.0", build: "12"),
-            showsTesting: showsTesting, alerts: alerts, autoRideStore: autoRideStore, autoRideWake: wake, direction: direction,
+            showsTesting: showsTesting, clock: clock, alerts: alerts, autoRideStore: autoRideStore, autoRideWake: wake, direction: direction,
             directionStore: DirectionStore(defaults: nil), route: { route }, autoRideCheck: { autoRideCheck },
             wrongTrainCheck: { wrongTrainCheck }, defaults: .ephemeral()
         )
@@ -174,41 +184,52 @@ final class SettingsSnapshotTests: XCTestCase {
         return model
     }
 
-    /// The Alerts tab's two rules, so the page says "My trains 2" as the frames do.
+    /// The My trains tab's two rules, one of them switched on.
     @MainActor
     private func twoAlerts() async -> AlertRules {
         await AlertsFixtures.rules(FakeAlertServer(), on: [AlertsFixtures.morning, AlertsFixtures.evening])
     }
 
+    /// Ride starts by itself's store, turned off by two "Not on it" when asked, and its closed switch on with Always.
     @MainActor
-    private func snapMain(
-        _ permission: NotificationPermission, _ style: UIUserInterfaceStyle, showsTesting: Bool = false, testingOn: Bool = false,
-        direction: (any DirectionLocating)? = nil, closedOn: Bool = false, autoRideTurnedOff: Bool = false,
-        testName: String = #function, line: UInt = #line
-    ) {
+    private func rideParts(turnedOff: Bool) -> (AutoRideStore, AutoRideWake) {
         let store = AutoRideStore(defaults: .ephemeral())
-        if autoRideTurnedOff {
+        if turnedOff {
             store.recordNotOnIt(at: Date(timeIntervalSince1970: 1_795_000_000))
             store.recordNotOnIt(at: Date(timeIntervalSince1970: 1_795_100_000))
         }
-        store.closed = closedOn
-        let wake = AutoRideWake.switchOnly(location: FakeWakeLocation(allowsAlways: closedOn), store: store)
+        store.closed = true
+        return (store, AutoRideWake.switchOnly(location: FakeWakeLocation(allowsAlways: true), store: store))
+    }
+
+    @MainActor
+    private func snapMain(
+        _ permission: NotificationPermission, _ style: UIUserInterfaceStyle, showsTesting: Bool = false, testingOn: Bool = false,
+        direction: (any DirectionLocating)? = nil, autoRideTurnedOff: Bool = false, alerts: AlertRules? = nil,
+        testName: String = #function, line: UInt = #line
+    ) {
+        let (store, wake) = rideParts(turnedOff: autoRideTurnedOff)
         let view = SettingsView(
             viewModel: model(
-                permission, showsTesting: showsTesting, testingOn: testingOn, direction: direction, autoRideStore: store,
-                wake: wake
+                permission, showsTesting: showsTesting, testingOn: testingOn, alerts: alerts, direction: direction,
+                autoRideStore: store, wake: wake, clock: FixedClock(now: AlertsFixtures.now)
             )
         )
         snap(view, style, testName: testName, line: line)
     }
 
     @MainActor
-    private func snapNotifications(
-        _ permission: NotificationPermission, _ style: UIUserInterfaceStyle, _ alerts: AlertRules,
+    private func snapPage(
+        _ feature: IntroFeature, step: Int, _ style: UIUserInterfaceStyle,
+        direction: any DirectionLocating = FakeDirectionLocation(), autoRideTurnedOff: Bool = false,
         testName: String = #function, line: UInt = #line
     ) {
-        let page = SettingsNotificationsPage(viewModel: model(permission, alerts: alerts), onShowAlerts: {})
-        snap(page, style, testName: testName, line: line)
+        let (store, wake) = rideParts(turnedOff: autoRideTurnedOff)
+        let page = SettingsFeaturePage(
+            viewModel: model(.allowed, direction: direction, autoRideStore: store, wake: wake),
+            session: FeatureIntroSession(feature: feature, source: .row, step: step)
+        )
+        snap(page.environment(\.timeFormatter, TimeFormatter(format: .twelveHour)), style, testName: testName, line: line)
     }
 
     @MainActor
@@ -216,7 +237,9 @@ final class SettingsSnapshotTests: XCTestCase {
         _ view: some View, _ style: UIUserInterfaceStyle, waits: Bool = false,
         layout: SwiftUISnapshotLayout = .device(config: .iPhone17Pro), testName: String = #function, line: UInt = #line
     ) {
-        let content = AnyView(view.environment(\.rendersGlass, false).environment(\.playsSettingsMotion, false))
+        let content = AnyView(
+            view.environment(\.rendersGlass, false).environment(\.playsSettingsMotion, false).environment(\.playsFeatureIntros, false)
+        )
         let image = Snapshotting<AnyView, UIImage>.image(
             drawHierarchyInKeyWindow: true,
             // The compact date picker and the system switch lay out a moment after they appear and anti-alias slightly

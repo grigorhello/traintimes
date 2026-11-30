@@ -5,60 +5,54 @@ final class SettingsTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// The main view's glass switch changes Time format in one tap (there is no Appearance row, D84), and Notifications, About and Testing open
-    /// and close (TT-105, TT-168), and Testing › Haptics (TT-214). The Automatic direction row always shows (TT-234, D116).
+    /// Settings since TT-262 (D134): no Time format, About or Email us; a feature's row opens its page, whose button turns
+    /// it off and on again, and back on Settings the row says so. Ride starts by itself reads on through the Demo Automatic
+    /// ride mode (fixture runs have no location reader); Nearest station first reads off there. The foot's links and
+    /// Testing › Haptics (TT-214) are still reached.
     @MainActor
-    func testChangeTimeFormatAndOpenThePages() {
+    func testOpenAFeatureTurnItOffAndOnAndComeBack() {
         let app = XCUIApplication.onFixtures()
         // Not asked yet, whatever an earlier test answered in the iOS dialog (TT-142).
         app.launchEnvironment["TT_NOTIFICATIONS"] = "notAsked"
-        // Start from the defaults whatever an earlier run stored.
-        app.launchArguments += ["-settings.timeFormat", "device"] + LaunchArguments.noAlerts
+        app.launchArguments += LaunchArguments.noAlerts + LaunchArguments.demoAutoRide("boards") + LaunchArguments.noAutoRideHolds
         app.launch()
 
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(app.staticTexts["settings.title"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["settings.timeFormat.device"].isSelected)
-        XCTAssertFalse(app.buttons["settings.appearance.system"].exists)
+        XCTAssertFalse(app.buttons["settings.timeFormat.device"].exists)
+        XCTAssertFalse(app.buttons["settings.about"].exists)
+        XCTAssertFalse(app.buttons["settings.emailUs"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["settings.film"].exists)
 
-        app.buttons["settings.timeFormat.24h"].tap()
-        XCTAssertTrue(app.buttons["settings.timeFormat.24h"].isSelected)
+        let nearest = app.buttons["settings.feature.nearest_station"]
+        XCTAssertTrue(nearest.waitForExistence(timeout: 15))
+        XCTAssertTrue(nearest.label.contains("Off"), "no location reader in a fixture run")
 
-        // Leave the simulator on the defaults for the next run.
-        app.buttons["settings.timeFormat.device"].tap()
-        XCTAssertTrue(app.buttons["settings.timeFormat.device"].isSelected)
-
-        // Automatic direction (TT-234, D116): a fixture run has no location reader, so the row reads off and a tap changes
-        // nothing; the iOS location prompt can never show in a UI test.
-        let direction = app.switches["settings.autoDirection"]
-        XCTAssertTrue(direction.waitForExistence(timeout: 15))
-        XCTAssertEqual(direction.value as? String, "0")
-        // The switch is labelled, so its element spans the row: tap at the trailing edge, where the switch is.
-        direction.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: direction)], timeout: 15)
-        XCTAssertTrue(app.staticTexts["settings.title"].exists, "no prompt and no other page")
-
-        // The app never asks before an alert is set or "Turn on notifications" is tapped (TT-142, TT-168), so a fresh install
-        // reads Off with a grey dot, and the page offers to turn them on.
-        let notifications = app.buttons["settings.notifications"]
-        XCTAssertTrue(notifications.waitForExistence(timeout: 15))
-        XCTAssertTrue(notifications.label.contains("Off"))
-        notifications.tap()
-        XCTAssertTrue(app.staticTexts["Not turned on yet"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["settings.notifications.turnOn"].exists)
-        XCTAssertTrue(app.buttons["settings.myAlerts"].label.contains("0"))
+        let ride = app.buttons["settings.feature.auto_ride"]
+        XCTAssertTrue(ride.label.contains("On"))
+        ride.tap()
+        let button = app.buttons["intro.button"]
+        XCTAssertTrue(button.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any)["intro.auto_ride"].exists)
+        XCTAssertEqual(button.label, "Turn off")
+        button.tap()
+        XCTAssertTrue(wait(for: button, label: "Turn on"))
+        button.tap()
+        XCTAssertTrue(wait(for: button, label: "Turn off"))
         // The tab bar stays on a pushed page.
         XCTAssertTrue(app.tabBars.buttons["Settings"].exists)
         app.buttons["settings.back"].tap()
-        XCTAssertTrue(app.staticTexts["settings.title"].waitForExistence(timeout: 15))
+        XCTAssertTrue(ride.waitForExistence(timeout: 15))
+        XCTAssertTrue(ride.label.contains("On"))
 
-        app.buttons["settings.about"].tap()
-        XCTAssertTrue(app.staticTexts["Train Times"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["settings.privacy"].exists)
+        // The app never asks before an alert is set or the row is tapped (TT-142), so a fresh install reads Off.
+        let notifications = app.buttons["settings.notifications"]
+        XCTAssertTrue(notifications.exists)
+        XCTAssertTrue(notifications.label.contains("Off"))
+
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["settings.privacy"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["settings.scheduleData"].exists)
-        XCTAssertTrue(app.buttons["settings.officialUpdates"].exists)
-        app.buttons["settings.back"].tap()
-        XCTAssertTrue(app.staticTexts["settings.title"].waitForExistence(timeout: 15))
 
         app.buttons["settings.testing"].tap()
         XCTAssertTrue(app.staticTexts["Demo trains"].waitForExistence(timeout: 15))
@@ -77,20 +71,11 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["settings.title"].waitForExistence(timeout: 15))
     }
 
-    /// "My trains" on the Notifications page switches to the My trains tab (TT-168).
+    /// Waits up to 15 s for a button to read `label`.
     @MainActor
-    func testMyAlertsOpensTheAlertsTab() {
-        let app = XCUIApplication.onFixtures()
-        app.launchEnvironment["TT_NOTIFICATIONS"] = "allowed"
-        app.launchArguments += LaunchArguments.noAlerts
-        app.launch()
-
-        app.tabBars.buttons["Settings"].tap()
-        app.buttons["settings.notifications"].tap()
-        XCTAssertTrue(app.staticTexts["Notifications are on"].waitForExistence(timeout: 15))
-        app.buttons["settings.myAlerts"].tap()
-        XCTAssertTrue(app.staticTexts[MyTrainsCopy.emptyLead].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.tabBars.buttons[MyTrainsCopy.tab].isSelected)
+    private func wait(for element: XCUIElement, label: String) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: 15) == .completed
     }
 
     /// Settings › Testing › Demo trains (D49), in Debug and TestFlight builds: Offline shows the cached timetable with the

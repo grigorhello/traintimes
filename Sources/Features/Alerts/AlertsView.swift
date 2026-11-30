@@ -22,8 +22,6 @@ struct AlertsView: View {
     @Environment(\.timeFormatter) private var formatter
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Counts the times the notifications-off card's bell should shake: once as the card appears.
-    @State private var shakes = 0
 
     var body: some View {
         let muted = viewModel.warnsNotificationsOff
@@ -84,45 +82,13 @@ struct AlertsView: View {
 
     // MARK: Notifications off (TT-169, D58)
 
-    /// The Notifications page's off card, saying it once: "3 alerts can’t reach you." Its button nudges when a bell is
-    /// tapped.
+    /// The off card, saying it once: "3 alerts can’t reach you." Its button nudges when a bell is tapped.
     private var notificationsOffCard: some View {
-        SettingsCard {
-            HStack(spacing: 14) {
-                Image(systemName: "bell.slash.fill")
-                    .font(.system(size: TTSize.iconSM))
-                    .foregroundStyle(TTColor.cancelInk)
-                    .settingsBellSwing(trigger: shakes)
-                    .frame(width: TTSize.targetMin, height: TTSize.targetMin)
-                    .background(TTColor.cancelFill, in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("settings.notifications.status_off").font(TTFont.headline).foregroundStyle(TTColor.ink)
-                    Text(verbatim: AlertsViewModel.offLine(count: viewModel.switchedOnCount))
-                        .font(TTFont.footnote)
-                        .foregroundStyle(TTColor.inkSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(TTSpace.s4)
-            Button { openURL(AlertBellModel.notificationSettingsURL) } label: {
-                Text("settings.notifications.turn_on_ios").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.ttGlassPrimary)
-            .keyframeAnimator(initialValue: 1.0, trigger: viewModel.nudges) { content, scale in
-                content.scaleEffect(scale)
-            } keyframes: { _ in
-                LinearKeyframe(1.04, duration: 0.13, timingCurve: .easeOut)
-                LinearKeyframe(1.0, duration: 0.25, timingCurve: .easeOut)
-            }
-            .padding(.horizontal, TTSpace.s4)
-            .padding(.bottom, TTSpace.s4)
-            .accessibilityIdentifier("alerts.turnOnInSettings")
-        }
-        .onAppear { shakes += 1 }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("alerts.notificationsOff")
+        NotificationsOffCard(
+            line: AlertsViewModel.offLine(count: viewModel.switchedOnCount), nudges: viewModel.nudges,
+            cardID: "alerts.notificationsOff", buttonID: "alerts.turnOnInSettings",
+            onTurnOn: { openURL(AlertBellModel.notificationSettingsURL) }
+        )
         .padding(.bottom, TTSpace.s1)
     }
 

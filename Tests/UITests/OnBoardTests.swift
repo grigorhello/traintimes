@@ -201,18 +201,22 @@ final class OnBoardTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["schedule.from"].waitForExistence(timeout: 15))
         app.tabBars.buttons["Settings"].tap()
-        let setting = app.switches["settings.autoRide"]
-        XCTAssertTrue(setting.waitForExistence(timeout: 15))
-        XCTAssertEqual(setting.value as? String, "0")
-
-        setting.tap()
-        XCTAssertTrue(waitForValue(setting, "1"), "the switch turns it on again")
+        // Settings' row reads off, and the feature's page turns it on again (TT-262, D134).
+        let row = app.buttons["settings.feature.auto_ride"]
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        XCTAssertTrue(row.label.hasSuffix("Off"), row.label)
+        row.tap()
+        let button = app.buttons["intro.button"]
+        XCTAssertTrue(button.waitForExistence(timeout: 15))
+        XCTAssertEqual(button.label, "Turn on")
+        button.tap()
+        XCTAssertTrue(waitForLabel(button, "Turn off"), "the page's button turns it on again")
     }
 
-    /// Waits up to 15 s for a switch to read `value`.
+    /// Waits up to 15 s for a button to read `label`.
     @MainActor
-    private func waitForValue(_ element: XCUIElement, _ value: String) -> Bool {
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+    private func waitForLabel(_ element: XCUIElement, _ label: String) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
         return XCTWaiter.wait(for: [expectation], timeout: 15) == .completed
     }
 

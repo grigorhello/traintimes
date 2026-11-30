@@ -1,54 +1,81 @@
 import SwiftUI
 
-/// The pages Settings pushes (TT-168, D57).
+/// The pages Settings pushes (TT-168, D57; TT-262, D134).
 enum SettingsPage: Hashable {
-    case notifications, about, testing
+    /// A feature's three-step page, from the film or its row.
+    case feature(IntroFeature, IntroSource)
+    case testing
     /// Settings › Testing › Haptics (TT-214).
     case haptics
 }
 
-/// Settings, the third tab (TT-105, redesigned in TT-168, D57): the large title and single-line rows in four cards (Support
-/// since TT-202, D85; Automatic direction with one note under it since TT-234, D116), the Testing
-/// row in TestFlight and Debug builds only. Time format changes in one tap; Notifications, About and Testing open their own
-/// pages. No Appearance row: the app follows the iOS appearance (D84).
-/// Nothing here is needed to use the timetable; no login, payment, advertising or rating prompt (D5).
+/// Settings, the third tab (TT-105, TT-168, redesigned in TT-262, D134; boards 51 to 53 of the Settings canvas): the title,
+/// the film, the features' rows, Notifications and Send feedback, and the foot, with no section headers and no paragraphs;
+/// the Testing row under the foot in TestFlight and Debug builds only. Times follow the iPhone's 12 or 24-hour setting and
+/// the app the iOS appearance (D84). Nothing here is needed to use the timetable; no login, payment, advertising or rating
+/// prompt (D5).
 struct SettingsView: View {
     @State private var viewModel: SettingsViewModel
     @State private var path: [SettingsPage] = []
-    /// "My trains" on the Notifications page: switches to the My trains (Alerts) tab.
-    private let onShowAlerts: () -> Void
+    @State private var film = FilmRound(count: IntroFeature.allCases.count, arrivedAt: .distantPast, plays: false)
+    @State private var appeared = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.visibleTab) private var visibleTab
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.playsFeatureIntros) private var playsIntros
 
-    init(viewModel: SettingsViewModel, onShowAlerts: @escaping () -> Void = {}) {
+    init(viewModel: SettingsViewModel) {
         _viewModel = State(initialValue: viewModel)
-        self.onShowAlerts = onShowAlerts
     }
 
     var body: some View {
         NavigationStack(path: $path) {
-            SettingsMainPage(viewModel: viewModel, open: { path.append($0) })
+            SettingsMainPage(viewModel: viewModel, film: $film, open: open)
                 .navigationDestination(for: SettingsPage.self) { page in
                     switch page {
-                    case .notifications: SettingsNotificationsPage(viewModel: viewModel, onShowAlerts: onShowAlerts)
-                    case .about: SettingsAboutPage(viewModel: viewModel)
+                    case let .feature(feature, source):
+                        SettingsFeaturePage(viewModel: viewModel, session: FeatureIntroSession(feature: feature, source: source))
                     case .testing: SettingsTestingPage(viewModel: viewModel)
                     case .haptics: SettingsHapticsPage()
                     }
                 }
+                .onAppear {
+                    guard !appeared else { return }
+                    appeared = true
+                    arrive()
+                }
         }
-        // Reads the permission when Settings appears and again each time the app returns to the foreground, also from the
-        // iOS Settings app while the Notifications page is open. The Automatic direction switch reads the location
-        // permission again at the same moments (TT-234).
+        // Reads the permissions when Settings appears and again each time the app returns to the foreground, also from the
+        // iOS Settings app while a feature's page is open (TT-234).
         .task(id: scenePhase) {
             if scenePhase == .active { await viewModel.refreshPermission() }
         }
+        // The film plays one round each time the tab shows; back from a feature's page it rests on that feature.
+        .onChange(of: visibleTab) { _, tab in
+            if tab == .settings, path.isEmpty { arrive() }
+        }
+        .onChange(of: path) { old, new in
+            if new.isEmpty, case let .feature(feature, _)? = old.first, let index = viewModel.features.firstIndex(of: feature) {
+                film.hold(index)
+            }
+        }
+    }
+
+    private func arrive() {
+        film.arrive(at: Date(), plays: playsIntros && !reduceMotion)
+    }
+
+    private func open(_ page: SettingsPage) {
+        if case .feature = page { viewModel.play(.introOpen) }
+        path.append(page)
     }
 }
 
-/// The main view: title, then the cards of design/frames/settings.png with the Automatic card between the first and Support
-/// (TT-234, D116; TT-243, D120).
+/// The main view (boards 51 to 53): the "Notifications are off" card when alerts cannot reach the rider, the film, the
+/// features' rows, Notifications and Send feedback, the foot, and Testing under it in test builds.
 struct SettingsMainPage: View {
-    @Bindable var viewModel: SettingsViewModel
+    let viewModel: SettingsViewModel
+    @Binding var film: FilmRound
     let open: (SettingsPage) -> Void
     @State private var showsFeedback = false
     @Environment(\.feedbackSender) private var feedbackSender
@@ -56,7 +83,7 @@ struct SettingsMainPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: TTSpace.s3) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: TTSpace.s2) {
                     Text("nav.settings")
                         .font(TTFont.largeTitle)
@@ -69,24 +96,45 @@ struct SettingsMainPage: View {
                 }
                 .padding(.bottom, TTSpace.s1)
                 .frame(height: 52, alignment: .bottom)
+                .padding(.bottom, TTSpace.s3)
+
+                if viewModel.warnsNotificationsOff {
+                    NotificationsOffCard(
+                        line: AlertsViewModel.offLine(count: viewModel.switchedOnCount),
+                        cardID: "settings.notificationsOff", buttonID: "settings.turnOnInSettings",
+                        onTurnOn: { viewModel.open(.iosNotifications) }
+                    )
+                    .padding(.bottom, 18)
+                }
+
+                SettingsFilm(
+                    features: viewModel.features,
+                    resting: viewModel.restingFeature,
+                    state: { viewModel.state(of: $0) },
+                    round: $film,
+                    onOpen: { open(.feature($0, .film)) },
+                    onSwipe: { viewModel.play(.filmSwipe) }
+                )
 
                 SettingsCard {
-                    timeFormatRow
-                    SettingsHairline()
-                    notificationsRow
-                }
-                autoDirectionCard
-                SettingsCard {
-                    feedbackRow
-                    SettingsHairline()
-                    emailRow
-                }
-                SettingsCard {
-                    aboutRow
-                    if viewModel.showsTesting {
-                        SettingsHairline()
-                        testingRow
+                    ForEach(Array(viewModel.features.enumerated()), id: \.element) { index, feature in
+                        if index > 0 { SettingsHairline() }
+                        featureRow(feature)
                     }
+                }
+                .padding(.top, 18)
+
+                SettingsCard {
+                    notificationsRow
+                    SettingsHairline()
+                    feedbackRow
+                }
+                .padding(.top, TTSpace.s3)
+
+                foot.padding(.top, 22)
+
+                if viewModel.showsTesting {
+                    testingRow.padding(.top, 18)
                 }
             }
             .padding(.horizontal, TTSpace.s5)
@@ -99,32 +147,27 @@ struct SettingsMainPage: View {
 
     // MARK: Rows
 
-    private var timeFormatRow: some View {
-        SettingsRow(title: "settings.time_format", trailingInset: TTSpace.s2) {
-            GlassSwitch(
-                selection: $viewModel.timeFormat,
-                options: [
-                    .init(
-                        value: .device, label: .text("settings.time_format.device"), name: "settings.time_format.device.name",
-                        identifier: "settings.timeFormat.device"
-                    ),
-                    .init(
-                        value: .twelveHour, label: .text("settings.time_format.12h"), name: "settings.time_format.12h.name",
-                        identifier: "settings.timeFormat.12h"
-                    ),
-                    .init(
-                        value: .twentyFourHour, label: .text("settings.time_format.24h"), name: "settings.time_format.24h.name",
-                        identifier: "settings.timeFormat.24h"
-                    ),
-                ],
-                segmentWidth: 52
-            )
+    /// A feature's name, its state ("On", "Off", "Needs your location") cross-fading when it changes, and the chevron.
+    private func featureRow(_ feature: IntroFeature) -> some View {
+        let state = viewModel.state(of: feature)
+        return Button { open(.feature(feature, .row)) } label: {
+            SettingsRow(title: feature.nameKey) {
+                SettingsValue(text: Text(LocalizedStringKey(state.wordKey)))
+                    .contentTransition(.opacity)
+                    .animation(TTMotion.cross, value: state)
+                SettingsChevron()
+            }
         }
+        .buttonStyle(SettingsRowButtonStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(feature.rowID)
     }
 
-    /// A dot and a word: green On, red Off, grey Off (never asked). Empty until the permission is read.
+    /// A dot and a word: green On, red Off, grey Off (never asked); empty until the permission is read. A tap asks iOS
+    /// while the app never has, and otherwise opens the app's page in iOS Settings.
     private var notificationsRow: some View {
-        Button { open(.notifications) } label: {
+        Button { Task { await viewModel.notificationsTapped() } } label: {
             SettingsRow(title: "settings.notifications") {
                 HStack(spacing: 6) {
                     if let dot = viewModel.notificationDot {
@@ -137,7 +180,7 @@ struct SettingsMainPage: View {
                         SettingsValue(text: Text(verbatim: word))
                     }
                 }
-                SettingsChevron()
+                SettingsExternalArrow()
             }
         }
         .buttonStyle(SettingsRowButtonStyle())
@@ -146,47 +189,7 @@ struct SettingsMainPage: View {
         .accessibilityIdentifier("settings.notifications")
     }
 
-    /// The Automatic card (TT-234, D116; TT-243, D120; board 46): Automatic direction, Automatic ride, and while that reads
-    /// on When the app is closed, each a system switch tinted accent, and one note under the card: what iOS keeps them
-    /// from, that two Not on it turned Automatic ride off, or what the card does. The rows always show (When the app is
-    /// closed aside); with no location reader (fixture runs) they read off and a tap changes nothing. The note sits 8 pt
-    /// under the card and 14 pt above the next one.
-    private var autoDirectionCard: some View {
-        VStack(alignment: .leading, spacing: TTSpace.s2) {
-            SettingsCard {
-                settingsSwitch(
-                    "settings.auto_direction", id: "settings.autoDirection",
-                    isOn: Binding(get: { viewModel.autoDirection }, set: { viewModel.autoDirection = $0 })
-                )
-                SettingsHairline()
-                settingsSwitch(
-                    "settings.auto_ride", id: "settings.autoRide",
-                    isOn: Binding(get: { viewModel.autoRide }, set: { viewModel.autoRide = $0 })
-                )
-                if viewModel.showsAutoRideClosed {
-                    SettingsHairline()
-                    settingsSwitch(
-                        "settings.auto_ride.closed", id: "settings.autoRideClosed",
-                        isOn: Binding(get: { viewModel.autoRideClosed }, set: { viewModel.autoRideClosed = $0 })
-                    )
-                }
-            }
-            SettingsNote(text: viewModel.automaticNote)
-        }
-        .padding(.bottom, 2)
-    }
-
-    private func settingsSwitch(_ title: LocalizedStringKey, id: String, isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            Text(title).font(TTFont.body).foregroundStyle(TTColor.ink)
-        }
-        .tint(TTColor.accent)
-        .padding(.horizontal, TTSpace.s4)
-        .frame(minHeight: SettingsMetrics.rowHeight)
-        .accessibilityIdentifier(id)
-    }
-
-    /// Support (TT-202, D85): the feedback sheet, and the rider's mail app as the fallback.
+    /// The feedback sheet (TT-202, D85); its "Email us instead" is the way to mail.
     private var feedbackRow: some View {
         Button {
             feedbackNudge?.sheetOpened(from: .settings)
@@ -200,51 +203,81 @@ struct SettingsMainPage: View {
         .accessibilityIdentifier("settings.feedback")
     }
 
-    private var emailRow: some View {
-        EmailUsButton {
-            SettingsRow(title: "settings.support.email") {
-                SettingsValue(text: Text("settings.support.address"))
-                SettingsExternalArrow()
+    // MARK: The foot
+
+    /// Plain text: the mark, the name and the version, that the app is independent, and the two links (Schedule data is the
+    /// licence credit).
+    private var foot: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: TTSpace.s2) {
+                Image("TrainTimesSymbol")
+                    .resizable()
+                    .renderingMode(.template)
+                    .foregroundStyle(TTColor.onAccent)
+                    .frame(width: 22, height: 22)
+                    .background(TTColor.accent)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .environment(\.colorScheme, .light)
+                    .accessibilityHidden(true)
+                Text("app.name").font(TTFont.footName).foregroundStyle(TTColor.ink)
+                Text(verbatim: viewModel.versionValue)
+                    .font(TTFont.subhead)
+                    .monospacedDigit()
+                    .foregroundStyle(TTColor.inkSecondary)
+            }
+            Text("settings.foot.independent")
+                .font(TTFont.footnote)
+                .foregroundStyle(TTColor.inkTertiary)
+                .multilineTextAlignment(.center)
+            HStack(spacing: TTSpace.s2) {
+                footLink("settings.privacy", id: "settings.privacy") { viewModel.open(.privacy) }
+                Circle().fill(TTColor.inkTertiary).frame(width: 3, height: 3)
+                footLink("settings.schedule_data", id: "settings.scheduleData") { viewModel.open(.scheduleData) }
             }
         }
-        .buttonStyle(SettingsRowButtonStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("settings.emailUs")
+        .frame(maxWidth: .infinity)
     }
 
-    private var aboutRow: some View {
-        Button { open(.about) } label: {
-            SettingsRow(title: "settings.about") {
-                SettingsValue(text: Text(verbatim: viewModel.versionValue).monospacedDigit())
-                SettingsChevron()
-            }
+    private func footLink(_ title: LocalizedStringKey, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(TTFont.badge)
+                .foregroundStyle(TTColor.inkSecondary)
+                .frame(minHeight: TTSize.targetMin)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(SettingsRowButtonStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("settings.about")
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 
-    /// "Off", or in amber with a dot what is on, "Delays · Mock time".
+    /// Under the foot, in a dashed outline with no shadow: "Off", or in amber with a dot what is on, "Delays · Mock time".
     private var testingRow: some View {
         let active = viewModel.isTestingActive
-        return Button { open(.testing) } label: {
-            SettingsRow(title: "settings.testing") {
-                HStack(spacing: 6) {
-                    if active { Circle().fill(TTColor.delayInk).frame(width: 8, height: 8) }
-                    Text(verbatim: viewModel.testingValue)
-                        .font(TTFont.body)
-                        .foregroundStyle(active ? TTColor.delayInk : TTColor.inkSecondary)
-                        .lineLimit(1)
+        let outline = RoundedRectangle(cornerRadius: TTRadius.xl, style: .continuous)
+        return VStack(spacing: TTSpace.s2) {
+            Button { open(.testing) } label: {
+                SettingsRow(title: "settings.testing") {
+                    HStack(spacing: 6) {
+                        if active { Circle().fill(TTColor.delayInk).frame(width: 8, height: 8) }
+                        Text(verbatim: viewModel.testingValue)
+                            .font(TTFont.body)
+                            .foregroundStyle(active ? TTColor.delayInk : TTColor.inkSecondary)
+                            .lineLimit(1)
+                    }
+                    SettingsChevron()
                 }
-                SettingsChevron()
             }
+            .buttonStyle(SettingsRowButtonStyle())
+            .clipShape(outline)
+            .overlay(outline.strokeBorder(TTColor.controlBorder, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("settings.testing")
+            Text("settings.testing.caption")
+                .font(TTFont.footnote)
+                .foregroundStyle(TTColor.inkTertiary)
+                .frame(maxWidth: .infinity)
         }
-        .buttonStyle(SettingsRowButtonStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("settings.testing")
     }
 }
 

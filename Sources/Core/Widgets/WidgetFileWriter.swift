@@ -151,7 +151,7 @@ final class WidgetFileWriter {
         }
         return WidgetFile(
             firstDay: firstDay, lastDay: lastDay, openRoute: morning, routes: timetables, usualTimes: usualTimes,
-            timeFormat: settings.timeFormat, stations: allStations.map { WidgetFile.Stop($0) }, yourStationIds: yourStationIds,
+            timeFormat: .device, stations: allStations.map { WidgetFile.Stop($0) }, yourStationIds: yourStationIds,
             alerts: savedDays(today: firstDay)
         )
     }

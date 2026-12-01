@@ -16,14 +16,12 @@ final class DetectionDisplayTests: XCTestCase {
 
     // MARK: What the strip under the day strip shows
 
-    /// Riding, the departure question, the automatic ride's strip, Automatic direction's strip, otherwise (TT-243).
+    /// Riding, the departure question, the automatic ride's strip, otherwise (TT-243; Automatic direction's strip went with
+    /// TT-265).
     func testRideStripContentKeepsItsOrder() {
         XCTAssertEqual(RideStripContent(isRiding: false), .otherwise)
-        XCTAssertEqual(RideStripContent(isRiding: false, showsDirectionStrip: true), .direction)
-        XCTAssertEqual(RideStripContent(isRiding: false, showsAutoRideStrip: true, showsDirectionStrip: true), .autoRide)
+        XCTAssertEqual(RideStripContent(isRiding: false, showsAutoRideStrip: true), .autoRide)
         XCTAssertEqual(RideStripContent(isRiding: false, asksDeparture: true, showsAutoRideStrip: true), .asking)
-        XCTAssertEqual(
-            RideStripContent(isRiding: true, asksDeparture: true, showsAutoRideStrip: true, showsDirectionStrip: true), .riding
-        )
+        XCTAssertEqual(RideStripContent(isRiding: true, asksDeparture: true, showsAutoRideStrip: true), .riding)
     }
 }

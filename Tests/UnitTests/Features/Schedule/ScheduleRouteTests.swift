@@ -167,6 +167,8 @@ final class ScheduleRouteTests: XCTestCase {
         let model = ScheduleViewModel(route: repository.route, repository: repository, clock: clock, haptics: haptics)
         let location = FakeDirectionLocation()
         let store = DirectionStore(defaults: nil)
+        // Past the first turn's sheet (TT-265), so the turn shows "Now from Union".
+        store.introSeen = true
         let look = DirectionLook(
             schedule: model, location: location, stations: DirectionFixtures.stations, store: store, clock: clock,
             capsule: DirectionCapsuleModel(actionDuration: .seconds(300), plainDuration: .seconds(300)),
@@ -190,7 +192,10 @@ final class ScheduleRouteTests: XCTestCase {
         await model.swap()
 
         XCTAssertEqual(model.route, repository.route)
-        XCTAssertEqual(Array(analytics.events.dropFirst(sent)), [AnalyticsEvent("route_swapped")])
+        // Nearest station first stood on when the rider swapped back (TT-265, D135).
+        XCTAssertEqual(
+            Array(analytics.events.dropFirst(sent)), [AnalyticsEvent("route_swapped", ["auto": .string("on")])]
+        )
         XCTAssertEqual(look.capsule.shown?.kind, .kept, "The capsule says the route is left alone for an hour")
         XCTAssertTrue(store.holdsUndo(for: repository.route, at: clock.now))
         XCTAssertEqual(model.turns, 1, "The swap button's own turn is not counted")

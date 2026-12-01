@@ -1,8 +1,9 @@
 import XCTest
 
 /// Automatic direction (TT-234, D116). Fixture runs have no location reader, so the Demo place stands the phone at the
-/// route's To station: the app opens with the route turned round and "Now from Union" with Undo; Undo puts the route
-/// back, and for the hour after it the app leaves the route alone, in a new launch too.
+/// route's To station: the app opens with the route turned round, the first time with the first turn's sheet (TT-265,
+/// D135) and AUTO on the swap button, then "Now from Union" with Undo; Undo puts the route back, and for the hour after it
+/// the app leaves the route alone, in a new launch too.
 final class AutoDirectionTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -27,7 +28,14 @@ final class AutoDirectionTests: XCTestCase {
         expect(from, value: "Union")
         expect(to, value: "Oakville")
 
-        // "Now from Union" with Undo, a second after the turn.
+        // The first turn's sheet (TT-265): Got it closes it and "Now from Union" with Undo rises at once. The turned
+        // route's fixture has no trains, so no next train hurries it away.
+        let sheet = app.descendants(matching: .any).matching(identifier: "direction.intro").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: Self.waitTime))
+        app.buttons["direction.intro.gotIt"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.waitTime))
+        expect(app.buttons["schedule.swap"], value: "AUTO")
+
         let capsule = app.descendants(matching: .any).matching(identifier: "direction.capsule").firstMatch
         XCTAssertTrue(capsule.waitForExistence(timeout: Self.waitTime))
         let undo = app.buttons["direction.capsule.action"]
@@ -56,10 +64,10 @@ final class AutoDirectionTests: XCTestCase {
         expect(to, value: "Union")
     }
 
-    /// The first turn brings the one-time strip (TT-236) under the day strip; OK closes it for good, so a new launch that
-    /// turns the route again shows "Now from Union" alone.
+    /// A tap outside the sheet closes it as Got it does, and it is seen for good: a new launch that turns the route again
+    /// shows "Now from Union" alone. Only the sheet's seen mark is read from the device: the other holds stay cleared.
     @MainActor
-    func testTheFirstTurnShowsTheStripAndOKClosesItForGood() {
+    func testATapOutsideClosesTheSheetForGood() {
         let app = XCUIApplication.onFixtures()
         app.launchEnvironment["TT_TOAST_SECONDS"] = "60"
         app.launchArguments += LaunchArguments.fixtureRoute + LaunchArguments.noRecents
@@ -69,18 +77,14 @@ final class AutoDirectionTests: XCTestCase {
         let from = app.buttons["schedule.from"]
         XCTAssertTrue(from.waitForExistence(timeout: Self.waitTime))
         expect(from, value: "Union")
-        let strip = app.descendants(matching: .any).matching(identifier: "direction.strip").firstMatch
-        XCTAssertTrue(strip.waitForExistence(timeout: Self.waitTime))
-        let ok = app.buttons["direction.strip.ok"]
-        XCTAssertTrue(ok.exists)
-        XCTAssertTrue(app.buttons["direction.strip.off"].exists)
+        let sheet = app.descendants(matching: .any).matching(identifier: "direction.intro").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: Self.waitTime))
+        // The timeline above the 488 pt sheet, under the scrim.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38)).tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.waitTime))
+        let capsule = app.descendants(matching: .any).matching(identifier: "direction.capsule").firstMatch
+        XCTAssertTrue(capsule.waitForExistence(timeout: Self.waitTime))
 
-        ok.tap()
-        XCTAssertTrue(strip.waitForNonExistence(timeout: Self.waitTime))
-        expect(from, value: "Union")
-
-        // A new launch at Union turns the route again: the capsule shows, the strip does not. Only the strip's answer is
-        // read from the device: the other holds stay cleared.
         app.terminate()
         app.launchArguments = LaunchArguments.fixtureRoute + LaunchArguments.noRecents + LaunchArguments.demoPlace("UN")
             + LaunchArguments.noDirectionUndo + LaunchArguments.noDirectionChoice + LaunchArguments.noDirectionOff
@@ -89,43 +93,8 @@ final class AutoDirectionTests: XCTestCase {
 
         XCTAssertTrue(from.waitForExistence(timeout: Self.waitTime))
         expect(from, value: "Union")
-        let capsule = app.descendants(matching: .any).matching(identifier: "direction.capsule").firstMatch
         XCTAssertTrue(capsule.waitForExistence(timeout: Self.waitTime))
-        XCTAssertFalse(strip.exists, "OK closed the strip for good")
-    }
-
-    /// Turn off on the strip turns only the setting off (TT-236): the route stays turned, and Settings › Automatic
-    /// direction reads off. The "off" is cleared for the first launch, so it is read in a second launch that keeps it.
-    @MainActor
-    func testTurnOffOnTheStripTurnsTheSettingOff() {
-        let app = XCUIApplication.onFixtures()
-        app.launchEnvironment["TT_TOAST_SECONDS"] = "60"
-        app.launchArguments += LaunchArguments.fixtureRoute + LaunchArguments.noRecents
-            + LaunchArguments.demoPlace("UN") + LaunchArguments.noDirectionHolds
-        app.launch()
-
-        let from = app.buttons["schedule.from"]
-        XCTAssertTrue(from.waitForExistence(timeout: Self.waitTime))
-        expect(from, value: "Union")
-        let strip = app.descendants(matching: .any).matching(identifier: "direction.strip").firstMatch
-        XCTAssertTrue(strip.waitForExistence(timeout: Self.waitTime))
-        app.buttons["direction.strip.off"].tap()
-        XCTAssertTrue(strip.waitForNonExistence(timeout: Self.waitTime))
-        expect(from, value: "Union")
-        expect(app.buttons["schedule.to"], value: "Oakville")
-
-        // The same place, with the stored "off": no turn, and Settings' row reads off (TT-262, D134).
-        app.terminate()
-        app.launchArguments = LaunchArguments.fixtureRoute + LaunchArguments.noRecents + LaunchArguments.demoPlace("UN")
-            + LaunchArguments.noDirectionUndo + LaunchArguments.noDirectionChoice + LaunchArguments.noDirectionStrip
-        app.launch()
-
-        XCTAssertTrue(from.waitForExistence(timeout: Self.waitTime))
-        expect(from, value: "Oakville")
-        app.tabBars.buttons["Settings"].tap()
-        let row = app.buttons["settings.feature.nearest_station"]
-        XCTAssertTrue(row.waitForExistence(timeout: Self.waitTime))
-        XCTAssertTrue(row.label.hasSuffix("Off"), "line \(#line): \(row.label)")
+        XCTAssertFalse(sheet.exists, "seen for good")
     }
 
     /// A query's first check can take over 5 s on a slow CI runner, so waits after a launch or a tap get 15 s.

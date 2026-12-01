@@ -72,20 +72,16 @@ struct RideStripView: View {
 }
 
 /// What the strip under the day strip shows (TT-205, D93): the wrong train warning (TT-250, D127), the ride strip, the
-/// departure question (TT-231), the automatic ride's one-time strip (TT-243, D120), Automatic direction's one-time strip
-/// (TT-236), or the watched-trip strip, in that order: one at a time, so a later one waits for those before it. No
-/// countdown before departure: the train's own card says it.
+/// departure question (TT-231), the automatic ride's one-time strip (TT-243, D120), or the watched-trip strip, in that
+/// order: one at a time, so a later one waits for those before it. No countdown before departure: the train's own card
+/// says it. Automatic direction's one-time strip (TT-236) gave way to the first turn's sheet (TT-265, D135).
 enum RideStripContent: Equatable {
-    case wrongTrain, riding, asking, autoRide, direction, otherwise
+    case wrongTrain, riding, asking, autoRide, otherwise
 
     /// `warnsWrongTrain`: a wrong train warning shows (`WrongTrain.warning`). `asksDeparture`: the alerted train has left and
     /// Schedule asks "On board?" about it (TT-231). `showsAutoRideStrip`: the automatic ride's one-time strip is due
-    /// (`AutoRideStrip.isShown`). `showsDirectionStrip`: Automatic direction's one-time strip is unanswered
-    /// (`DirectionLook.showsStrip`).
-    init(
-        warnsWrongTrain: Bool = false, isRiding: Bool, asksDeparture: Bool = false, showsAutoRideStrip: Bool = false,
-        showsDirectionStrip: Bool = false
-    ) {
+    /// (`AutoRideStrip.isShown`).
+    init(warnsWrongTrain: Bool = false, isRiding: Bool, asksDeparture: Bool = false, showsAutoRideStrip: Bool = false) {
         if warnsWrongTrain {
             self = .wrongTrain
         } else if isRiding {
@@ -94,25 +90,23 @@ enum RideStripContent: Equatable {
             self = .asking
         } else if showsAutoRideStrip {
             self = .autoRide
-        } else if showsDirectionStrip {
-            self = .direction
         } else {
             self = .otherwise
         }
     }
 
-    /// From On board alone when `autoRide` and `direction` are nil: what Automatic direction's look counts as over Schedule.
-    @MainActor init(_ onBoard: OnBoard?, autoRide: AutoRideStrip? = nil, direction: DirectionLook? = nil) {
+    /// From On board alone when `autoRide` is nil: what Automatic direction's look counts as over Schedule.
+    @MainActor init(_ onBoard: OnBoard?, autoRide: AutoRideStrip? = nil) {
         self.init(
             warnsWrongTrain: onBoard?.wrongTrainWarning != nil,
             isRiding: onBoard?.activeRide != nil, asksDeparture: onBoard?.asksDeparture ?? false,
-            showsAutoRideStrip: autoRide?.isShown ?? false, showsDirectionStrip: direction?.showsStrip ?? false
+            showsAutoRideStrip: autoRide?.isShown ?? false
         )
     }
 }
 
 /// The strip under the day strip: the ride strip while a ride runs, the departure question (TT-231), the automatic ride's
-/// one-time strip (TT-243), Automatic direction's (TT-236), else `otherwise` (the watched-trip strip). The ride strip drops
+/// one-time strip (TT-243), else `otherwise` (the watched-trip strip). The ride strip drops
 /// in 12 pt from under the day strip, from 0.97, on `RideMotion.rise`; the question and the one-time strips land from −10 pt
 /// and 0.97 on `RideMotion.press`, and the question folds into the ride strip on `RideMotion.fold` (its Yes, or a ride that
 /// started by itself, TT-242). Reduce Motion fades. The
@@ -126,8 +120,6 @@ struct RideStripSlot<Otherwise: View>: View {
     let onBoard: OnBoard?
     /// The automatic ride's one-time strip (TT-243); nil shows none.
     var autoRide: AutoRideStrip?
-    /// Automatic direction's look, for its one-time strip; nil shows none.
-    var direction: DirectionLook?
     var onOpen: () -> Void = {}
     @ViewBuilder var otherwise: Otherwise
 
@@ -137,7 +129,7 @@ struct RideStripSlot<Otherwise: View>: View {
     @State private var wasAsking = false
 
     var body: some View {
-        let content = RideStripContent(onBoard, autoRide: autoRide, direction: direction)
+        let content = RideStripContent(onBoard, autoRide: autoRide)
         Group {
             if content == .otherwise {
                 otherwise
@@ -188,9 +180,6 @@ struct RideStripSlot<Otherwise: View>: View {
         case .autoRide:
             DirectionStripCard.autoRide(onOK: { autoRide?.ok() }, onTurnOff: { autoRide?.turnOff() })
                 .transition(drop(by: -10))
-        case .direction:
-            DirectionStripCard(onOK: { direction?.stripOK() }, onTurnOff: { direction?.stripTurnOff() })
-                .transition(drop(by: -10))
         case .otherwise:
             EmptyView()
         }
@@ -204,7 +193,7 @@ struct RideStripSlot<Otherwise: View>: View {
         if reduceMotion { return TTMotion.fade }
         switch content {
         case .riding: return wasAsking ? RideMotion.fold : RideMotion.rise
-        case .wrongTrain, .asking, .autoRide, .direction: return RideMotion.press
+        case .wrongTrain, .asking, .autoRide: return RideMotion.press
         case .otherwise: return RideMotion.rise
         }
     }
@@ -214,22 +203,21 @@ extension View {
     /// Moves what sits under the header (the timeline) with the strip under the day strip when it changes, on
     /// `RideMotion.fold` (a fade with Reduce Motion), so a strip or the question no longer pushes the timeline down in one
     /// frame. The strip itself keeps its own spring (`RideStripSlot`). Only this modifier reads the strip's state, so a change
-    /// does not redraw the screen it wraps. `autoRide` and `direction`: the one-time strips move it too (TT-243, TT-236).
-    func rideStripMotion(_ onBoard: OnBoard?, autoRide: AutoRideStrip? = nil, direction: DirectionLook? = nil) -> some View {
-        modifier(RideStripMotion(onBoard: onBoard, autoRide: autoRide, direction: direction))
+    /// does not redraw the screen it wraps. `autoRide`: the automatic ride's one-time strip moves it too (TT-243).
+    func rideStripMotion(_ onBoard: OnBoard?, autoRide: AutoRideStrip? = nil) -> some View {
+        modifier(RideStripMotion(onBoard: onBoard, autoRide: autoRide))
     }
 }
 
 private struct RideStripMotion: ViewModifier {
     let onBoard: OnBoard?
     let autoRide: AutoRideStrip?
-    let direction: DirectionLook?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content.animation(
             reduceMotion ? TTMotion.fade : RideMotion.fold,
-            value: RideStripContent(onBoard, autoRide: autoRide, direction: direction)
+            value: RideStripContent(onBoard, autoRide: autoRide)
         )
     }
 }

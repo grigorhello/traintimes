@@ -11,10 +11,49 @@ enum IntroMetrics {
     static let sceneHeight: CGFloat = 230
 }
 
-/// One step's words: "Step 2 of 3" is added by the page.
+/// How the player lays out its stage, bars and caption: on a feature's page (boards 34 to 37), or in the first turn's
+/// sheet (TT-265, D135; Route and stations canvas, boards 21 to 26), whose stage is 196 pt, whose bars are 4 pt on the
+/// raised grey and whose caption is a 72 pt box with no "Step 2 of 3".
+struct IntroForm: Equatable {
+    let stageHeight: CGFloat
+    let sceneHeight: CGFloat
+    let stageRadius: CGFloat
+    let barHeight: CGFloat
+    /// Stage to bars, and bars to caption.
+    let barsGap: CGFloat
+    let captionGap: CGFloat
+    /// A fixed box for the caption, so the button under it never moves; nil lets it take its height.
+    let captionHeight: CGFloat?
+    let showsStepLine: Bool
+    /// The page's beats as it lands (`stagedEntrance`); the sheet rises as a whole.
+    let staged: Bool
+    let barTrackIsRaised: Bool
+
+    static let page = IntroForm(
+        stageHeight: IntroMetrics.stageHeight, sceneHeight: IntroMetrics.sceneHeight, stageRadius: TTRadius.xl, barHeight: 3,
+        barsGap: TTSpace.s4, captionGap: TTSpace.s4, captionHeight: nil, showsStepLine: true, staged: true,
+        barTrackIsRaised: false
+    )
+    static let sheet = IntroForm(
+        stageHeight: 196, sceneHeight: 196, stageRadius: TTRadius.sheet, barHeight: 4, barsGap: 14, captionGap: TTSpace.s3,
+        captionHeight: 72, showsStepLine: false, staged: false, barTrackIsRaised: true
+    )
+}
+
+/// One step's words: "Step 2 of 3" is added by the page. The first turn's sheet formats its own with the station's name.
 struct IntroCaption {
-    let title: LocalizedStringKey
-    let detail: LocalizedStringKey
+    let title: Text
+    let detail: Text
+
+    init(title: LocalizedStringKey, detail: LocalizedStringKey) {
+        self.title = Text(title)
+        self.detail = Text(detail)
+    }
+
+    init(formattedTitle title: String, detail: String) {
+        self.title = Text(verbatim: title)
+        self.detail = Text(verbatim: detail)
+    }
 }
 
 /// The page. `scene` draws a step at a point of its 3 s (0 to 1; the last frame is 1); `controls` are the button, its quiet
@@ -33,8 +72,6 @@ struct FeatureIntroPage<Scene: View, Trailing: View, Controls: View>: View {
     @ViewBuilder let trailing: Trailing
     @ViewBuilder let controls: Controls
 
-    @State private var stageWidth: CGFloat = 0
-    @State private var touchedAt: Date?
     @State private var pops = 0
 
     var body: some View {
@@ -52,22 +89,8 @@ struct FeatureIntroPage<Scene: View, Trailing: View, Controls: View>: View {
                 title
                     .padding(.top, TTSpace.s3)
                     .stagedEntrance(rise: 8, on: SettingsMotion.rise, delay: 0)
-                TimelineView(.animation(paused: !steps.plays || steps.isPaused)) { context in
-                    let position = steps.position(at: context.date)
-                    VStack(alignment: .leading, spacing: 0) {
-                        stage(position)
-                            .stagedEntrance(rise: 14, scale: 0.97, on: SettingsMotion.rise, delay: 0.06)
-                            .padding(.top, TTSpace.s4)
-                        bars(position)
-                            .padding(.top, TTSpace.s4)
-                        caption(position)
-                            .padding(.top, TTSpace.s4)
-                            .stagedEntrance(rise: 10, on: SettingsMotion.rise, delay: 0.12)
-                    }
-                }
-                .contentShape(Rectangle())
-                .gesture(stepGesture)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stageWidth = $0 }
+                IntroPlayer(form: .page, captions: captions, steps: $steps, onStepByHand: onStepByHand, scene: scene)
+                    .padding(.top, TTSpace.s4)
                 Spacer(minLength: TTSpace.s3)
                 controls
                     .stagedEntrance(rise: 10, on: SettingsMotion.rise, delay: 0.18)
@@ -101,6 +124,39 @@ struct FeatureIntroPage<Scene: View, Trailing: View, Controls: View>: View {
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
         }
     }
+}
+
+/// The three steps on their own (TT-262; the first turn's sheet shares them, TT-265): the stage playing `scene`, the bars
+/// and one caption at a time, drawn from `steps` and the clock. The right half of the stage moves to the next step, the
+/// left half to the one before, a hold pauses.
+struct IntroPlayer<Scene: View>: View {
+    let form: IntroForm
+    let captions: [IntroCaption]
+    @Binding var steps: IntroSteps
+    /// The rider moved a step: Tick.
+    let onStepByHand: () -> Void
+    @ViewBuilder let scene: (_ step: Int, _ progress: Double) -> Scene
+
+    @State private var stageWidth: CGFloat = 0
+    @State private var touchedAt: Date?
+
+    var body: some View {
+        TimelineView(.animation(paused: !steps.plays || steps.isPaused)) { context in
+            let position = steps.position(at: context.date)
+            VStack(alignment: .leading, spacing: 0) {
+                stage(position)
+                    .stagedEntrance(rise: form.staged ? 14 : 0, scale: form.staged ? 0.97 : 1, on: SettingsMotion.rise, delay: 0.06)
+                bars(position)
+                    .padding(.top, form.barsGap)
+                caption(position)
+                    .padding(.top, form.captionGap)
+                    .stagedEntrance(rise: form.staged ? 10 : 0, on: SettingsMotion.rise, delay: 0.12)
+            }
+        }
+        .contentShape(Rectangle())
+        .gesture(stepGesture)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stageWidth = $0 }
+    }
 
     private func stage(_ position: IntroSteps.Position) -> some View {
         ZStack {
@@ -109,11 +165,11 @@ struct FeatureIntroPage<Scene: View, Trailing: View, Controls: View>: View {
             }
             scene(position.step, position.progress).opacity(position.previous == nil ? 1 : position.fadeIn)
         }
-        .frame(height: IntroMetrics.sceneHeight)
+        .frame(height: form.sceneHeight)
         .frame(maxWidth: .infinity)
-        .frame(height: IntroMetrics.stageHeight)
+        .frame(height: form.stageHeight)
         .background(TTColor.surface)
-        .clipShape(RoundedRectangle(cornerRadius: TTRadius.xl, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: form.stageRadius, style: .continuous))
         .ttSheetCard()
         .accessibilityIdentifier("intro.stage")
     }
@@ -124,13 +180,13 @@ struct FeatureIntroPage<Scene: View, Trailing: View, Controls: View>: View {
             ForEach(0 ..< captions.count, id: \.self) { index in
                 let fill: Double = index < position.step ? 1.0 : index == position.step ? position.progress : 0.0
                 Capsule()
-                    .fill(TTColor.hairline)
+                    .fill(form.barTrackIsRaised ? TTColor.surfaceRaised : TTColor.hairline)
                     .overlay(alignment: .leading) {
                         GeometryReader { proxy in
                             Capsule().fill(TTColor.accent).frame(width: proxy.size.width * fill)
                         }
                     }
-                    .frame(height: 3)
+                    .frame(height: form.barHeight)
             }
         }
         .accessibilityHidden(true)
@@ -144,19 +200,24 @@ struct FeatureIntroPage<Scene: View, Trailing: View, Controls: View>: View {
             captionText(position.step).opacity(position.previous == nil ? 1 : position.fadeIn)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: form.captionHeight, alignment: .topLeading)
     }
 
     private func captionText(_ step: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: String(format: String(localized: "intro.step"), step + 1, captions.count))
-                .font(TTFont.badge)
-                .foregroundStyle(TTColor.accent)
-                .padding(.bottom, 2)
-            Text(captions[step].title)
+            if form.showsStepLine {
+                Text(verbatim: String(format: String(localized: "intro.step"), step + 1, captions.count))
+                    .font(TTFont.badge)
+                    .foregroundStyle(TTColor.accent)
+                    .padding(.bottom, 2)
+            }
+            captions[step].title
                 .font(TTFont.introHeadline)
-                .tracking(-0.3)
+                .tracking(form.showsStepLine ? -0.3 : -0.5)
                 .foregroundStyle(TTColor.ink)
-            Text(captions[step].detail)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            captions[step].detail
                 .font(TTFont.introDetail)
                 .foregroundStyle(TTColor.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -282,5 +343,14 @@ enum IntroBeat {
     static func press(_ progress: Double, from start: Double, to end: Double) -> Double {
         let t = at(progress, from: start, to: end)
         return sin(t * .pi)
+    }
+
+    /// A pop between `start` and `end`: 0 to 1, going a little past 1 on the way (an ease out with overshoot, as
+    /// `TTMotion.pop` lands a mark).
+    static func pop(_ progress: Double, from start: Double, to end: Double) -> Double {
+        guard end > start else { return progress >= end ? 1 : 0 }
+        let t = min(1, max(0, (progress - start) / (end - start))) - 1
+        let overshoot = 1.70158
+        return 1 + (overshoot + 1) * t * t * t + overshoot * t * t
     }
 }

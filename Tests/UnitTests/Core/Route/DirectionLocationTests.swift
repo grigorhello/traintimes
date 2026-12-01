@@ -249,9 +249,11 @@ final class DirectionLocationTests: XCTestCase {
             base: NoDirectionLocation(), stations: DirectionFixtures.stations, route: { [weak schedule] in schedule?.route },
             stored: { place }
         )
+        // Past the first turn's sheet (TT-265), so a turn shows "Now from …".
+        let store = DirectionStore(defaults: nil)
+        store.introSeen = true
         return DirectionLook(
-            schedule: schedule, location: location, stations: DirectionFixtures.stations,
-            store: DirectionStore(defaults: nil),
+            schedule: schedule, location: location, stations: DirectionFixtures.stations, store: store,
             clock: TestClock(now: ServiceDay(year: 2026, month: 11, day: 19).date(hour: 17, minute: 30)),
             capsule: DirectionCapsuleModel(actionDuration: .seconds(300), plainDuration: .seconds(300)),
             haptics: FakeHaptics(), quick: .seconds(300), limit: .seconds(300), capsuleDelay: .milliseconds(20),

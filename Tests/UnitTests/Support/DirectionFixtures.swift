@@ -52,6 +52,8 @@ final class FakeDirectionLocation: DirectionLocating {
 final class FakeRouteTurning: RouteTurning {
     var route: Route?
     var isToday = true
+    /// The next train on the timeline, for the first turn's sheet (TT-265).
+    var nextTrain: Departure?
     /// The turns made.
     private(set) var turnCount = 0
     private(set) var kinds: [RouteTurnKind] = []

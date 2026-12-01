@@ -10,8 +10,9 @@ import XCTest
 /// station name too long for the capsule's room, cut short so the words before it, the question mark and Switch still
 /// show. The capsule's glass is off (`\.rendersGlass`), as in the other Schedule state snapshots.
 ///
-/// Part 3 (TT-236): the first turn with the one-time strip under the day strip and the capsule (board 15), the strip alone
-/// after a first Switch, and a quiet turn from the 9th on, with the arrow on From and no capsule (board 16).
+/// Part 3 (TT-236): a quiet turn from the 9th on, with the arrow on From and no capsule (board 16). The one-time strip gave
+/// way to the first turn's sheet (TT-265, D135, `DirectionIntroSnapshotTests`); its AUTO under the swap button's arrows
+/// shows here over the turned route with the capsule, and after a Switch with none (board 26).
 ///
 /// The system glass tab bar under the capsule is left out (`keepingTop`): in dark it settles in one of two looks from run
 /// to run, and failed testTurnedDark, testQuietTurnDark and testStripDark that way (TT-261).
@@ -45,10 +46,10 @@ final class DirectionCapsuleSnapshotTests: XCTestCase {
     @MainActor func testKeptDark() async throws { try await snap(.loadedFixture(), .kept, .dark) }
     @MainActor func testLongNameLight() async throws { try await snap(longName(), .asks(station: Self.longShortName), .light) }
     @MainActor func testLongNameDark() async throws { try await snap(longName(), .asks(station: Self.longShortName), .dark) }
-    @MainActor func testStripLight() async throws { try await snap(turned(), .turned(station: "Union"), strip: true, .light) }
-    @MainActor func testStripDark() async throws { try await snap(turned(), .turned(station: "Union"), strip: true, .dark) }
-    @MainActor func testStripAfterSwitchLight() async throws { try await snap(turned(.switched), nil, strip: true, .light) }
-    @MainActor func testStripAfterSwitchDark() async throws { try await snap(turned(.switched), nil, strip: true, .dark) }
+    @MainActor func testAutoMarkLight() async throws { try await snap(turned(), .turned(station: "Union"), auto: true, .light) }
+    @MainActor func testAutoMarkDark() async throws { try await snap(turned(), .turned(station: "Union"), auto: true, .dark) }
+    @MainActor func testAutoAfterSwitchLight() async throws { try await snap(turned(.switched), nil, auto: true, .light) }
+    @MainActor func testAutoAfterSwitchDark() async throws { try await snap(turned(.switched), nil, auto: true, .dark) }
     @MainActor func testQuietTurnLight() async throws { try await snap(turned(), nil, .light) }
     @MainActor func testQuietTurnDark() async throws { try await snap(turned(), nil, .dark) }
 
@@ -93,25 +94,26 @@ final class DirectionCapsuleSnapshotTests: XCTestCase {
     /// makes and hands to Schedule, which follows each route chosen (`ScheduleViewModel.choices`): `RootView` sets it on
     /// its tabs, so a look put in the environment from outside would never reach Schedule. The capsule goes up after the
     /// first layout and is held, as under a finger, so its time cannot run out before the picture; a capsule already up
-    /// when the snapshot first draws stands at rest. The one-time strip (`strip`) is up before the first layout, so it
-    /// stands at rest too; it shows only while Automatic direction reads on, so the look then reads a location that is
-    /// allowed (the unit test host has no reader).
+    /// when the snapshot first draws stands at rest. With `auto` the app has turned the route before (TT-265), so the swap
+    /// button carries AUTO from the first layout; it shows only while Automatic direction reads on, so the look then reads
+    /// a location that is allowed (the unit test host has no reader).
     @MainActor
     private func snap(
-        _ schedule: ScheduleViewModel, _ capsule: DirectionCapsule.Kind?, strip: Bool = false, _ style: UIUserInterfaceStyle,
+        _ schedule: ScheduleViewModel, _ capsule: DirectionCapsule.Kind?, auto: Bool = false, _ style: UIUserInterfaceStyle,
         testName: String = #function, line: UInt = #line
     ) throws {
-        let root = strip
+        let store = DirectionStore(defaults: nil)
+        store.earnMark()
+        let root = auto
             ? RootView(
                 schedule: schedule, settings: AppSettings(defaults: .ephemeral()),
-                direction: DirectionDependencies(location: FakeDirectionLocation(), store: DirectionStore(defaults: nil))
+                direction: DirectionDependencies(location: FakeDirectionLocation(), store: store)
             )
             : RootView(schedule: schedule, settings: AppSettings(defaults: .ephemeral()))
         let view = root.environment(\.rendersGlass, false)
         let look = try XCTUnwrap(schedule.choices as? DirectionLook, line: line)
-        if strip { look.showStrip() }
         layOutOnce(view)
-        XCTAssertEqual(look.showsStrip, strip, line: line)
+        XCTAssertEqual(look.showsMark, auto, line: line)
         if let capsule {
             look.capsule.show(capsule)
             look.capsule.hold(true)

@@ -558,6 +558,18 @@ final class SettingsViewModel {
         return [route.from, route.to].map { DemoPlaceStation(id: $0.id, name: StationNames.short($0.name)) }
     }
 
+    /// Nearest station first's scenes on the rider's own stations (TT-265, D135): From as the closer one, by short names;
+    /// Oakville and Union before a route is chosen.
+    var introStations: IntroStations {
+        guard let route = route() else { return .sample }
+        return IntroStations(near: StationNames.short(route.from.name), far: StationNames.short(route.to.name))
+    }
+
+    /// Settings › Testing › First-turn intro (TT-265): the next turn by itself brings the sheet again, seen or not.
+    func showFirstTurnIntroNext() {
+        look?.showIntroNext()
+    }
+
     /// Settings › Testing › Last look (TT-234, D116): how long the last look waited and what it did.
     var lastLookText: String {
         Self.lastLookText(look?.lastLook)

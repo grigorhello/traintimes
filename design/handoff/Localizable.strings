@@ -148,13 +148,19 @@
 "detect.yes" = "Yes";
 "detect.no" = "No";
 
-/* Automatic direction (TT-234, D116), "Nearest station first" to riders since TT-262 (D134): Schedule's capsules when the route turned by itself or asks, the one-time strip and its name in Settings. %@ is the station's short name. */
+/* Automatic direction (TT-234, D116), "Nearest station first" to riders since TT-262 (D134): Schedule's capsules when the route turned by itself or asks, and the first turn's sheet that replaced the one-time strip (TT-265, D135). %@ is the station's short name; direction.intro.next: the station, the train's time, then the minutes ("11 min"). The strip's OK and Turn off stay for the automatic ride's strip. */
 "direction.capsule.turned" = "Now from %@";
 "direction.capsule.ask" = "Trains from %@?";
 "direction.capsule.switch" = "Switch";
 "direction.capsule.kept" = "Won’t switch by itself for an hour";
-"direction.strip.title" = "Nearest station first is on";
-"direction.strip.body" = "Opens with trains from the station you’re closer to. You can turn this off in Settings.";
+"direction.intro.1.title" = "You’re at %@";
+"direction.intro.1.detail" = "It’s the closer of your two stations. Your location stays on the phone.";
+"direction.intro.2.title" = "Trains now leave from %@";
+"direction.intro.2.detail" = "The route turned itself, so you see trains from here.";
+"direction.intro.3.title" = "AUTO switches it for you";
+"direction.intro.3.detail" = "Tap the arrows to switch back. You can turn this off in Settings.";
+"direction.intro.got_it" = "Got it";
+"direction.intro.next" = "Next train from %1$@ %2$@ · in %3$@";
 "direction.strip.ok" = "OK";
 "direction.strip.off" = "Turn off";
 "settings.auto_direction" = "Nearest station first";
@@ -194,6 +200,7 @@
 /* Route and stations */
 "route.choose" = "Choose a route";
 "route.swap" = "Swap direction";
+"route.swap.auto" = "AUTO";
 "route.from" = "From";
 "route.to" = "To";
 "route.choose_from" = "Choose starting station";
@@ -277,7 +284,7 @@
 
 /* Settings (TT-168, D57) */
 "button.back" = "Back";
-/* Settings since TT-262 (D134): the film over the feature rows, a feature's state on its row and badge, and the three-step page that introduces a feature (Sources/Design/FeatureIntroPage.swift). intro.step: the step, then how many. intro.nearest.closer and intro.lock.to: %@ is a station's short name. */
+/* Settings since TT-262 (D134): the film over the feature rows, a feature's state on its row and badge, and the three-step page that introduces a feature (Sources/Design/FeatureIntroPage.swift). intro.step: the step, then how many. intro.lock.to: %@ is a station's short name; intro.nearest.km: the other station's distance in km (TT-265). */
 "settings.film.see_how" = "See how it works";
 "settings.film.not_set_up" = "Not set up yet · See how";
 "settings.state.on" = "On";
@@ -291,9 +298,11 @@
 "intro.nearest.1.detail" = "It checks which of your two stations is closer.";
 "intro.nearest.2.title" = "The route turns itself";
 "intro.nearest.2.detail" = "Trains leave from where you are.";
-"intro.nearest.3.title" = "Changed your mind?";
-"intro.nearest.3.detail" = "Tap Undo. It stays your way for an hour.";
-"intro.nearest.closer" = "%@ is closer";
+"intro.nearest.3.title" = "AUTO switches it for you";
+"intro.nearest.3.detail" = "Tap the arrows to switch back.";
+"intro.nearest.you" = "You";
+"intro.nearest.closest" = "closest";
+"intro.nearest.km" = "%d km";
 "intro.lock.to" = "To %@";
 "intro.ride.1.title" = "Save your train";
 "intro.ride.1.detail" = "Tap the bell. It joins My trains.";
@@ -346,6 +355,9 @@
 "settings.feedback_nudge" = "Feedback animation";
 "settings.feedback_nudge.play" = "Play on Schedule";
 "settings.feedback_nudge.queued" = "Next still Schedule";
+"settings.first_turn_intro" = "First-turn intro";
+"settings.first_turn_intro.play" = "Show on next turn";
+"settings.first_turn_intro.queued" = "Next turn by itself";
 "settings.demo_trains" = "Demo trains";
 "settings.demo_trains.off" = "Off";
 "settings.demo_trains.delays" = "Delays";
@@ -432,6 +444,8 @@
 "haptics.moment.featureOff.detail" = "Tap";
 "haptics.moment.featureRefused" = "iOS kept a feature off";
 "haptics.moment.featureRefused.detail" = "Warning";
+"haptics.moment.introDone" = "First-turn intro closed";
+"haptics.moment.introDone.detail" = "Tap";
 "haptics.bell" = "Bell on";
 "haptics.bell.fast" = "Fast save";
 "haptics.bell.slow" = "Slow save";

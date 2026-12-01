@@ -349,4 +349,33 @@ final class DirectionStoreTests: XCTestCase {
         defaults.set("", forKey: DirectionStore.turnsKey)
         XCTAssertEqual(store.turnsCounted, 0)
     }
+
+    /// The first turn's sheet (TT-265, D135): seen for good once closed; AUTO is earned by the first turn, and riders who
+    /// met the feature before (a counted turn, the old strip's answer) have it already. An empty launch argument reads as
+    /// neither.
+    func testTheIntroSeenAndTheMark() {
+        for defaults in [UserDefaults.ephemeral(), nil] {
+            let store = DirectionStore(defaults: defaults)
+            XCTAssertFalse(store.introSeen)
+            XCTAssertFalse(store.hasMark)
+            store.introSeen = true
+            XCTAssertTrue(store.introSeen)
+            store.earnMark()
+            XCTAssertTrue(store.hasMark)
+        }
+
+        let counted = DirectionStore(defaults: nil)
+        counted.countTurn()
+        XCTAssertTrue(counted.hasMark)
+        let answered = DirectionStore(defaults: nil)
+        answered.stripAnswered = true
+        XCTAssertTrue(answered.hasMark)
+
+        let defaults = UserDefaults.ephemeral()
+        let store = DirectionStore(defaults: defaults)
+        defaults.set("", forKey: DirectionStore.introKey)
+        defaults.set("", forKey: DirectionStore.markKey)
+        XCTAssertFalse(store.introSeen)
+        XCTAssertFalse(store.hasMark)
+    }
 }

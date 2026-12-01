@@ -98,19 +98,11 @@ final class AutoRideStripTests: XCTestCase {
         XCTAssertFalse(strip(nil).isShown)
     }
 
-    /// Riding and the departure question come first in the slot; Automatic direction's strip after it.
+    /// Riding and the departure question come first in the slot.
     func testItsPlaceInTheRideStripsSlot() {
-        XCTAssertEqual(
-            RideStripContent(isRiding: true, asksDeparture: false, showsAutoRideStrip: true, showsDirectionStrip: true), .riding
-        )
-        XCTAssertEqual(
-            RideStripContent(isRiding: false, asksDeparture: true, showsAutoRideStrip: true, showsDirectionStrip: true), .asking
-        )
-        XCTAssertEqual(
-            RideStripContent(isRiding: false, asksDeparture: false, showsAutoRideStrip: true, showsDirectionStrip: true), .autoRide
-        )
-        XCTAssertEqual(
-            RideStripContent(isRiding: false, asksDeparture: false, showsAutoRideStrip: false, showsDirectionStrip: true), .direction
-        )
+        XCTAssertEqual(RideStripContent(isRiding: true, asksDeparture: false, showsAutoRideStrip: true), .riding)
+        XCTAssertEqual(RideStripContent(isRiding: false, asksDeparture: true, showsAutoRideStrip: true), .asking)
+        XCTAssertEqual(RideStripContent(isRiding: false, asksDeparture: false, showsAutoRideStrip: true), .autoRide)
+        XCTAssertEqual(RideStripContent(isRiding: false, asksDeparture: false, showsAutoRideStrip: false), .otherwise)
     }
 }

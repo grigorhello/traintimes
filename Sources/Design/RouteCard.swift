@@ -64,6 +64,11 @@ struct RouteCard: View {
     /// The From marker is the location arrow, not the ring (TT-235, D116): the app turned the route from the rider's
     /// place in this visit. During the calm swap the ring gives way to it from 310 ms.
     var marksFrom = false
+    /// The swap button carries AUTO under its arrows (TT-265, D135): the app turns the route by itself. Not while the X
+    /// shows.
+    var autoMark = false
+    /// Bumped when the first turn's mark lands: AUTO pops in on `TTMotion.popCurve`.
+    var autoMarkPops = 0
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
@@ -180,11 +185,18 @@ struct RouteCard: View {
                             cornerGlyph("xmark", tint: TTColor.ink, isEnabled: true)
                                 .transition(.pickerCancelButton)
                         } else {
-                            cornerGlyph("arrow.up.arrow.down", tint: TTColor.accent, isEnabled: isEnabled)
-                                .rotationEffect(.degrees(pose.arrowDegrees))
-                                // The angle comes from the clock: the press's ease must not catch it on the frame the tap lifts.
-                                .transaction { $0.animation = nil }
-                                .transition(.pickerSwapButton)
+                            ZStack {
+                                cornerGlyph("arrow.up.arrow.down", tint: TTColor.accent, isEnabled: isEnabled)
+                                    .rotationEffect(.degrees(pose.arrowDegrees))
+                                    // The angle comes from the clock: the press's ease must not catch it on the frame the tap lifts.
+                                    .transaction { $0.animation = nil }
+                                    // Room for AUTO under them (board 26): a little smaller and 5 pt higher.
+                                    .scaleEffect(autoMark ? Self.autoArrowScale : 1)
+                                    .offset(y: autoMark ? -5 : 0)
+                                autoLabel
+                            }
+                            .animation(.easeOut(duration: 0.2), value: autoMark)
+                            .transition(.pickerSwapButton)
                         }
                     }
                 }
@@ -194,7 +206,29 @@ struct RouteCard: View {
         .disabled(!isEnabled)
         .scaleEffect(pose.buttonScale)
         .accessibilityLabel(Text(label))
+        .accessibilityValue(autoMark && !showsClose ? Text("route.swap.auto") : Text(verbatim: ""))
         .accessibilityIdentifier(picking?.cancelID ?? swapID)
+    }
+
+    private static let autoArrowScale: CGFloat = 0.86
+
+    /// "AUTO" in the accent, 6 pt above the disc's bottom; it pops in when the first turn earns it.
+    private var autoLabel: some View {
+        Text("route.swap.auto")
+            .font(TTFont.autoMark)
+            .tracking(0.5)
+            .foregroundStyle(TTColor.accent)
+            .fixedSize()
+            .keyframeAnimator(initialValue: 1.0, trigger: autoMarkPops) { content, scale in
+                content.scaleEffect(scale)
+            } keyframes: { _ in
+                MoveKeyframe(0)
+                SpringKeyframe(1.0, duration: 0.45, spring: TTMotion.popCurve.spring)
+            }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, 6)
+            .opacity(autoMark ? 1 : 0)
+            .accessibilityHidden(true)
     }
 
     private func cornerGlyph(_ systemName: String, tint: Color, isEnabled: Bool) -> some View {

@@ -1,8 +1,9 @@
 import SwiftUI
 
 // The scenes of the features' pages and of Settings' film (TT-262, D134; boards 34 to 37), drawn from the app's own pieces
-// (the route card, the bell and its capsule, the rail, the Lock Screen card) on Oakville to Union and the 5:13 PM train. One
-// thing moves at a time; `progress` runs 0 to 1 over a step's 3 s, and 1 is the step's last frame, where a scene rests.
+// (the route card, the bell and its capsule, the rail, the Lock Screen card) on Oakville to Union and the 5:13 PM train;
+// Nearest station first's are the first turn's sheet's (TT-265, D135) on the rider's own stations. One thing moves at a
+// time; `progress` runs 0 to 1 over a step's 3 s, and 1 is the step's last frame, where a scene rests.
 
 /// The names and times every scene uses: Oakville to Union, the 5:13 PM train arriving 5:43 PM.
 enum IntroSceneData {
@@ -82,113 +83,249 @@ private struct SceneLocationDot: View {
 
 // MARK: Nearest station first
 
-/// The route card, its names trading rows as the route turns (`turn` 0 to 1) and the arrow arriving on From (`arrow`).
-struct SceneRouteCard: View {
-    var turn = 1.0
-    var arrow = 1.0
-    private let rowHeight: CGFloat = 52
+/// The two stations a Nearest station first scene shows (TT-265, D135): the closer one, the other and, in the first turn's
+/// sheet, how far the other is. A feature's page and the film use the rider's route, From as the closer one.
+struct IntroStations: Equatable {
+    let near: String
+    let far: String
+    var farKm: Int?
 
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            // The markers: From's ring giving way to the arrow, the dots, To's ring.
-            VStack(spacing: 0) {
-                ZStack {
-                    Circle().strokeBorder(TTColor.inkTertiary, lineWidth: 2).frame(width: 12, height: 12).opacity(1 - arrow)
-                    Image(systemName: "location.fill")
-                        .font(TTFont.badge)
-                        .foregroundStyle(TTColor.accent)
-                        .scaleEffect(0.6 + 0.4 * arrow)
-                        .opacity(arrow)
-                }
-                .frame(height: rowHeight)
-                VStack(spacing: 4) {
-                    ForEach(0 ..< 4, id: \.self) { _ in Circle().fill(TTColor.inkTertiary).frame(width: 2, height: 2) }
-                }
-                .frame(height: 0)
-                Circle().strokeBorder(TTColor.inkTertiary, lineWidth: 2).frame(width: 12, height: 12).frame(height: rowHeight)
-            }
-            .frame(width: 20)
-            .padding(.leading, TTSpace.s4)
-
-            Rectangle().fill(TTColor.hairline).frame(height: 1).padding(.leading, 48).offset(y: rowHeight)
-
-            // Union stood on top before the turn, Oakville under it; they trade rows on the turn.
-            name(IntroSceneData.to).offset(y: rowHeight * turn)
-            name(IntroSceneData.from).offset(y: rowHeight * (1 - turn))
-        }
-        .frame(width: 262, height: rowHeight * 2, alignment: .topLeading)
-        .clipped()
-        .modifier(SceneCard())
-    }
-
-    private func name(_ text: String) -> some View {
-        Text(verbatim: text)
-            .font(TTFont.headline)
-            .foregroundStyle(TTColor.ink)
-            .frame(height: rowHeight)
-            .padding(.leading, 48)
-    }
+    /// Before a route is chosen: Oakville and Union.
+    static var sample: IntroStations { IntroStations(near: IntroSceneData.from, far: IntroSceneData.to) }
 }
 
-/// Nearest station first's three steps (board 37): where you are, the route turning, Undo.
+/// Nearest station first's three steps (Route and stations canvas, boards 21 to 26), drawn in the first turn's 362 by
+/// 196 pt stage: you and your two stations with the closer one picked, the route card turning, AUTO on the switch.
 struct NearestStationScene: View {
     let step: Int
     let progress: Double
+    var stations: IntroStations = .sample
+
+    static let size = CGSize(width: 362, height: 196)
 
     var body: some View {
-        switch step {
-        case 0: whereYouAre
-        case 1: SceneRouteCard(turn: IntroBeat.at(progress, from: 0.22, to: 0.52), arrow: IntroBeat.at(progress, from: 0.52, to: 0.70))
-        default: undo
-        }
-    }
-
-    /// The phone's dot moves towards Oakville, then "Oakville is closer".
-    private var whereYouAre: some View {
-        let near = IntroBeat.at(progress, from: 0.08, to: 0.5)
-        let closer = IntroBeat.at(progress, from: 0.56, to: 0.72)
-        return GeometryReader { proxy in
-            let left: CGFloat = 52, right = proxy.size.width - 52, lineY: CGFloat = 140
-            ZStack(alignment: .topLeading) {
-                Text(verbatim: String(format: String(localized: "intro.nearest.closer"), IntroSceneData.from))
-                    .font(TTFont.badgeLarge)
-                    .foregroundStyle(TTColor.accent)
-                    .padding(.horizontal, 14)
-                    .frame(height: 32)
-                    .background(TTColor.accentSoft, in: Capsule())
-                    .scaleEffect(0.8 + 0.2 * closer)
-                    .opacity(closer)
-                    .frame(width: proxy.size.width)
-                    .offset(y: 26)
-                Capsule().fill(TTColor.hairline).frame(width: right - left, height: 4).offset(x: left, y: lineY - 2)
-                SceneRing(isStart: true).position(x: left, y: lineY)
-                SceneRing().position(x: right, y: lineY)
-                label(IntroSceneData.from).position(x: left, y: lineY + 26)
-                label(IntroSceneData.to).position(x: right, y: lineY + 26)
-                SceneLocationDot()
-                    .position(x: left + (right - left) * (0.62 - 0.52 * near), y: 104)
+        Group {
+            switch step {
+            case 0: closest
+            case 1: IntroRouteCard(stations: stations, turn: progress)
+            default: IntroRouteCard(stations: stations, auto: progress)
             }
         }
+        .frame(width: Self.size.width, height: Self.size.height)
     }
 
-    private func label(_ text: String) -> some View {
-        Text(verbatim: text).font(TTFont.badge).foregroundStyle(TTColor.ink).fixedSize()
-    }
-
-    /// The route as it turned, then "Now from Oakville" with Undo, and the finger tapping it.
-    private var undo: some View {
-        let capsule = IntroBeat.at(progress, from: 0.08, to: 0.3)
-        return VStack(spacing: 30) {
-            SceneRouteCard()
-            SceneCapsule(
-                words: String(format: String(localized: "direction.capsule.turned"), IntroSceneData.from),
-                action: "button.undo",
-                fingerShown: IntroBeat.at(progress, from: 0.5, to: 0.62),
-                press: IntroBeat.press(progress, from: 0.68, to: 0.86)
-            )
-            .offset(y: 12 * (1 - capsule))
-            .opacity(capsule)
+    /// Step 1: you in your rings, two waves going out, the closer station's pill turning accent with "closest".
+    private var closest: some View {
+        let picked = IntroBeat.at(progress, from: 0.156, to: 0.28)
+        let centre = CGPoint(x: 86, y: 98)
+        return ZStack(alignment: .topLeading) {
+            ForEach([120.0, 250, 400], id: \.self) { diameter in
+                Circle()
+                    .strokeBorder(TTColor.surfaceRaised, lineWidth: 1.5)
+                    .frame(width: diameter, height: diameter)
+                    .position(centre)
+            }
+            wave(from: 0.0625, to: 0.53).position(centre)
+            wave(from: 0.406, to: 0.875).position(centre)
+            Image(systemName: "location.fill")
+                .font(TTFont.headline)
+                .foregroundStyle(TTColor.onAccent)
+                .frame(width: 40, height: 40)
+                .background(TTColor.accent, in: Circle())
+                .background(TTColor.accentSoft, in: Circle().inset(by: -5))
+                .position(centre)
+            Text("intro.nearest.you")
+                .font(TTFont.introBadge)
+                .foregroundStyle(TTColor.inkSecondary)
+                .fixedSize()
+                .position(x: centre.x, y: 136)
+            IntroStationPill(name: stations.near, note: String(localized: "intro.nearest.closest"), fill: picked)
+                .scaleEffect(1 + 0.12 * IntroBeat.press(progress, from: 0.156, to: 0.28))
+                .offset(x: 122, y: 62)
+            IntroStationPill(name: stations.far, note: stations.farKm.map { String(format: String(localized: "intro.nearest.km"), $0) })
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 14)
+                .offset(y: 136)
         }
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+    }
+
+    /// A ring going out from you, fading as it grows.
+    private func wave(from start: Double, to end: Double) -> some View {
+        let linear = min(1, max(0, (progress - start) / (end - start)))
+        let grown = 1 - pow(1 - linear, 3)
+        return Circle()
+            .strokeBorder(TTColor.accent, lineWidth: 2)
+            .frame(width: 420, height: 420)
+            .scaleEffect(0.1 + 0.9 * grown)
+            .opacity(linear > 0 && linear < 1 ? 0.8 * (1 - linear) : 0)
+    }
+}
+
+/// A station on step 1's stage: grey, or the accent with its note revealed as it is picked (`fill` 0 to 1). The other
+/// station's note ("27 km") always shows.
+private struct IntroStationPill: View {
+    let name: String
+    let note: String?
+    /// Nil for the other station: grey with its note.
+    var fill: Double?
+
+    var body: some View {
+        let picked = fill ?? 0
+        let reveal = fill ?? 1
+        return ZStack {
+            label(TTColor.inkSecondary, reveal: reveal).opacity(1 - picked)
+            label(TTColor.onAccent, reveal: reveal).opacity(picked)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .background {
+            ZStack {
+                Capsule().fill(TTColor.surfaceRaised)
+                Capsule().fill(TTColor.accent).opacity(picked)
+            }
+        }
+        .fixedSize()
+    }
+
+    private func label(_ color: Color, reveal: Double) -> some View {
+        HStack(spacing: note == nil ? 0 : 7 * reveal) {
+            Text(verbatim: name).font(TTFont.introPill).tracking(-0.2)
+            if let note {
+                RevealWidth(fraction: reveal) {
+                    Text(verbatim: note).font(TTFont.introBadge).opacity(fill == nil ? 1 : 0.85 * reveal)
+                }
+            }
+        }
+        .foregroundStyle(color)
+        .lineLimit(1)
+    }
+}
+
+/// Lays its one subview out at its own size and takes `fraction` of its width, so a word can grow in beside another.
+private struct RevealWidth: Layout {
+    let fraction: Double
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let size = subviews.first?.sizeThatFits(.unspecified) else { return .zero }
+        return CGSize(width: size.width * fraction, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .unspecified)
+    }
+}
+
+/// Schedule's route card on the stage, 290 by 104 pt. Step 2 (`turn` 0 to 1 over its 3 s): the names lift onto pills and
+/// cross on arcs, the closer one rising to From, while the switch's arrows turn half a round; the arrow then takes From's
+/// ring. Step 3 (`auto`): the turned card, its switch growing, AUTO popping on it and two rings going out.
+struct IntroRouteCard: View {
+    let stations: IntroStations
+    var turn = 1.0
+    var auto: Double?
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static let width: CGFloat = 290
+    private static let height: CGFloat = 104
+
+    var body: some View {
+        let progress = auto == nil ? turn : 1
+        let lift = IntroBeat.at(progress, from: 0.172, to: 0.25) * (1 - IntroBeat.at(progress, from: 0.594, to: 0.672))
+        let ring = 1 - IntroBeat.at(progress, from: 0.594, to: 0.641)
+        let arrow = IntroBeat.pop(progress, from: 0.594, to: 0.703)
+        return ZStack(alignment: .topLeading) {
+            marker.opacity(ring).position(x: 26, y: 26)
+            Image(systemName: "location.fill")
+                .font(TTFont.badge)
+                .foregroundStyle(TTColor.accent)
+                .scaleEffect(0.4 + 0.6 * arrow)
+                .opacity(min(1, max(0, arrow)))
+                .position(x: 26, y: 26)
+            Path { path in
+                path.move(to: CGPoint(x: 1, y: 1))
+                path.addLine(to: CGPoint(x: 1, y: 27))
+            }
+            .stroke(TTColor.inkTertiary, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 4]))
+            .frame(width: 2, height: 28)
+            .offset(x: 25, y: 38)
+            marker.position(x: 26, y: 78)
+            Rectangle().fill(TTColor.hairline).frame(width: Self.width - 46 - 64, height: 1).offset(x: 46, y: 52)
+            name(stations.far, lift: lift, at: travel(from: CGSize(width: 0, height: -52), via: CGSize(width: -6, height: -26), progress))
+                .offset(x: 38, y: 63)
+            name(stations.near, lift: lift, at: travel(from: CGSize(width: 0, height: 52), via: CGSize(width: 104, height: 26), progress))
+                .offset(x: 38, y: 11)
+            switchButton(arrows: auto == nil ? -180 * (1 - IntroBeat.at(progress, from: 0.25, to: 0.594)) : 0)
+                .position(x: Self.width - 14 - 20, y: 52)
+        }
+        .frame(width: Self.width, height: Self.height, alignment: .topLeading)
+        .background(TTColor.canvas, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: TTColor.ink.opacity(colorScheme == .dark ? 0 : 0.10), radius: 9, y: 6)
+    }
+
+    private var marker: some View {
+        Circle().strokeBorder(TTColor.inkTertiary, lineWidth: 2.5).frame(width: 10, height: 10)
+    }
+
+    /// Where a name stands at `progress`: its old row, an arc's middle at 0.42, its new row from 0.59.
+    private func travel(from start: CGSize, via middle: CGSize, _ progress: Double) -> CGSize {
+        if progress < 0.422 {
+            let t = IntroBeat.at(progress, from: 0.25, to: 0.422)
+            return CGSize(width: start.width + (middle.width - start.width) * t, height: start.height + (middle.height - start.height) * t)
+        }
+        let t = IntroBeat.at(progress, from: 0.422, to: 0.594)
+        return CGSize(width: middle.width * (1 - t), height: middle.height * (1 - t))
+    }
+
+    private func name(_ text: String, lift: Double, at offset: CGSize) -> some View {
+        Text(verbatim: text)
+            .font(TTFont.introCardName)
+            .tracking(-0.4)
+            .foregroundStyle(TTColor.ink)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(TTColor.surface.opacity(lift), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .shadow(color: TTColor.ink.opacity(0.16 * lift), radius: 7, y: 6)
+            .scaleEffect(1 + 0.04 * lift)
+            .offset(offset)
+            .zIndex(lift)
+    }
+
+    /// The switch: its arrows turning on step 2; on step 3 it grows, AUTO pops under the arrows and two rings go out.
+    private func switchButton(arrows degrees: Double) -> some View {
+        let grow = auto.map { IntroBeat.at($0, from: 0.094, to: 0.25) } ?? 0
+        let mark = auto.map { IntroBeat.pop($0, from: 0.28, to: 0.39) } ?? 0
+        return ZStack {
+            Circle().fill(TTColor.surfaceRaised)
+            Image(systemName: "arrow.up.arrow.down")
+                .font(TTFont.headline)
+                .foregroundStyle(TTColor.accent)
+                .scaleEffect(auto == nil ? 1 : 0.85)
+                .rotationEffect(.degrees(degrees))
+                .offset(y: auto == nil ? 0 : -4.5)
+            if let auto {
+                Text("route.swap.auto")
+                    .font(TTFont.autoMark)
+                    .tracking(0.5)
+                    .foregroundStyle(TTColor.accent)
+                    .fixedSize()
+                    .scaleEffect(max(0, mark))
+                    .offset(y: 10)
+                ringOut(auto, from: 0.39, to: 0.656)
+                ringOut(auto, from: 0.672, to: 0.922)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .scaleEffect(1 + 0.3 * grow)
+    }
+
+    private func ringOut(_ progress: Double, from start: Double, to end: Double) -> some View {
+        let t = min(1, max(0, (progress - start) / (end - start)))
+        return Circle()
+            .stroke(TTColor.accent, lineWidth: 2)
+            .frame(width: 46, height: 46)
+            .scaleEffect(1 + 0.7 * t)
+            .opacity(t > 0 && t < 1 ? 0.8 * (1 - t) : 0)
     }
 }
 
@@ -371,12 +508,13 @@ struct SceneRide: View {
 struct FilmSlide: View {
     let feature: IntroFeature
     let progress: Double
+    var stations: IntroStations = .sample
 
     var body: some View {
         Group {
             switch feature {
             case .nearestStation:
-                SceneRouteCard(turn: IntroBeat.at(progress, from: 0.2, to: 0.45), arrow: IntroBeat.at(progress, from: 0.45, to: 0.6))
+                IntroRouteCard(stations: stations, turn: progress)
                     .scaleEffect(0.95)
             case .autoRide:
                 SceneRide(progress: progress)

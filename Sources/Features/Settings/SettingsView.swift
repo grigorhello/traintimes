@@ -109,6 +109,7 @@ struct SettingsMainPage: View {
 
                 SettingsFilm(
                     features: viewModel.features,
+                    stations: viewModel.introStations,
                     resting: viewModel.restingFeature,
                     state: { viewModel.state(of: $0) },
                     round: $film,

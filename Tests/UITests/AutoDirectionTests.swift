@@ -97,6 +97,26 @@ final class AutoDirectionTests: XCTestCase {
         XCTAssertFalse(sheet.exists, "seen for good")
     }
 
+    /// A swipe down that starts on the steps' stage closes the sheet too (the stage takes taps and holds, but shares the
+    /// touch with the sheet), and "Now from Union" rises.
+    @MainActor
+    func testASwipeDownOnTheStageClosesTheSheet() {
+        let app = XCUIApplication.onFixtures()
+        app.launchEnvironment["TT_TOAST_SECONDS"] = "60"
+        app.launchArguments += LaunchArguments.fixtureRoute + LaunchArguments.noRecents
+            + LaunchArguments.demoPlace("UN") + LaunchArguments.noDirectionHolds
+        app.launch()
+
+        let sheet = app.descendants(matching: .any).matching(identifier: "direction.intro").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: Self.waitTime))
+        let stage = sheet.descendants(matching: .any).matching(identifier: "intro.stage").firstMatch
+        XCTAssertTrue(stage.waitForExistence(timeout: Self.waitTime))
+        stage.swipeDown()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.waitTime), "the swipe down closed the sheet")
+        let capsule = app.descendants(matching: .any).matching(identifier: "direction.capsule").firstMatch
+        XCTAssertTrue(capsule.waitForExistence(timeout: Self.waitTime))
+    }
+
     /// A query's first check can take over 5 s on a slow CI runner, so waits after a launch or a tap get 15 s.
     private static let waitTime: TimeInterval = 15
 

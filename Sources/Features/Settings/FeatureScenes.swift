@@ -285,7 +285,7 @@ struct IntroRouteCard: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(TTColor.surface.opacity(lift), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .shadow(color: TTColor.ink.opacity(0.16 * lift), radius: 7, y: 6)
+            .shadow(color: TTColor.ink.opacity(colorScheme == .dark ? 0 : 0.16 * lift), radius: 7, y: 6)
             .scaleEffect(1 + 0.04 * lift)
             .offset(offset)
             .zIndex(lift)

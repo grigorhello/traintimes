@@ -12,7 +12,8 @@ import XCTest
 ///
 /// Part 3 (TT-236): a quiet turn from the 9th on, with the arrow on From and no capsule (board 16). The one-time strip gave
 /// way to the first turn's sheet (TT-265, D135, `DirectionIntroSnapshotTests`); its AUTO under the swap button's arrows
-/// shows here over the turned route with the capsule, and after a Switch with none (board 26).
+/// shows here over the turned route with the capsule, and after a Switch with none (board 26), and the sheet itself over
+/// Schedule: the scrim, the line row and route card bright above it with AUTO, and the sheet at its last step (board 23).
 ///
 /// The system glass tab bar under the capsule is left out (`keepingTop`): in dark it settles in one of two looks from run
 /// to run, and failed testTurnedDark, testQuietTurnDark and testStripDark that way (TT-261).
@@ -50,6 +51,8 @@ final class DirectionCapsuleSnapshotTests: XCTestCase {
     @MainActor func testAutoMarkDark() async throws { try await snap(turned(), .turned(station: "Union"), auto: true, .dark) }
     @MainActor func testAutoAfterSwitchLight() async throws { try await snap(turned(.switched), nil, auto: true, .light) }
     @MainActor func testAutoAfterSwitchDark() async throws { try await snap(turned(.switched), nil, auto: true, .dark) }
+    @MainActor func testSheetOverScheduleLight() async throws { try await snapSheet(.light) }
+    @MainActor func testSheetOverScheduleDark() async throws { try await snapSheet(.dark) }
     @MainActor func testQuietTurnLight() async throws { try await snap(turned(), nil, .light) }
     @MainActor func testQuietTurnDark() async throws { try await snap(turned(), nil, .dark) }
 
@@ -134,4 +137,55 @@ final class DirectionCapsuleSnapshotTests: XCTestCase {
 
     /// Down to just under the capsule, whose body ends at 776 pt, above the tab bar's top at 791 pt.
     private static let keptHeight: CGFloat = 780
+
+    /// The first turn's sheet over the turned route (TT-265, D135). A system sheet presented in the test host's window
+    /// is not drawn in a fixed state, so Schedule presents none (`\.presentsIntroSheet`) and the test draws the sheet at
+    /// the screen's bottom with its 38 pt corners, as iOS places it; it covers the tab bar, so the whole screen is kept.
+    @MainActor
+    private func snapSheet(_ style: UIUserInterfaceStyle, testName: String = #function, line: UInt = #line) async throws {
+        let schedule = try await turned()
+        let store = DirectionStore(defaults: nil)
+        store.earnMark()
+        let root = RootView(
+            schedule: schedule, settings: AppSettings(defaults: .ephemeral()),
+            direction: DirectionDependencies(location: FakeDirectionLocation(), store: store)
+        )
+        let look = try XCTUnwrap(schedule.choices as? DirectionLook, line: line)
+        let route = try XCTUnwrap(schedule.route, line: line)
+        let intro = DirectionIntro(
+            id: 1,
+            stations: IntroStations(near: "Union", far: "Oakville", farKm: 32),
+            next: DirectionIntro.NextTrain(
+                station: "Union", departs: ServiceDay(year: 2026, month: 11, day: 30).date(hour: 17, minute: 2), minutes: 11
+            ),
+            session: FeatureIntroSession(feature: .nearestStation, source: .firstTurn, step: 2, loops: false, outcome: .dismissed)
+        )
+        look.showIntro(intro, over: route)
+        let view = root
+            .overlay(alignment: .bottom) {
+                DirectionIntroSheet(look: look, intro: intro)
+                    .frame(height: DirectionIntroSheet.height)
+                    .background(TTColor.canvas)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous))
+                    .environment(\.timeFormatter, TimeFormatter(format: .twelveHour))
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            .environment(\.rendersGlass, false)
+            .environment(\.presentsIntroSheet, false)
+        layOutOnce(view)
+        XCTAssertNotNil(look.intro, line: line)
+        XCTAssertTrue(look.showsMark, line: line)
+        assertSnapshot(
+            of: view,
+            as: .image(
+                drawHierarchyInKeyWindow: true,
+                precision: glassSnapshotPrecision,
+                perceptualPrecision: 0.98,
+                layout: .device(config: .iPhone17Pro),
+                traits: UITraitCollection(userInterfaceStyle: style)
+            ).comparedAsRecorded,
+            testName: testName,
+            line: line
+        )
+    }
 }

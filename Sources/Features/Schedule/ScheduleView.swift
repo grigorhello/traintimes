@@ -46,6 +46,8 @@ struct ScheduleView: View {
     /// Automatic direction's look (TT-234, D116), from `RootView`, and whether the Feedback sheet is up, which it counts
     /// as something over Schedule.
     @Environment(\.directionLook) private var direction
+    /// False in snapshots behind the first turn's sheet (TT-265), which draw the sheet themselves.
+    @Environment(\.presentsIntroSheet) private var presentsIntroSheet
     /// The automatic ride's one-time strip (TT-243, D120), from `RootView`; nil in previews and snapshots of Schedule alone.
     @Environment(\.autoRideStrip) private var autoRideStrip
     /// The ride opening by itself on each arrival (TT-256, D130), from `RootView`: told what of Schedule's own is up and
@@ -113,7 +115,7 @@ struct ScheduleView: View {
             .simultaneousGesture(
                 TapGesture().onEnded { direction?.touched() }, including: direction?.listensForTouch == true ? .all : .subviews
             )
-            .sheet(item: introBinding) { intro in
+            .sheet(item: presentsIntroSheet ? introBinding : .constant(nil)) { intro in
                 if let look = direction { DirectionIntroSheet(look: look, intro: intro) }
             }
             .onChange(of: directionScene(isActive: scenePhase == .active), initial: true) { _, scene in

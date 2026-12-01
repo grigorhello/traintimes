@@ -23,6 +23,9 @@ final class DirectionStore {
     /// Nil keeps the values in memory only (previews, the unit test host).
     private let defaults: UserDefaults?
     private var memory: [String: Any] = [:]
+    /// The mark earned in this run: a UI test's launch arguments hide what the app writes (`noDirectionHolds` clears the
+    /// mark, the count and the strip's answer for the whole run), and the run that earned AUTO still shows it.
+    private var markedNow = false
 
     init(defaults: UserDefaults? = .standard) {
         self.defaults = defaults
@@ -51,11 +54,12 @@ final class DirectionStore {
     /// The app has turned the route by itself once (a look, a Switch or a ride's proof), so the switch button carries AUTO
     /// while the app chooses (TT-265, D135). Riders who met Automatic direction before it have it too.
     var hasMark: Bool {
-        (value(Self.markKey) as? Bool ?? false) || turnsCounted > 0 || stripAnswered
+        markedNow || (value(Self.markKey) as? Bool ?? false) || turnsCounted > 0 || stripAnswered
     }
 
     /// The first turn earned the mark.
     func earnMark() {
+        markedNow = true
         guard !(value(Self.markKey) as? Bool ?? false) else { return }
         set(true, Self.markKey)
     }

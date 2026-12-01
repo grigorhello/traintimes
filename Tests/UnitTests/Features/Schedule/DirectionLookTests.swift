@@ -1728,9 +1728,9 @@ final class DirectionLookTests: XCTestCase {
         XCTAssertTrue(rig.look.showsMark)
     }
 
-    /// A ride's proof is a turn by itself too: AUTO and the sheet, with no distance (there was no reading). A rider who
-    /// answered TT-236's strip never gets it.
-    func testARidesTurnBringsTheSheetWithNoDistanceAndTheOldStripsAnswerNone() async {
+    /// A ride's proof is a turn by itself too: AUTO and the sheet, the distance read from the station list (there was no
+    /// reading). A rider who answered TT-236's strip never gets it.
+    func testARidesTurnBringsTheSheetAndTheOldStripsAnswerNone() async {
         let rig = Rig(now: evening, meetsIntro: true)
         rig.ride.arrival = arrival()
         rig.look.update(front)
@@ -1738,7 +1738,7 @@ final class DirectionLookTests: XCTestCase {
         await eventually { rig.look.intro != nil }
         XCTAssertTrue(rig.look.showsMark)
         XCTAssertEqual(rig.look.intro?.stations.near, "Union")
-        XCTAssertNil(rig.look.intro?.stations.farKm, "a ride's proof has no reading")
+        XCTAssertEqual(rig.look.intro?.stations.farKm, 32, "from the station list")
         XCTAssertNil(rig.capsule)
 
         let answered = Rig(now: evening, meetsIntro: true)
@@ -1748,15 +1748,20 @@ final class DirectionLookTests: XCTestCase {
         XCTAssertNil(answered.look.intro)
     }
 
-    /// A first Switch earns AUTO with no sheet and no capsule.
-    func testAFirstSwitchEarnsAUTOWithNoSheet() async {
+    /// A first Switch earns AUTO and brings the sheet (board 26: "after a first Switch"); as it goes no capsule rises,
+    /// since Switch shows none.
+    func testAFirstSwitchBringsAUTOAndTheSheetWithNoCapsule() async {
         let rig = Rig(now: evening, meetsIntro: true)
         await askAtUnion(rig)
         await rig.look.switchRoute()
-        await eventually { rig.look.showsMark }
+        await eventually { rig.look.intro != nil }
+        XCTAssertTrue(rig.look.showsMark)
         XCTAssertEqual(rig.look.markPops, 1)
+        XCTAssertEqual(rig.look.intro?.stations, IntroStations(near: "Union", far: "Oakville", farKm: 32))
+        rig.look.closeIntro(gotIt: true)
         XCTAssertNil(rig.look.intro)
-        XCTAssertFalse(rig.look.awaitsIntro)
+        XCTAssertTrue(rig.store.introSeen)
+        await pause()
         XCTAssertNil(rig.capsule)
     }
 

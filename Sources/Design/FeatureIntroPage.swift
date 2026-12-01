@@ -28,15 +28,17 @@ struct IntroForm: Equatable {
     /// The page's beats as it lands (`stagedEntrance`); the sheet rises as a whole.
     let staged: Bool
     let barTrackIsRaised: Bool
+    /// The steps share the touch with what holds them: in the sheet a swipe down that starts on the stage still closes it.
+    let sharesTouch: Bool
 
     static let page = IntroForm(
         stageHeight: IntroMetrics.stageHeight, sceneHeight: IntroMetrics.sceneHeight, stageRadius: TTRadius.xl, barHeight: 3,
         barsGap: TTSpace.s4, captionGap: TTSpace.s4, captionHeight: nil, showsStepLine: true, staged: true,
-        barTrackIsRaised: false
+        barTrackIsRaised: false, sharesTouch: false
     )
     static let sheet = IntroForm(
         stageHeight: 196, sceneHeight: 196, stageRadius: TTRadius.sheet, barHeight: 4, barsGap: 14, captionGap: TTSpace.s3,
-        captionHeight: 72, showsStepLine: false, staged: false, barTrackIsRaised: true
+        captionHeight: 72, showsStepLine: false, staged: false, barTrackIsRaised: true, sharesTouch: true
     )
 }
 
@@ -154,7 +156,9 @@ struct IntroPlayer<Scene: View>: View {
             }
         }
         .contentShape(Rectangle())
-        .gesture(stepGesture)
+        // One of the two is on: the page keeps the touch, the sheet shares it with its own swipe down.
+        .gesture(stepGesture, including: form.sharesTouch ? .subviews : .all)
+        .simultaneousGesture(stepGesture, including: form.sharesTouch ? .all : .subviews)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stageWidth = $0 }
     }
 

@@ -153,7 +153,7 @@ final class DirectionCapsuleModel {
 /// more than 10 min, and Undo holds for an hour.
 ///
 /// "Now from …" shows on the app's first 8 turns only (`DirectionRule.capsuleTurns`, TT-236), and on every turn with Reduce
-/// Motion on. The first turn by itself (a look's or a ride's proof, not Switch) brings the first-turn sheet instead (TT-265, D135: `intro`,
+/// Motion on. The first turn (a look's, a ride's proof, or a first Switch) brings the first-turn sheet instead (TT-265, D135: `intro`,
 /// which replaced TT-236's one-time strip): the switch button's AUTO lands 300 ms after the names, the sheet 250 ms later,
 /// both counted from the lift under the splash; a touch before it, something over Schedule, Nearest station first off or a
 /// next train leaving within 3 min keep it for the next turn and show "Now from …" instead, which otherwise rises as the
@@ -262,6 +262,8 @@ final class DirectionLook: RouteChoiceFollowing {
     /// The route the first turn left on, while its sheet is on its way or up, and what the sheet shows of it.
     @ObservationIgnored private var introRoute: Route?
     @ObservationIgnored private var introKm: Int?
+    /// The other station's distance read from the station list, for a turn with no reading (a ride's proof, Switch).
+    @ObservationIgnored private var kmTask: Task<Void, Never>?
     /// "Now from …" rises as the sheet goes (the turn was among the first 8, or Reduce Motion is on).
     @ObservationIgnored private var introShowsCapsule = false
     /// The sheet comes with the next turn by itself even when seen (Settings › Testing).
@@ -446,14 +448,19 @@ final class DirectionLook: RouteChoiceFollowing {
     }
 
     /// The asking capsule's Switch: the route turns, with no capsule after. A first one earns the button's AUTO, which
-    /// lands with the names (TT-265); the sheet waits for a turn by itself.
+    /// lands with the names, and brings the first turn's sheet when it was never seen (TT-265, D135), with no capsule as it
+    /// goes.
     func switchRoute() async {
         guard case .asks = capsule.shown?.kind else { return }
         haptics.play(.swap)
         capsule.dismiss()
         let earns = !store.hasMark
-        let turned = await schedule.turn(.switched) { true }
-        if turned, earns { follow(earnsMark: true, intro: nil) }
+        guard await schedule.turn(.switched, while: { true }) else { return }
+        if offersIntro, let route = schedule.route {
+            follow(earnsMark: earns, intro: route)
+        } else if earns {
+            follow(earnsMark: true, intro: nil)
+        }
     }
 
     // MARK: The first turn's sheet and the AUTO mark (TT-265, D135)
@@ -477,6 +484,12 @@ final class DirectionLook: RouteChoiceFollowing {
         introForced = true
     }
 
+    /// Snapshots: the sheet up at once over `route`, as a turn leaves it.
+    func showIntro(_ intro: DirectionIntro, over route: Route) {
+        introRoute = route
+        self.intro = intro
+    }
+
     /// The rider turned the switch off in Settings: a sheet on its way goes, and so does AUTO.
     func turnedOffInSettings() {
         dropIntro()
@@ -494,13 +507,33 @@ final class DirectionLook: RouteChoiceFollowing {
         if earnsMark { markWaits = true }
         if let route {
             introRoute = route
-            introKm = ends.map { Int((TrackShape.distance($0.from, $0.to) / 1000).rounded()) }
+            introKm = ends.map { Self.km($0.from, $0.to) }
             introShowsCapsule = showsCapsule
             awaitsIntro = true
+            if ends == nil { measure(route) }
         }
         refreshMark()
         guard markWaits || awaitsIntro else { return }
         if scene.launchCovers { followsLift = true } else { startFollowing(lead: .zero) }
+    }
+
+    private static func km(_ from: GeoPoint, _ to: GeoPoint) -> Int {
+        Int((TrackShape.distance(from, to) / 1000).rounded())
+    }
+
+    /// A turn with no reading: the two stations' places come from the station list by id, before the sheet rises.
+    private func measure(_ route: Route) {
+        kmTask?.cancel()
+        let stations = stations
+        kmTask = Task { [weak self] in
+            let list = try? await stations.stations()
+            guard !Task.isCancelled,
+                let from = list?.first(where: { $0.id == route.from.id })?.place,
+                let to = list?.first(where: { $0.id == route.to.id })?.place,
+                let self, self.introRoute == route, self.intro == nil
+            else { return }
+            self.introKm = Self.km(from, to)
+        }
     }
 
     private func startFollowing(lead: Duration) {
@@ -946,4 +979,8 @@ struct DirectionIntro: Identifiable {
 extension EnvironmentValues {
     /// Automatic direction's look (TT-234, D116), from `RootView`; nil in previews and snapshots that draw Schedule alone.
     @Entry var directionLook: DirectionLook? = nil
+    /// False in snapshots of Schedule behind the first turn's sheet (TT-265): Schedule draws its scrim and bright route
+    /// card, and the test draws the sheet itself, since a system sheet presented in the test host's window is not drawn
+    /// in a fixed state.
+    @Entry var presentsIntroSheet: Bool = true
 }

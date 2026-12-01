@@ -8,6 +8,9 @@ struct InstallationRegistration: Codable, Hashable, Sendable {
     let timeFormat: String
     let environment: String
     var startToken: String?
+    /// The rider's Lock Screen card switch (TT-264, D136): false and the server sends no push-to-start and follows no card
+    /// for this phone. Nil leaves it out of the JSON (no switch to read), and the server keeps what it has.
+    var liveActivities: Bool?
 }
 
 /// A before-departure Live Activity the app knows of (TT-178, D74): it started it, iOS gave it an update token, or the ride

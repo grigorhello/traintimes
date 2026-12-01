@@ -171,6 +171,7 @@
 "settings.auto_ride" = "Ride starts by itself";
 "settings.auto_ride.closed" = "Also when the app is closed";
 "settings.auto_ride.turned_off" = "Turned off after two “Not on it”.";
+"settings.lock_card" = "Lock Screen card";
 "autoride.strip.title" = "Ride starts by itself is on";
 "autoride.strip.body" = "On a train with an alert, once you leave with it.";
 
@@ -290,6 +291,7 @@
 "settings.state.on" = "On";
 "settings.state.off" = "Off";
 "settings.state.needs_location" = "Needs your location";
+"settings.state.off_in_ios" = "Off in iOS Settings";
 "intro.step" = "Step %d of %d";
 "intro.turn_on" = "Turn on";
 "intro.turn_off" = "Turn off";
@@ -310,6 +312,18 @@
 "intro.ride.2.detail" = "The ride starts when you leave with the train.";
 "intro.ride.3.title" = "Watch your stop come";
 "intro.ride.3.detail" = "On the Lock Screen, with a buzz before it.";
+/* The Lock Screen card's page (TT-264, D136; board 36). */
+"intro.lock.1.title" = "30 minutes before your train";
+"intro.lock.1.detail" = "The countdown and the platform appear.";
+"intro.lock.2.title" = "On board";
+"intro.lock.2.detail" = "It follows the ride to your stop.";
+"intro.lock.3.title" = "At your stop";
+"intro.lock.3.detail" = "It tells you, then leaves by itself.";
+"intro.lock.your_stop" = "Your stop";
+"intro.lock.arriving" = "Arriving";
+"intro.lock.notifications" = "Notifications still come when it is off.";
+"intro.lock.needs_ios" = "Live Activities are off for Train Times in iOS Settings.";
+
 /* Widgets in Settings (TT-263, D134): the row's state and badge, and the page's three steps. settings.widgets.placed: %d is how many widgets are placed. intro.widgets.edit, add_widget, customize and edit_pages are iOS's own words on its Home Screen, drawn in the scene. */
 "settings.widgets" = "Widgets";
 "settings.widgets.placed" = "%d placed";

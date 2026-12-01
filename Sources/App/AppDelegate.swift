@@ -19,8 +19,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// The ride's arriving nudge (TT-173): it follows the engine from launch, before a saved ride is restored, also when
     /// iOS relaunches the app in the background, so a moved estimate moves the notifications with no screen showing.
     lazy var nudge = ArrivalNudge.system()
+    /// Settings › Lock Screen card (TT-264, D136): the rider's "off", which the Live Activity and the alert rules follow;
+    /// in memory only in fixture runs, so a UI test's switch never stays on the simulator.
+    lazy var lockCard = LockCardStore(
+        defaults: ScheduleDependencies.isFixtureRun(ProcessInfo.processInfo.environment) ? nil : .standard
+    )
     /// The ride on the Lock Screen and in the Dynamic Island (TT-174); nil in fixture runs.
-    lazy var liveActivity = RideLiveActivity.app(following: ride)
+    lazy var liveActivity = RideLiveActivity.app(following: ride, lockCard: lockCard)
     /// The ride that starts by itself on an alerted train (TT-242, D120); nil in fixture runs. It decides with the phone
     /// locked too, so it lives here rather than in `RootView`.
     lazy var autoRide = AutoRideWatch.app(

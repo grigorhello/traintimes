@@ -34,7 +34,7 @@ final class SettingsFeatureTests: XCTestCase {
 
     func testBothFeaturesReadOnWithLocationAndPreciseLocation() {
         let model = makeModel(FakeDirectionLocation())
-        XCTAssertEqual(model.features, [.nearestStation, .autoRide, .widgets])
+        XCTAssertEqual(model.features, [.nearestStation, .autoRide, .lockCard, .widgets])
         XCTAssertEqual(model.state(of: .nearestStation), .on)
         XCTAssertEqual(model.state(of: .autoRide), .on)
         XCTAssertEqual(model.restingFeature, .nearestStation, "all set up: the film rests on the first")

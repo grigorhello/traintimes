@@ -119,6 +119,7 @@ enum TTFont {
     static let introClock = Font.system(size: 52, weight: .light)                             // the Lock Screen's clock in a scene
     static let filmName = Font.system(size: 16, weight: .semibold)                            // the film's feature name on Settings
     static let footName = Font.system(size: 15, weight: .semibold)                            // "Train Times" in Settings' foot
+    static let introMini = Font.system(size: 11, weight: .semibold)                           // the small widget's words in the Widgets scene (TT-263)
     // Times use monospaced digits: .monospacedDigit() on every time label.
 }
 

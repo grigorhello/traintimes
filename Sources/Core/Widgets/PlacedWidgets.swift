@@ -56,6 +56,11 @@ struct SystemPlacedWidgets: PlacedWidgetsProviding {
     }
 }
 
+/// No widget placed: previews, the unit test host and UI tests, whose simulator may hold widgets from another run (TT-263).
+struct NoPlacedWidgets: PlacedWidgetsProviding {
+    func widgets() async -> [PlacedWidget]? { [] }
+}
+
 /// The placed widgets' routes for the widget file (TT-182's `WidgetRoutesProviding`): each widget's From and To as the
 /// feed's stations, so the file carries their timetables. A widget whose route is not in the file yet shows "Open Train
 /// Times once" until the app next writes the file (at launch and each time it comes to the front). When the widgets

@@ -153,7 +153,7 @@ final class DirectionCapsuleModel {
 /// more than 10 min, and Undo holds for an hour.
 ///
 /// "Now from …" shows on the app's first 8 turns only (`DirectionRule.capsuleTurns`, TT-236), and on every turn with Reduce
-/// Motion on. The first turn by itself (not a ride's proof) brings the first-turn sheet instead (TT-265, D135: `intro`,
+/// Motion on. The first turn by itself (a look's or a ride's proof, not Switch) brings the first-turn sheet instead (TT-265, D135: `intro`,
 /// which replaced TT-236's one-time strip): the switch button's AUTO lands 300 ms after the names, the sheet 250 ms later,
 /// both counted from the lift under the splash; a touch before it, something over Schedule, Nearest station first off or a
 /// next train leaving within 3 min keep it for the next turn and show "Now from …" instead, which otherwise rises as the
@@ -274,8 +274,6 @@ final class DirectionLook: RouteChoiceFollowing {
         let route: Route
         /// Decided under the splash: the trains have until it lifts. Otherwise the rest of the 1 s.
         let underSplash: Bool
-        /// A ride's proof: no sheet with it (TT-265).
-        let isProof: Bool
         /// The two stations' places, for the sheet's distance; none with a ride's proof.
         let ends: DirectionRule.Ends?
         /// Device time, for `LastLook.waited`.
@@ -690,7 +688,7 @@ final class DirectionLook: RouteChoiceFollowing {
         dropTurning(keepsWaiters: true)
         visitDone = true
         lastLook = LastLook(waited: 0, outcome: .turn)
-        turn(route, underSplash: playsSplash && scene.launchCovers, within: quick, startedAt: Date(), isProof: true, ends: nil)
+        turn(route, underSplash: playsSplash && scene.launchCovers, within: quick, startedAt: Date(), ends: nil)
     }
 
     private func startIfDue() {
@@ -830,11 +828,11 @@ final class DirectionLook: RouteChoiceFollowing {
     /// time an answer has: until the splash lifts on a cold start (`underSplash`), `within` otherwise. Later than that,
     /// after a touch, or with no timetable to read, the answer counts as late: nothing moves and the capsule asks.
     private func turn(
-        _ route: Route, underSplash: Bool, within: Duration, startedAt: Date, isProof: Bool = false, ends: DirectionRule.Ends?
+        _ route: Route, underSplash: Bool, within: Duration, startedAt: Date, ends: DirectionRule.Ends?
     ) {
         turnings += 1
         let id = turnings
-        turning = Turning(id: id, route: route, underSplash: underSplash, isProof: isProof, ends: ends, startedAt: startedAt)
+        turning = Turning(id: id, route: route, underSplash: underSplash, ends: ends, startedAt: startedAt)
         turningTimer?.cancel()
         turningTimer = nil
         if !underSplash {
@@ -854,7 +852,7 @@ final class DirectionLook: RouteChoiceFollowing {
 
     /// Schedule has the other direction's trains and asks, right before it turns the route: yes while the turn still
     /// waits and Schedule is as the look found it. The turn is counted; "Now from …" follows on the first 8 (always with
-    /// Reduce Motion), or the first turn's sheet comes first when it is not a ride's proof (TT-265, D135).
+    /// Reduce Motion), or the first turn's sheet comes first (TT-265, D135; a ride's proof too, with no distance).
     private func makesTurn(_ id: Int) -> Bool {
         guard let turning, turning.id == id else { return false }
         let route = turning.route
@@ -871,8 +869,7 @@ final class DirectionLook: RouteChoiceFollowing {
         let earns = !store.hasMark
         store.countTurn()
         let shows = counted < DirectionRule.capsuleTurns || scene.reduceMotion
-        // After a ride Allow Once may be gone by tomorrow: that turn keeps the sheet's first time for the next one.
-        if !turning.isProof, offersIntro {
+        if offersIntro {
             follow(earnsMark: earns, intro: turnedTo, ends: turning.ends, showsCapsule: shows)
         } else {
             if earns { follow(earnsMark: true, intro: nil) }

@@ -1728,20 +1728,18 @@ final class DirectionLookTests: XCTestCase {
         XCTAssertTrue(rig.look.showsMark)
     }
 
-    /// A ride's proof turns with the capsule and no sheet, and earns AUTO; the next turn by itself brings the sheet. A rider
-    /// who answered TT-236's strip never gets it.
-    func testARidesTurnAndTheOldStripsAnswerBringNoSheet() async {
+    /// A ride's proof is a turn by itself too: AUTO and the sheet, with no distance (there was no reading). A rider who
+    /// answered TT-236's strip never gets it.
+    func testARidesTurnBringsTheSheetWithNoDistanceAndTheOldStripsAnswerNone() async {
         let rig = Rig(now: evening, meetsIntro: true)
         rig.ride.arrival = arrival()
         rig.look.update(front)
-        await eventually { rig.schedule.turnCount == 1 && rig.capsule != nil }
-        await eventually { rig.look.showsMark }
-        XCTAssertNil(rig.look.intro)
-
-        rig.look.wentToBackground()
-        rig.look.update(front)
-        rig.location.send(atOakville)
+        await eventually { rig.schedule.turnCount == 1 }
         await eventually { rig.look.intro != nil }
+        XCTAssertTrue(rig.look.showsMark)
+        XCTAssertEqual(rig.look.intro?.stations.near, "Union")
+        XCTAssertNil(rig.look.intro?.stations.farKm, "a ride's proof has no reading")
+        XCTAssertNil(rig.capsule)
 
         let answered = Rig(now: evening, meetsIntro: true)
         answered.store.stripAnswered = true

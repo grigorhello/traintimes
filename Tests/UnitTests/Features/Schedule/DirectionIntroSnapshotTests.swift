@@ -45,5 +45,5 @@ final class DirectionIntroSnapshotTests: XCTestCase {
     }
 
     /// The sheet at the iPhone 17 Pro's width.
-    private static let size = CGSize(width: 402, height: DirectionIntroSheet.height)
+    @MainActor private static let size = CGSize(width: 402, height: DirectionIntroSheet.height)
 }

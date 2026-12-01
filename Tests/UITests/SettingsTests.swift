@@ -122,6 +122,8 @@ final class SettingsTests: XCTestCase {
         let testing = app.buttons["settings.testing"]
         XCTAssertTrue(testing.waitForExistence(timeout: 15))
         XCTAssertTrue(testing.label.contains("Offline"), "The Testing row says what is on")
+        // Under the three feature rows (TT-263) the row reaches the tab bar: bring it up first.
+        app.swipeUp()
         testing.tap()
         XCTAssertTrue(app.staticTexts["Demo trains"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["settings.demoTrains.offline"].isSelected)
@@ -144,11 +146,17 @@ final class SettingsTests: XCTestCase {
         addTeardownBlock {
             app.tabBars.buttons["Settings"].tap()
             let testing = app.buttons["settings.testing"]
-            if testing.exists { testing.tap() }
+            if testing.exists {
+                app.swipeUp()
+                testing.tap()
+            }
             let reset = app.buttons["settings.testing.reset"]
             if reset.waitForExistence(timeout: 2), reset.isHittable { reset.tap() }
         }
         app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["settings.testing"].waitForExistence(timeout: 15))
+        // Under the three feature rows (TT-263) the row reaches the tab bar: bring it up first.
+        app.swipeUp()
         app.buttons["settings.testing"].tap()
         let mockTime = app.switches["settings.mockTime"]
         XCTAssertTrue(mockTime.waitForExistence(timeout: 15))

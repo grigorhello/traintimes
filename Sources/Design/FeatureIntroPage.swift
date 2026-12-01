@@ -144,10 +144,11 @@ struct IntroPlayer<Scene: View>: View {
 
     var body: some View {
         // The page keeps the touch (taps and holds); the sheet takes taps only, so a swipe down that starts on the stage
-        // still closes it.
+        // still closes it. The sheet's tap is simultaneous, so it never holds back the sheet's own pan (since iOS 18
+        // SwiftUI's gestures are UIKit recognizers, and an exclusive one has been seen to hold back a UIKit pan).
         Group {
             if form.sharesTouch {
-                player.gesture(stepTap)
+                player.simultaneousGesture(stepTap)
             } else {
                 player.gesture(stepGesture)
             }
@@ -184,6 +185,9 @@ struct IntroPlayer<Scene: View>: View {
         .background(TTColor.surface)
         .clipShape(RoundedRectangle(cornerRadius: form.stageRadius, style: .continuous))
         .ttSheetCard()
+        // One element with the stage's frame: on a plain container SwiftUI gives the id to each element inside it, so
+        // `intro.stage` named a small label of the scene, a different one at each step.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("intro.stage")
     }
 

@@ -97,8 +97,8 @@ final class AutoDirectionTests: XCTestCase {
         XCTAssertFalse(sheet.exists, "seen for good")
     }
 
-    /// A swipe down that starts on the steps' stage closes the sheet too (the stage takes taps and holds, but shares the
-    /// touch with the sheet), and "Now from Union" rises.
+    /// A swipe down that starts on the steps' stage closes the sheet too (the stage takes taps only, so a drag is the
+    /// sheet's), and "Now from Union" rises.
     @MainActor
     func testASwipeDownOnTheStageClosesTheSheet() {
         let app = XCUIApplication.onFixtures()
@@ -111,8 +111,17 @@ final class AutoDirectionTests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: Self.waitTime))
         let stage = sheet.descendants(matching: .any).matching(identifier: "intro.stage").firstMatch
         XCTAssertTrue(stage.waitForExistence(timeout: Self.waitTime))
-        stage.swipeDown()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.waitTime), "the swipe down closed the sheet")
+        // For the failure message: about 362 by 196 pt is the stage itself; anything much smaller is a label in it.
+        let stageFrame = stage.frame
+        // A rider's swipe down, not `stage.swipeDown()`: an element's swipe is short and slow, and after it the sheet
+        // stayed up in every CI run. Press on the stage, drag to near the screen's foot and let go while still moving:
+        // over 300 pt, well past the middle of the 488 pt sheet.
+        let start = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(
+            sheet.waitForNonExistence(timeout: Self.waitTime), "the swipe down closed the sheet (stage at \(stageFrame))"
+        )
         let capsule = app.descendants(matching: .any).matching(identifier: "direction.capsule").firstMatch
         XCTAssertTrue(capsule.waitForExistence(timeout: Self.waitTime))
     }

@@ -46,9 +46,11 @@ struct SettingsView: View {
                 }
         }
         // Reads the permissions when Settings appears and again each time the app returns to the foreground, also from the
-        // iOS Settings app while a feature's page is open (TT-234).
+        // iOS Settings app while a feature's page is open (TT-234), and how many widgets are placed (TT-263).
         .task(id: scenePhase) {
-            if scenePhase == .active { await viewModel.refreshPermission() }
+            guard scenePhase == .active else { return }
+            await viewModel.refreshPermission()
+            await viewModel.refreshPlacedWidgets()
         }
         // The film plays one round each time the tab shows; back from a feature's page it rests on that feature.
         .onChange(of: visibleTab) { _, tab in
@@ -148,12 +150,13 @@ struct SettingsMainPage: View {
 
     // MARK: Rows
 
-    /// A feature's name, its state ("On", "Off", "Needs your location") cross-fading when it changes, and the chevron.
+    /// A feature's name, its state ("On", "Off", "Needs your location"; Widgets "2 placed", "None yet") cross-fading when
+    /// it changes, and the chevron.
     private func featureRow(_ feature: IntroFeature) -> some View {
         let state = viewModel.state(of: feature)
         return Button { open(.feature(feature, .row)) } label: {
             SettingsRow(title: feature.nameKey) {
-                SettingsValue(text: Text(LocalizedStringKey(state.wordKey)))
+                SettingsValue(text: Text(verbatim: state.word))
                     .contentTransition(.opacity)
                     .animation(TTMotion.cross, value: state)
                 SettingsChevron()

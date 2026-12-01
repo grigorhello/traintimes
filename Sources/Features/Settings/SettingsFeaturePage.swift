@@ -31,17 +31,14 @@ final class FeatureIntroSession {
     }
 
     /// The page landed: its steps start 300 ms later where they play (not under Reduce Motion or in snapshots), and the
-    /// visit is counted once.
-    func landed(plays: Bool) {
+    /// visit is counted once, with how many widgets are placed on Widgets' page (TT-263).
+    func landed(plays: Bool, placed: Int? = nil) {
         guard openedAt == nil else { return }
         let landedAt = now()
         openedAt = landedAt
         steps = IntroSteps(step: steps.anchorStep, landedAt: landedAt, plays: plays, loops: loops)
-        Analytics.track(.featureIntroOpened(feature, source: source))
+        Analytics.track(.featureIntroOpened(feature, source: source, placed: feature == .widgets ? placed : nil))
     }
-
-    /// The sheet's Got it.
-    func gotIt() { outcome = .gotIt }
 
     /// The button did its work: turned on, turned off, or iOS kept the feature off.
     func record(turnedOn: Bool, refused: Bool) {
@@ -50,6 +47,12 @@ final class FeatureIntroSession {
         } else {
             outcome = turnedOn ? .turnedOn : .turnedOff
         }
+    }
+
+    /// "Got it" on a page with nothing to turn on (Widgets, TT-263), just before the page goes, and the first turn's
+    /// sheet's Got it (TT-265).
+    func gotIt() {
+        outcome = .gotIt
     }
 
     /// The page went (back, the edge swipe, another tab): `feature_intro_closed`, once.
@@ -72,10 +75,11 @@ extension IntroFeature {
         switch self {
         case .nearestStation: "settings.auto_direction"
         case .autoRide: "settings.auto_ride"
+        case .widgets: "settings.widgets"
         }
     }
 
-    /// Boards 37 and 35.
+    /// Boards 37, 35 and 34.
     var captions: [IntroCaption] {
         switch self {
         case .nearestStation:
@@ -90,6 +94,12 @@ extension IntroFeature {
                 IntroCaption(title: "intro.ride.2.title", detail: "intro.ride.2.detail"),
                 IntroCaption(title: "intro.ride.3.title", detail: "intro.ride.3.detail"),
             ]
+        case .widgets:
+            [
+                IntroCaption(title: "intro.widgets.1.title", detail: "intro.widgets.1.detail"),
+                IntroCaption(title: "intro.widgets.2.title", detail: "intro.widgets.2.detail"),
+                IntroCaption(title: "intro.widgets.3.title", detail: "intro.widgets.3.detail"),
+            ]
         }
     }
 
@@ -99,7 +109,8 @@ extension IntroFeature {
 
 /// A feature's page (boards 34 to 37): the shared three-step component with the feature's scenes, its "Turn on" or "Turn
 /// off" (today's switch rules, `SettingsViewModel.turn(_:on:)`), and for Ride starts by itself the "Also when the app is
-/// closed" switch over the button while it is on.
+/// closed" switch over the button while it is on. Widgets (TT-263, board 34) has nothing to turn on: its badge is the
+/// placed count and its button "Got it", which closes the page.
 struct SettingsFeaturePage: View {
     let viewModel: SettingsViewModel
     @State private var session: FeatureIntroSession
@@ -114,12 +125,22 @@ struct SettingsFeaturePage: View {
     }
 
     private var feature: IntroFeature { session.feature }
-    private var isOn: Bool { viewModel.state(of: feature) == .on }
+    /// The badge in the accent: the feature on, or a widget placed.
+    private var isOn: Bool {
+        feature == .widgets ? (viewModel.placedCount ?? 0) > 0 : viewModel.state(of: feature) == .on
+    }
+
+    /// "On" or "Off"; for Widgets "2 placed" or "None yet".
+    private var badge: LocalizedStringKey {
+        guard feature == .widgets else { return isOn ? "settings.state.on" : "settings.state.off" }
+        // Already read from the strings ("%d placed" takes a number); no key reads like it, so it shows as it is.
+        return LocalizedStringKey(FeatureState.placed(viewModel.placedCount ?? 0).word)
+    }
 
     var body: some View {
         FeatureIntroPage(
             name: feature.nameKey,
-            badge: isOn ? "settings.state.on" : "settings.state.off",
+            badge: badge,
             isOn: isOn,
             captions: feature.captions,
             steps: $session.steps,
@@ -129,18 +150,44 @@ struct SettingsFeaturePage: View {
                 switch feature {
                 case .nearestStation: NearestStationScene(step: step, progress: progress, stations: viewModel.introStations)
                 case .autoRide: RideStartsScene(step: step, progress: progress)
+                case .widgets: WidgetsScene(step: step, progress: progress)
                 }
             },
             trailing: { TabFeedbackEntry(tab: .settings, source: .settingsTab) },
             controls: { controls }
         )
-        .onAppear { session.landed(plays: playsIntros && !reduceMotion) }
+        .onAppear { session.landed(plays: playsIntros && !reduceMotion, placed: viewModel.placedCount) }
         .onDisappear { session.close() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("intro.\(feature.rawValue)")
     }
 
+    @ViewBuilder
     private var controls: some View {
+        if feature == .widgets {
+            gotItControls
+        } else {
+            switchControls
+        }
+    }
+
+    /// Widgets: "Got it" closes the page (Tap), over "Change what a widget shows with Edit Widget."
+    private var gotItControls: some View {
+        VStack(spacing: TTSpace.s3) {
+            Button {
+                viewModel.gotIt()
+                session.gotIt()
+                dismiss()
+            } label: {
+                Text("intro.got_it")
+            }
+            .buttonStyle(IntroButtonStyle(isFilled: true))
+            .accessibilityIdentifier("intro.button")
+            IntroQuietLine(text: LocalizedStringKey(viewModel.quietLine(for: feature)))
+        }
+    }
+
+    private var switchControls: some View {
         VStack(spacing: TTSpace.s3) {
             if feature == .autoRide, viewModel.showsAutoRideClosed {
                 Toggle(isOn: Binding(get: { viewModel.autoRideClosed }, set: { viewModel.autoRideClosed = $0 })) {

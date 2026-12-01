@@ -147,7 +147,9 @@ struct RootView: View {
                 autoRideStore: autoRideStore, autoRideWake: autoRideWake, autoRideStrip: strip,
                 direction: location, directionStore: direction.store, look: look,
                 route: { [weak schedule] in schedule?.route }, autoRideCheck: { [weak onBoard] in onBoard?.autoRideCheck },
-                wrongTrainCheck: { [weak wrongTrainCheck] in wrongTrainCheck?.lastCheck }
+                wrongTrainCheck: { [weak wrongTrainCheck] in wrongTrainCheck?.lastCheck },
+                // Widgets' placed count (TT-263): WidgetKit's, none in previews, the unit test host and UI tests.
+                placedWidgets: ScheduleDependencies.isFixtureRun(environment) ? NoPlacedWidgets() : SystemPlacedWidgets()
             )
         )
         _welcome = State(

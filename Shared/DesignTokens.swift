@@ -126,6 +126,7 @@ enum TTFont {
     static let autoMark = Font.system(size: 7.5, weight: .heavy)                              // "AUTO" under the swap button's arrows
     static let filmName = Font.system(size: 16, weight: .semibold)                            // the film's feature name on Settings
     static let footName = Font.system(size: 15, weight: .semibold)                            // "Train Times" in Settings' foot
+    static let introMini = Font.system(size: 11, weight: .semibold)                           // the small widget's words in the Widgets scene (TT-263)
     // Times use monospaced digits: .monospacedDigit() on every time label.
 }
 

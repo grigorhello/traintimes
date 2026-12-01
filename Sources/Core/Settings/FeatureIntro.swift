@@ -9,17 +9,34 @@ enum IntroFeature: String, CaseIterable, Hashable, Sendable {
     case nearestStation = "nearest_station"
     /// Automatic ride (TT-242, TT-243, D120).
     case autoRide = "auto_ride"
+    /// The Home and Lock Screen widgets (TT-263): how to add one, and how many are placed.
+    case widgets
 }
 
-/// What a feature's row says: "On", "Off" or "Needs your location".
+/// What a feature's row says: "On", "Off" or "Needs your location"; for Widgets "2 placed" or "None yet".
 enum FeatureState: Equatable, Sendable {
     case on, off, needsLocation
+    /// Widgets (TT-263): how many are placed; nil until WidgetKit has said, when the row shows nothing.
+    case placed(Int?)
 
-    var wordKey: String {
+    var word: String {
         switch self {
-        case .on: "settings.state.on"
-        case .off: "settings.state.off"
-        case .needsLocation: "settings.state.needs_location"
+        case .on: String(localized: "settings.state.on")
+        case .off: String(localized: "settings.state.off")
+        case .needsLocation: String(localized: "settings.state.needs_location")
+        case .placed(.none): ""
+        case .placed(.some(0)): String(localized: "settings.widgets.none")
+        case .placed(let count?): String(format: String(localized: "settings.widgets.placed"), count)
+        }
+    }
+
+    /// The film rests on a feature that is not set up: anything but On, and Widgets with none placed. A count WidgetKit
+    /// has not given counts as set up, so the film never rests on what it cannot tell.
+    var isSetUp: Bool {
+        switch self {
+        case .on: true
+        case .off, .needsLocation: false
+        case .placed(let count): count.map { $0 > 0 } ?? true
         }
     }
 }

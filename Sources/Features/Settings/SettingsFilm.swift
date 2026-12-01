@@ -125,7 +125,7 @@ struct SettingsFilm: View {
     }
 
     private func caption(_ feature: IntroFeature) -> some View {
-        let notSetUp = state(feature) != .on
+        let notSetUp = !state(feature).isSetUp
         return VStack(alignment: .leading, spacing: 1) {
             Text(feature.nameKey)
                 .font(TTFont.filmName)

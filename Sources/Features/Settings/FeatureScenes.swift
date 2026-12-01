@@ -502,6 +502,212 @@ struct SceneRide: View {
     }
 }
 
+// MARK: Widgets
+
+/// Widgets' three steps (board 34, TT-263) on a small Home Screen: a finger holds until the apps wiggle; Edit is tapped,
+/// its menu drops and Add Widget is tapped; Next train lands in the grid with a check. The last step is also the film's
+/// slide. Drawn in a 350 × 230 pt frame: the apps 44 pt on a 86 × 70 pt grid.
+struct WidgetsScene: View {
+    let step: Int
+    let progress: Double
+
+    /// A stand-in app on the Home Screen: plain, three soft colours, and Train Times itself.
+    enum App {
+        case plain, blue, peach, pink, trainTimes
+    }
+
+    struct Placed {
+        let app: App
+        let x: CGFloat
+        let y: CGFloat
+    }
+
+    static let size = CGSize(width: 350, height: 230)
+    /// The three rows of apps, as the first two steps show them.
+    static let homeScreen: [Placed] = [
+        Placed(app: .blue, x: 24, y: 44), Placed(app: .plain, x: 110, y: 44), Placed(app: .peach, x: 196, y: 44),
+        Placed(app: .plain, x: 282, y: 44), Placed(app: .plain, x: 24, y: 114), Placed(app: .pink, x: 110, y: 114),
+        Placed(app: .trainTimes, x: 196, y: 114), Placed(app: .plain, x: 282, y: 114), Placed(app: .peach, x: 24, y: 184),
+        Placed(app: .blue, x: 110, y: 184),
+    ]
+    /// The last step: the widget takes the first two columns of the top two rows, the apps move over.
+    static let withWidget: [Placed] = [
+        Placed(app: .peach, x: 196, y: 44), Placed(app: .plain, x: 282, y: 44), Placed(app: .trainTimes, x: 196, y: 114),
+        Placed(app: .plain, x: 282, y: 114), Placed(app: .peach, x: 24, y: 184), Placed(app: .blue, x: 110, y: 184),
+        Placed(app: .plain, x: 196, y: 184), Placed(app: .plain, x: 282, y: 184),
+    ]
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            switch step {
+            case 0: hold
+            case 1: addWidget
+            default: dropIn
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+    }
+
+    /// A finger touches an empty spot and holds; the apps wiggle until it lets go.
+    @ViewBuilder
+    private var hold: some View {
+        let wiggle = 2.5 * cos((progress - 0.42) * 2 * .pi * 5) * IntroBeat.at(progress, from: 0.38, to: 0.46)
+        ForEach(Array(Self.homeScreen.enumerated()), id: \.offset) { index, placed in
+            SceneApp(app: placed.app)
+                .rotationEffect(.degrees(index.isMultiple(of: 2) ? wiggle : -wiggle))
+                .offset(x: placed.x, y: placed.y)
+        }
+        IntroFinger(shown: IntroBeat.at(progress, from: 0.12, to: 0.24), press: IntroBeat.at(progress, from: 0.26, to: 0.36))
+            .position(x: 240, y: 206)
+    }
+
+    /// The apps step back, Edit is tapped and its menu drops, then Add Widget is tapped.
+    @ViewBuilder
+    private var addWidget: some View {
+        let editPress = IntroBeat.press(progress, from: 0.11, to: 0.29)
+        let editOn = progress >= 0.2
+        let menu = IntroBeat.at(progress, from: 0.26, to: 0.38)
+        let picked = progress >= 0.66
+        ForEach(Array(Self.homeScreen.enumerated()), id: \.offset) { _, placed in
+            SceneApp(app: placed.app).opacity(0.45).offset(x: placed.x, y: placed.y)
+        }
+        Text("intro.widgets.edit")
+            .font(TTFont.badge)
+            .foregroundStyle(TTColor.ink)
+            .padding(.horizontal, 13)
+            .frame(height: 28)
+            .background(editOn ? TTColor.accentSoft : TTColor.surfaceRaised, in: Capsule())
+            .scaleEffect(1 - 0.1 * editPress)
+            .offset(x: 24, y: 0)
+        VStack(alignment: .leading, spacing: 0) {
+            menuItem("intro.widgets.add_widget", picked: picked)
+            menuItem("intro.widgets.customize")
+            menuItem("intro.widgets.edit_pages")
+        }
+        .padding(5)
+        .frame(width: 186, alignment: .leading)
+        .background(TTColor.canvas, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: TTColor.ink.opacity(0.2), radius: 15, y: 6)
+        .scaleEffect(0.8 + 0.2 * menu, anchor: UnitPoint(x: 0.2, y: 0))
+        .opacity(menu)
+        .offset(x: 24, y: 36)
+        IntroFinger(
+            shown: IntroBeat.at(progress, from: 0.02, to: 0.1) * (1 - IntroBeat.at(progress, from: 0.24, to: 0.32)),
+            press: IntroBeat.press(progress, from: 0.1, to: 0.26)
+        )
+        .position(x: 50, y: 14)
+        IntroFinger(shown: IntroBeat.at(progress, from: 0.5, to: 0.58), press: IntroBeat.press(progress, from: 0.58, to: 0.74))
+            .position(x: 150, y: 60)
+    }
+
+    private func menuItem(_ title: LocalizedStringKey, picked: Bool = false) -> some View {
+        Text(title)
+            .font(picked ? TTFont.badgeLarge : TTFont.subhead)
+            .foregroundStyle(picked ? TTColor.accent : TTColor.ink)
+            .lineLimit(1)
+            .padding(.horizontal, 11)
+            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+            .background(picked ? TTColor.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+
+    /// Next train drops into its place with a little bounce, then the check pops on its corner.
+    @ViewBuilder
+    private var dropIn: some View {
+        let seconds = IntroSteps.stepLength
+        let drop = progress < 0.04 ? 0 : TTMotion.turnCurve.progress(at: (progress - 0.04) * seconds)
+        let check = progress < 0.4 ? 0 : TTMotion.popCurve.progress(at: (progress - 0.4) * seconds)
+        ForEach(Array(Self.withWidget.enumerated()), id: \.offset) { _, placed in
+            SceneApp(app: placed.app).offset(x: placed.x, y: placed.y)
+        }
+        SceneWidget()
+            .scaleEffect(1.25 - 0.25 * drop)
+            .offset(x: 30, y: 42 - 22 * (1 - drop))
+            .opacity(IntroBeat.at(progress, from: 0.04, to: 0.14))
+        Image(systemName: "checkmark")
+            .font(TTFont.badge)
+            .foregroundStyle(TTColor.onAccent)
+            .frame(width: 30, height: 30)
+            .background(TTColor.accent, in: Circle())
+            .scaleEffect(0.3 + 0.7 * check)
+            .opacity(IntroBeat.at(progress, from: 0.4, to: 0.48))
+            .position(x: 147, y: 43)
+    }
+}
+
+/// An app on the scene's Home Screen: a 44 pt rounded square, Train Times with its own mark.
+private struct SceneApp: View {
+    let app: WidgetsScene.App
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        Group {
+            if app == .trainTimes {
+                // The app icon keeps its light green in dark, as on the Home Screen.
+                Image("TrainTimesSymbol")
+                    .resizable()
+                    .renderingMode(.template)
+                    .foregroundStyle(TTColor.onAccent)
+                    .background(TTColor.accent)
+                    .environment(\.colorScheme, .light)
+            } else {
+                shape.fill(fill)
+            }
+        }
+        .frame(width: 44, height: 44)
+        .clipShape(shape)
+    }
+
+    /// Soft stand-ins for other apps, from the tokens: sun, snow and cancel tinted down.
+    private var fill: Color {
+        switch app {
+        case .plain, .trainTimes: TTColor.surfaceRaised
+        case .blue: TTColor.weatherSnow.opacity(0.35)
+        case .peach: TTColor.weatherSun.opacity(0.35)
+        case .pink: TTColor.cancelInk.opacity(0.22)
+        }
+    }
+}
+
+/// The small Next train widget as it lands: the line and the station, the 5:13 PM train and "in 12 min".
+private struct SceneWidget: View {
+    @Environment(\.timeFormatter) private var formatter
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let departs = IntroSceneData.time(17, 13)
+        let full = formatter.time(departs)
+        let clock = formatter.railTime(departs)
+        let period = full.dropFirst(clock.count).trimmingCharacters(in: .whitespaces)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                LineTile(line: IntroSceneData.line, kind: .widgetSmall)
+                    .scaleEffect(0.7)
+                    .frame(width: 14, height: 14)
+                Text(verbatim: IntroSceneData.from)
+                    .font(TTFont.introMini)
+                    .foregroundStyle(TTColor.inkSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(verbatim: clock).font(TTFont.stripMinutes).monospacedDigit()
+                if !period.isEmpty { Text(verbatim: period).font(TTFont.introMini) }
+            }
+            .foregroundStyle(TTColor.ink)
+            HStack(spacing: 3) {
+                Text("widget.in")
+                Text(verbatim: TimeFormatter.duration(minutes: 12)).monospacedDigit()
+            }
+            .font(TTFont.introMini)
+            .foregroundStyle(TTColor.accent)
+        }
+        .padding(11)
+        .frame(width: 118, height: 118, alignment: .leading)
+        .background(TTColor.canvas, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: TTColor.ink.opacity(colorScheme == .dark ? 0 : 0.18), radius: 13, y: 5)
+    }
+}
+
 // MARK: The film
 
 /// A feature's slide in Settings' film: its scene, scaled to the film's 136 pt.
@@ -521,6 +727,11 @@ struct FilmSlide: View {
                     .frame(height: IntroMetrics.sceneHeight)
                     .scaleEffect(0.72)
                     .offset(y: 6)
+            case .widgets:
+                // The top two rows, the widget and its check.
+                WidgetsScene(step: 2, progress: progress)
+                    .scaleEffect(0.92)
+                    .offset(y: 20)
             }
         }
         .frame(maxWidth: .infinity)

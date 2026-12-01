@@ -104,11 +104,13 @@ enum HapticMoment: String, CaseIterable, Sendable {
     case featureRefused
     /// The first-turn intro closed: Got it, a swipe down or a tap outside (TT-265, D135).
     case introDone
+    /// "Got it" on a page with nothing to turn on (Widgets, TT-263).
+    case introGotIt
 
     var feel: HapticFeel {
         switch self {
         case .tab, .day, .filmSwipe, .introStep: .tick
-        case .swap, .undo, .introOpen, .featureOff, .introDone: .tap
+        case .swap, .undo, .introOpen, .featureOff, .introDone, .introGotIt: .tap
         case .remove: .drop
         case .confirmed: .done
         case .late, .featureRefused: .warning

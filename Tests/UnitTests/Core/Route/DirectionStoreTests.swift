@@ -379,6 +379,8 @@ final class DirectionStoreTests: XCTestCase {
         XCTAssertFalse(store.hasMark)
         store.earnMark()
         XCTAssertTrue(store.hasMark, "the run that earned it shows AUTO, whatever hides the stored mark")
+        // The launch argument hides what the run wrote, so the next run reads "" again.
+        defaults.set("", forKey: DirectionStore.markKey)
         XCTAssertFalse(DirectionStore(defaults: defaults).hasMark, "a new run reads the hidden mark")
     }
 }

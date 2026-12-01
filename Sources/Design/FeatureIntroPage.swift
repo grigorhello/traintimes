@@ -143,6 +143,19 @@ struct IntroPlayer<Scene: View>: View {
     @State private var touchedAt: Date?
 
     var body: some View {
+        // The page keeps the touch (taps and holds); the sheet takes taps only, so a swipe down that starts on the stage
+        // still closes it.
+        Group {
+            if form.sharesTouch {
+                player.gesture(stepTap)
+            } else {
+                player.gesture(stepGesture)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stageWidth = $0 }
+    }
+
+    private var player: some View {
         TimelineView(.animation(paused: !steps.plays || steps.isPaused)) { context in
             let position = steps.position(at: context.date)
             VStack(alignment: .leading, spacing: 0) {
@@ -156,10 +169,6 @@ struct IntroPlayer<Scene: View>: View {
             }
         }
         .contentShape(Rectangle())
-        // One of the two is on: the page keeps the touch, the sheet shares it with its own swipe down.
-        .gesture(stepGesture, including: form.sharesTouch ? .subviews : .all)
-        .simultaneousGesture(stepGesture, including: form.sharesTouch ? .all : .subviews)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stageWidth = $0 }
     }
 
     private func stage(_ position: IntroSteps.Position) -> some View {
@@ -219,8 +228,10 @@ struct IntroPlayer<Scene: View>: View {
                 .font(TTFont.introHeadline)
                 .tracking(form.showsStepLine ? -0.3 : -0.5)
                 .foregroundStyle(TTColor.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                // In the sheet's fixed caption box a long station name shrinks the line a little; on a page, whose VStack
+                // would squeeze a shrinkable line, it keeps its size.
+                .lineLimit(form.captionHeight == nil ? nil : 1)
+                .minimumScaleFactor(form.captionHeight == nil ? 1 : 0.85)
             captions[step].detail
                 .font(TTFont.introDetail)
                 .foregroundStyle(TTColor.inkSecondary)
@@ -246,9 +257,19 @@ struct IntroPlayer<Scene: View>: View {
                 touchedAt = nil
                 steps.resume(at: now)
                 guard held < 0.35, abs(drag.translation.width) < 16, abs(drag.translation.height) < 16 else { return }
-                if drag.location.x >= stageWidth / 2 { steps.next(at: now) } else { steps.previous(at: now) }
-                onStepByHand()
+                step(atX: drag.location.x, now: now)
             }
+    }
+
+    /// The sheet's: a tap moves a step, a drag is the sheet's.
+    private var stepTap: some Gesture {
+        SpatialTapGesture().onEnded { tap in step(atX: tap.location.x, now: Date()) }
+    }
+
+    /// The right half the next step, the left half the one before.
+    private func step(atX x: CGFloat, now: Date) {
+        if x >= stageWidth / 2 { steps.next(at: now) } else { steps.previous(at: now) }
+        onStepByHand()
     }
 }
 

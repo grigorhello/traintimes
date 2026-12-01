@@ -22,8 +22,8 @@ final class AutoDirectionTests: XCTestCase {
             + LaunchArguments.demoPlace("UN") + LaunchArguments.noDirectionHolds
         app.launch()
 
-        let from = app.buttons["schedule.from"]
-        let to = app.buttons["schedule.to"]
+        let from = app.buttons["schedule.from"].firstMatch
+        let to = app.buttons["schedule.to"].firstMatch
         XCTAssertTrue(from.waitForExistence(timeout: Self.waitTime))
         expect(from, value: "Union")
         expect(to, value: "Oakville")
@@ -34,7 +34,7 @@ final class AutoDirectionTests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: Self.waitTime))
         app.buttons["direction.intro.gotIt"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.waitTime))
-        expect(app.buttons["schedule.swap"], value: "AUTO")
+        expect(app.buttons["schedule.swap"].firstMatch, value: "AUTO")
 
         let capsule = app.descendants(matching: .any).matching(identifier: "direction.capsule").firstMatch
         XCTAssertTrue(capsule.waitForExistence(timeout: Self.waitTime))
@@ -74,7 +74,7 @@ final class AutoDirectionTests: XCTestCase {
             + LaunchArguments.demoPlace("UN") + LaunchArguments.noDirectionHolds
         app.launch()
 
-        let from = app.buttons["schedule.from"]
+        let from = app.buttons["schedule.from"].firstMatch
         XCTAssertTrue(from.waitForExistence(timeout: Self.waitTime))
         expect(from, value: "Union")
         let sheet = app.descendants(matching: .any).matching(identifier: "direction.intro").firstMatch

@@ -502,10 +502,12 @@ struct ScheduleView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { look.closeIntro(gotIt: false) }
                     .accessibilityHidden(true)
+                // A picture of the route block: no buttons or ids of its own beside the real ones under the scrim.
                 routeBlock(picking: nil)
                     .padding(.horizontal, TTSpace.s5)
                     .padding(.top, TTSpace.s3)
                     .allowsHitTesting(false)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityHidden(true)
             }
             .transition(.opacity)

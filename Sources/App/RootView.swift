@@ -154,7 +154,9 @@ struct RootView: View {
                 route: { [weak schedule] in schedule?.route }, autoRideCheck: { [weak onBoard] in onBoard?.autoRideCheck },
                 wrongTrainCheck: { [weak wrongTrainCheck] in wrongTrainCheck?.lastCheck },
                 // Live Activities in iOS Settings, read where the app has a Live Activity (not in fixture runs).
-                lockCard: lockCard, liveActivitiesEnabled: { [readsIOS = liveActivity != nil] in readsIOS ? RideLiveActivity.enabledInIOS : true }
+                lockCard: lockCard, liveActivitiesEnabled: { [readsIOS = liveActivity != nil] in readsIOS ? RideLiveActivity.enabledInIOS : true },
+                // Widgets' placed count (TT-263): WidgetKit's, none in previews, the unit test host and UI tests.
+                placedWidgets: ScheduleDependencies.isFixtureRun(environment) ? NoPlacedWidgets() : SystemPlacedWidgets()
             )
         )
         _lockCard = State(initialValue: lockCard)

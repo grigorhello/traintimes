@@ -314,6 +314,23 @@
 "intro.lock.arriving" = "Arriving";
 "intro.lock.notifications" = "Notifications still come when it is off.";
 "intro.lock.needs_ios" = "Live Activities are off for Train Times in iOS Settings.";
+
+/* Widgets in Settings (TT-263, D134): the row's state and badge, and the page's three steps. settings.widgets.placed: %d is how many widgets are placed. intro.widgets.edit, add_widget, customize and edit_pages are iOS's own words on its Home Screen, drawn in the scene. */
+"settings.widgets" = "Widgets";
+"settings.widgets.placed" = "%d placed";
+"settings.widgets.none" = "None yet";
+"intro.got_it" = "Got it";
+"intro.widgets.1.title" = "Touch and hold your Home Screen";
+"intro.widgets.1.detail" = "Until the apps wiggle.";
+"intro.widgets.2.title" = "Tap Edit, then Add Widget";
+"intro.widgets.2.detail" = "Search for Train Times.";
+"intro.widgets.3.title" = "Pick a size and drop it in";
+"intro.widgets.3.detail" = "Your next train, always in view.";
+"intro.widgets.line" = "Change what a widget shows with Edit Widget.";
+"intro.widgets.edit" = "Edit";
+"intro.widgets.add_widget" = "Add Widget";
+"intro.widgets.customize" = "Customize";
+"intro.widgets.edit_pages" = "Edit Pages";
 "settings.time_format.device" = "Auto";
 "settings.time_format.12h" = "12h";
 "settings.time_format.24h" = "24h";
@@ -445,6 +462,8 @@
 "haptics.moment.featureOff.detail" = "Tap";
 "haptics.moment.featureRefused" = "iOS kept a feature off";
 "haptics.moment.featureRefused.detail" = "Warning";
+"haptics.moment.introGotIt" = "Got it on a feature page";
+"haptics.moment.introGotIt.detail" = "Tap";
 "haptics.bell" = "Bell on";
 "haptics.bell.fast" = "Fast save";
 "haptics.bell.slow" = "Slow save";

@@ -8,7 +8,8 @@ final class SettingsTests: XCTestCase {
     /// Settings since TT-262 (D134): no Time format, About or Email us; a feature's row opens its page, whose button turns
     /// it off and on again, and back on Settings the row says so. Ride starts by itself reads on through the Demo Automatic
     /// ride mode (fixture runs have no location reader); Nearest station first reads off there; the Lock Screen card turns
-    /// off and on again (TT-264). The foot's links and Testing › Haptics (TT-214) are still reached.
+    /// off and on again (TT-264). Widgets' row reads "None yet" and its page closes with "Got it" (TT-263). The foot's links
+    /// and Testing › Haptics (TT-214) are still reached.
     @MainActor
     func testOpenAFeatureTurnItOffAndOnAndComeBack() {
         let app = XCUIApplication.onFixtures()
@@ -55,7 +56,7 @@ final class SettingsTests: XCTestCase {
         // The Lock Screen card (TT-264, D136): on by default, Turn off and on again on its page, and the row follows. A
         // fixture run keeps the switch in memory, so nothing stays on the simulator.
         let lockCard = app.buttons["settings.feature.lock_card"]
-        XCTAssertTrue(lockCard.label.hasSuffix("On"), lockCard.label)
+        XCTAssertTrue(wait(for: lockCard, labelEndingWith: "On"), lockCard.label)
         lockCard.tap()
         XCTAssertTrue(app.descendants(matching: .any)["intro.lock_card"].waitForExistence(timeout: 15))
         XCTAssertTrue(wait(for: button, label: "Turn off"))
@@ -63,14 +64,27 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(wait(for: button, label: "Turn on"))
         app.buttons["settings.back"].tap()
         XCTAssertTrue(lockCard.waitForExistence(timeout: 15))
-        XCTAssertTrue(lockCard.label.hasSuffix("Off"), lockCard.label)
+        XCTAssertTrue(wait(for: lockCard, labelEndingWith: "Off"), lockCard.label)
         lockCard.tap()
         XCTAssertTrue(wait(for: button, label: "Turn on"))
         button.tap()
         XCTAssertTrue(wait(for: button, label: "Turn off"))
         app.buttons["settings.back"].tap()
         XCTAssertTrue(lockCard.waitForExistence(timeout: 15))
-        XCTAssertTrue(lockCard.label.hasSuffix("On"), lockCard.label)
+        XCTAssertTrue(wait(for: lockCard, labelEndingWith: "On"), lockCard.label)
+
+        // Widgets (TT-263): the row says how many are placed (none in a fixture run), its page closes with "Got it".
+        let widgets = app.buttons["settings.feature.widgets"]
+        XCTAssertTrue(widgets.waitForExistence(timeout: 15))
+        XCTAssertTrue(wait(for: widgets, labelEndingWith: "None yet"), widgets.label)
+        widgets.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["intro.widgets"].waitForExistence(timeout: 15))
+        let gotIt = app.buttons["intro.button"]
+        XCTAssertTrue(wait(for: gotIt, label: "Got it"))
+        XCTAssertEqual(app.staticTexts["intro.badge"].label, "None yet")
+        gotIt.tap()
+        XCTAssertTrue(gotIt.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(widgets.waitForExistence(timeout: 15))
 
         // The app never asks before an alert is set or the row is tapped (TT-142), so a fresh install reads Off.
         let notifications = app.buttons["settings.notifications"]
@@ -105,6 +119,13 @@ final class SettingsTests: XCTestCase {
         return XCTWaiter.wait(for: [expectation], timeout: 15) == .completed
     }
 
+    /// Waits up to 15 s for a row's label to end with `suffix` (its value, read a moment after the row shows).
+    @MainActor
+    private func wait(for element: XCUIElement, labelEndingWith suffix: String) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH %@", suffix), object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: 15) == .completed
+    }
+
     /// Settings › Testing › Demo trains (D49), in Debug and TestFlight builds: Offline shows the cached timetable with the
     /// Offline status row on Schedule, and the control reads Offline. Launched with the stored choice as an argument, so
     /// nothing is left on the simulator for the next run.
@@ -122,6 +143,8 @@ final class SettingsTests: XCTestCase {
         let testing = app.buttons["settings.testing"]
         XCTAssertTrue(testing.waitForExistence(timeout: 15))
         XCTAssertTrue(testing.label.contains("Offline"), "The Testing row says what is on")
+        // Under the three feature rows (TT-263) the row reaches the tab bar: bring it up first.
+        app.swipeUp()
         testing.tap()
         XCTAssertTrue(app.staticTexts["Demo trains"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["settings.demoTrains.offline"].isSelected)
@@ -144,11 +167,17 @@ final class SettingsTests: XCTestCase {
         addTeardownBlock {
             app.tabBars.buttons["Settings"].tap()
             let testing = app.buttons["settings.testing"]
-            if testing.exists { testing.tap() }
+            if testing.exists {
+                app.swipeUp()
+                testing.tap()
+            }
             let reset = app.buttons["settings.testing.reset"]
             if reset.waitForExistence(timeout: 2), reset.isHittable { reset.tap() }
         }
         app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["settings.testing"].waitForExistence(timeout: 15))
+        // Under the three feature rows (TT-263) the row reaches the tab bar: bring it up first.
+        app.swipeUp()
         app.buttons["settings.testing"].tap()
         let mockTime = app.switches["settings.mockTime"]
         XCTAssertTrue(mockTime.waitForExistence(timeout: 15))

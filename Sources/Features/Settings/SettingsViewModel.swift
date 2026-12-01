@@ -22,8 +22,8 @@ struct DemoPlaceStation: Equatable, Identifiable, Sendable {
 }
 
 /// Settings (TT-105, TT-168, redesigned in TT-262, D134): the film and the features' rows with their pages (Nearest station
-/// first, TT-234, D116; Ride starts by itself and its closed switch, TT-243, D120; the Lock Screen card, TT-264, D136), the
-/// Notifications row, the foot and the Testing page of TestFlight and Debug builds.
+/// first, TT-234, D116; Ride starts by itself and its closed switch, TT-243, D120; the Lock Screen card, TT-264, D136;
+/// Widgets and the placed count, TT-263), the Notifications row, the foot and the Testing page of TestFlight and Debug builds.
 @Observable @MainActor
 final class SettingsViewModel {
     /// Pages on traintimes.ca (TT-151), the foot's links, opened in Safari.
@@ -79,6 +79,11 @@ final class SettingsViewModel {
     private let defaults: UserDefaults
     /// Opens a page of the Settings app or Safari; tests record the page instead.
     private let openSettings: @MainActor (URL) -> Void
+    /// The placed widgets (TT-263): WidgetKit in the app, none in fixture runs; nil (previews, most tests) never reads.
+    private let placedWidgets: (any PlacedWidgetsProviding)?
+    /// How many widgets are placed, on the Home Screen, the Lock Screen and in StandBy: Widgets' row, badge and resting
+    /// rule. nil until the first read; a read WidgetKit could not answer keeps the last count.
+    var placedCount: Int?
     /// Bumped when the location permission, Live Activities in iOS Settings, the stored "off" or Demo place may have
     /// changed. Neither iOS reading is observed, so the features' states read this to be drawn again.
     private var directionReads = 0
@@ -105,6 +110,7 @@ final class SettingsViewModel {
         lockCard: LockCardStore? = nil,
         liveActivitiesEnabled: @escaping @MainActor () -> Bool = { true },
         defaults: UserDefaults = .standard,
+        placedWidgets: (any PlacedWidgetsProviding)? = nil,
         openSettings: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0, options: [:], completionHandler: nil) }
     ) {
         self.haptics = haptics
@@ -126,6 +132,7 @@ final class SettingsViewModel {
         self.lockCard = lockCard
         self.liveActivitiesEnabled = liveActivitiesEnabled
         self.defaults = defaults
+        self.placedWidgets = placedWidgets
         self.openSettings = openSettings
         storedDemoPlace = defaults.string(forKey: DemoPlace.key).flatMap { $0.isEmpty ? nil : $0 }
     }
@@ -489,7 +496,7 @@ final class SettingsViewModel {
     var features: [IntroFeature] { IntroFeature.allCases }
 
     /// A feature's row: On; "Needs your location" while iOS keeps it off (location refused or Precise Location off) and
-    /// the rider did not turn it off; otherwise Off.
+    /// the rider did not turn it off; otherwise Off. Widgets: how many are placed.
     func state(of feature: IntroFeature) -> FeatureState {
         switch feature {
         case .nearestStation:
@@ -504,19 +511,35 @@ final class SettingsViewModel {
             // The rider's "off" first, as the location features' (a card iOS would allow still stays off); then iOS's.
             if lockCard?.isOff == true { return .off }
             return liveActivitiesAllowed ? .on : .offInIOS
+        case .widgets:
+            return .placed(placedCount)
         }
     }
 
-    /// The film rests on the first feature that is not set up (not on), with "Not set up yet · See how"; with every one
-    /// set up, on the first.
+    /// Reads how many widgets are placed (TT-263): each time Settings appears and the app comes back to the front, where a
+    /// widget added or removed meanwhile shows.
+    func refreshPlacedWidgets() async {
+        guard let placedWidgets, let placed = await placedWidgets.widgets() else { return }
+        placedCount = placed.count
+    }
+
+    /// Widgets' "Got it": Tap; the page closes itself.
+    func gotIt() {
+        haptics.play(.introGotIt)
+    }
+
+    /// The film rests on the first feature that is not set up (not on, or no widget placed), with "Not set up yet · See
+    /// how"; with every one set up, on the first.
     var restingFeature: IntroFeature {
-        features.first { state(of: $0) != .on } ?? features[0]
+        features.first { !state(of: $0).isSetUp } ?? features[0]
     }
 
     /// The quiet line under a page's button, as a strings key: what iOS keeps the feature from, that two Not on it turned
     /// Ride starts by itself off (until it is turned on again, TT-243), else that the location stays on the phone; for the
-    /// Lock Screen card, that Live Activities are off in iOS Settings, else that notifications still come (TT-264).
+    /// Lock Screen card, that Live Activities are off in iOS Settings, else that notifications still come (TT-264); for
+    /// Widgets, that Edit Widget changes what one shows.
     func quietLine(for feature: IntroFeature) -> String {
+        if feature == .widgets { return "intro.widgets.line" }
         if feature == .lockCard {
             return state(of: feature) == .offInIOS ? "intro.lock.needs_ios" : "intro.lock.notifications"
         }
@@ -538,6 +561,8 @@ final class SettingsViewModel {
         case .nearestStation: await tapAutoDirection(on)?.value
         case .autoRide: await tapAutoRide(on)?.value
         case .lockCard: tapLockCard(on)
+        // Nothing to turn: Widgets' page has "Got it" (`gotIt()`).
+        case .widgets: return false
         }
         let isOn = state(of: feature) == .on
         if on, !isOn {

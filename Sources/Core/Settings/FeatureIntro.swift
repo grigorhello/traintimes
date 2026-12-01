@@ -1,7 +1,7 @@
 import Foundation
 
 /// A feature Settings introduces with its own page and a slide in the film (TT-262, D134). The raw value is the analytics
-/// name (`feature_intro_opened`'s `feature`); TT-263 adds Widgets, and TT-264 added the Lock Screen card. The code keeps the old
+/// name (`feature_intro_opened`'s `feature`); TT-263 added Widgets and TT-264 the Lock Screen card. The code keeps the old
 /// names (`auto_direction`, `auto_ride` in `setting_changed`); riders read "Nearest station first" and "Ride starts by
 /// itself".
 enum IntroFeature: String, CaseIterable, Hashable, Sendable {
@@ -12,20 +12,38 @@ enum IntroFeature: String, CaseIterable, Hashable, Sendable {
     /// The Live Activity on the Lock Screen and in the Dynamic Island, the alerted train's countdown and the ride (TT-264,
     /// D136).
     case lockCard = "lock_card"
+    /// The Home and Lock Screen widgets (TT-263): how to add one, and how many are placed.
+    case widgets
 }
 
-/// What a feature's row says: "On", "Off", "Needs your location" or, for the Lock Screen card, "Off in iOS Settings".
+/// What a feature's row says: "On", "Off" or "Needs your location"; for the Lock Screen card "Off in iOS Settings"; for
+/// Widgets "2 placed" or "None yet".
 enum FeatureState: Equatable, Sendable {
     case on, off, needsLocation
     /// Live Activities are turned off for the app in iOS Settings (TT-264).
     case offInIOS
+    /// Widgets (TT-263): how many are placed; nil until WidgetKit has said, when the row shows nothing.
+    case placed(Int?)
 
-    var wordKey: String {
+    var word: String {
         switch self {
-        case .on: "settings.state.on"
-        case .off: "settings.state.off"
-        case .needsLocation: "settings.state.needs_location"
-        case .offInIOS: "settings.state.off_in_ios"
+        case .on: String(localized: "settings.state.on")
+        case .off: String(localized: "settings.state.off")
+        case .needsLocation: String(localized: "settings.state.needs_location")
+        case .offInIOS: String(localized: "settings.state.off_in_ios")
+        case .placed(.none): ""
+        case .placed(.some(0)): String(localized: "settings.widgets.none")
+        case .placed(let count?): String(format: String(localized: "settings.widgets.placed"), count)
+        }
+    }
+
+    /// The film rests on a feature that is not set up: anything but On, and Widgets with none placed. A count WidgetKit
+    /// has not given counts as set up, so the film never rests on what it cannot tell.
+    var isSetUp: Bool {
+        switch self {
+        case .on: true
+        case .off, .needsLocation, .offInIOS: false
+        case .placed(let count): count.map { $0 > 0 } ?? true
         }
     }
 }

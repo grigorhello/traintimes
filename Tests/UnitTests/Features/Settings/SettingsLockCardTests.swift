@@ -37,14 +37,14 @@ final class SettingsLockCardTests: XCTestCase {
         let enabled = ActiveSwitch()
         enabled.isActive = true
         let model = makeModel(store, enabledInIOS: { enabled.isActive })
-        XCTAssertEqual(model.features, [.nearestStation, .autoRide, .lockCard])
+        XCTAssertEqual(model.features, [.nearestStation, .autoRide, .lockCard, .widgets])
         XCTAssertEqual(model.state(of: .autoRide), .on, "location and Precise Location: the other two read on")
         XCTAssertEqual(model.state(of: .lockCard), .on)
         XCTAssertEqual(model.quietLine(for: .lockCard), "intro.lock.notifications")
 
         enabled.isActive = false
         XCTAssertEqual(model.state(of: .lockCard), .offInIOS)
-        XCTAssertEqual(FeatureState.offInIOS.wordKey, "settings.state.off_in_ios")
+        XCTAssertEqual(FeatureState.offInIOS.word, "Off in iOS Settings")
         XCTAssertEqual(model.quietLine(for: .lockCard), "intro.lock.needs_ios")
 
         store.isOff = true

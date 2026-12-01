@@ -369,10 +369,11 @@ final class RideLiveActivity: RideActivityFollowing {
     }
 
     /// What a pass with the Lock Screen card off does and remembers (TT-264, D136): every card showing ends, and turning
-    /// the switch on again brings back none of them. The ride running whose card it ended keeps its "started" mark, and the
-    /// trains of the departure cards it ended count as started, so the app starts neither again (the server follows none of
-    /// them either). A train or a ride that had no card while the switch was off gets one when it is turned on again, as at
-    /// the start of its window.
+    /// the switch on again while the app runs brings back none of them, as a card the rider swiped away stays away. The ride
+    /// running whose card it ended keeps its "started" mark, and the trains of the departure cards it ended count as
+    /// started, so the app starts neither again (the server follows none of them either: their tokens went at the switch).
+    /// A train or a ride that had no card while the switch was off gets one when it is turned on again, as at the start of
+    /// its window; so does an ended one after a relaunch, as a swiped-away card does.
     struct OffPass: Equatable {
         var ends: [Ride]
         var startedRide: Ride?
@@ -556,14 +557,20 @@ final class RideLiveActivity: RideActivityFollowing {
            activity.content.state.isDeparture, Self.isShowing(activity.activityState) {
             departureArrived?(Ride(activity.attributes))
         }
+        // The Lock Screen card is off (TT-264): a card whose push-to-start was already on its way ends at once, also in the
+        // background wake iOS gives the app for it, where no other pass may come before the app is in front again.
+        if cardsOff() {
+            sync()
+            return
+        }
         Task { [weak self] in
             await Self.pushTokens(of: id) { [weak self] token in await self?.received(token: token, of: id) }
         }
     }
 
     /// A departure activity's update token goes to the server; a ride's is not needed (the app updates the ride). None while
-    /// the Lock Screen card is off (TT-264): a card whose push-to-start was already on its way is ended at the next pass,
-    /// and a token the server kept would have it push to that dead card once the card is on again.
+    /// the Lock Screen card is off (TT-264): a card whose push-to-start was already on its way is ended as it arrives, and a
+    /// token the server kept would have it push to that dead card once the card is on again.
     private func received(token: String, of id: String) async {
         guard !cardsOff(), let activity = Activity<RideActivityAttributes>.activities.first(where: { $0.id == id }),
               activity.content.state.isDeparture else { return }

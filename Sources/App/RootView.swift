@@ -154,7 +154,7 @@ struct RootView: View {
                 route: { [weak schedule] in schedule?.route }, autoRideCheck: { [weak onBoard] in onBoard?.autoRideCheck },
                 wrongTrainCheck: { [weak wrongTrainCheck] in wrongTrainCheck?.lastCheck },
                 // Live Activities in iOS Settings, read where the app has a Live Activity (not in fixture runs).
-                lockCard: lockCard, liveActivitiesEnabled: liveActivity == nil ? { true } : { RideLiveActivity.enabledInIOS }
+                lockCard: lockCard, liveActivitiesEnabled: { [readsIOS = liveActivity != nil] in readsIOS ? RideLiveActivity.enabledInIOS : true }
             )
         )
         _lockCard = State(initialValue: lockCard)

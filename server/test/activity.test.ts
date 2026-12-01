@@ -972,6 +972,19 @@ describe('the Lock Screen card switched off (TT-264)', () => {
     assert.deepEqual(await cycle('6:46:00'), []);
   });
 
+  test('off after the card asked with its alert: the question never goes again as the notification', async () => {
+    await setUp();
+    await cycle('6:43:00');
+    await report({ token: ACTIVITY_TOKEN });
+    const [asking] = await cycle('7:13:30');
+    assert.deepEqual(asking.alert, ASK_ALERT, 'The question on the card, with its buzz');
+    assert.equal((await switchCard(false)).status, 204);
+    assert.deepEqual(await activity(), { token: null, state: 'notified' }, 'Marked as asked');
+    assert.deepEqual(await cycle('7:14:30'), [], 'Nothing to the ended card');
+    assert.deepEqual(await cycle('7:16:30'), []);
+    assert.equal(questions(), 0, 'No second question as a notification');
+  });
+
   test('a token that comes after the switch (a start already on its way) is never pushed to', async () => {
     await setUp();
     await switchCard(false);

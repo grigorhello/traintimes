@@ -24,7 +24,8 @@ final class SettingsLockCardTests: XCTestCase {
     ) -> SettingsViewModel {
         SettingsViewModel(
             settings: AppSettings(defaults: .ephemeral()), permissions: FakeNotificationPermission(.allowed),
-            appInfo: AppInfo(version: "1.0", build: "169"), showsTesting: true, haptics: haptics,
+            appInfo: AppInfo(version: "1.0", build: "169"), showsTesting: true, autoRideStore: AutoRideStore(defaults: .ephemeral()),
+            haptics: haptics,
             direction: FakeDirectionLocation(), directionStore: DirectionStore(defaults: nil),
             lockCard: store, liveActivitiesEnabled: enabledInIOS, defaults: .ephemeral(),
             openSettings: { [weak self] url in self?.opened.append(url) }
@@ -37,6 +38,7 @@ final class SettingsLockCardTests: XCTestCase {
         enabled.isActive = true
         let model = makeModel(store, enabledInIOS: { enabled.isActive })
         XCTAssertEqual(model.features, [.nearestStation, .autoRide, .lockCard])
+        XCTAssertEqual(model.state(of: .autoRide), .on, "location and Precise Location: the other two read on")
         XCTAssertEqual(model.state(of: .lockCard), .on)
         XCTAssertEqual(model.quietLine(for: .lockCard), "intro.lock.notifications")
 

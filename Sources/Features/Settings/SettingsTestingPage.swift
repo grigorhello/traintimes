@@ -12,6 +12,7 @@ struct SettingsTestingPage: View {
     @Environment(\.feedbackNudge) private var feedbackNudge
     /// "Play on Schedule" was tapped: the Feedback button asks on the next still Schedule (TT-228).
     @State private var nudgeQueued = false
+    @State private var introQueued = false
 
     var body: some View {
         SettingsPageScaffold(
@@ -296,6 +297,7 @@ struct SettingsTestingPage: View {
         VStack(alignment: .leading, spacing: TTSpace.s2) {
             header("settings.demo_place")
             demoPlaceCard
+            firstTurnIntroCard
             lastLook
             lastWrong
         }
@@ -314,6 +316,26 @@ struct SettingsTestingPage: View {
                     .padding(.horizontal, 2)
             }
             .padding(TTSpace.s3)
+        }
+    }
+
+    /// First-turn intro (TT-265, D135): the next turn by itself brings Nearest station first's sheet again, seen or not.
+    private var firstTurnIntroCard: some View {
+        SettingsCard {
+            Button {
+                viewModel.showFirstTurnIntroNext()
+                introQueued = true
+            } label: {
+                SettingsRow(title: "settings.first_turn_intro") {
+                    Text(introQueued ? LocalizedStringKey("settings.first_turn_intro.queued") : "settings.first_turn_intro.play")
+                        .font(TTFont.body)
+                        .foregroundStyle(introQueued ? TTColor.inkSecondary : TTColor.accent)
+                }
+            }
+            .buttonStyle(SettingsRowButtonStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("settings.firstTurnIntro")
         }
     }
 

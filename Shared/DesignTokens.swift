@@ -27,6 +27,9 @@ enum TTColor {
     /// The frosted tint over the timetable while the station picker is open (TT-161, D54): #E2E6EE at 62 % in light,
     /// #0C111B at 40 % in dark, over `.regularMaterial`.
     static let veil = Color("Veil")
+    /// The dim under the first turn's sheet (TT-265, D135), with the route card kept bright above it: #111827 at 32 % in
+    /// light, black at 56 % in dark, the canvas's theme scrim.
+    static let scrim = Color("Scrim")
     /// The alert capsule's glass (TT-191, D71), denser than the tab bar's: white at 88 % in light, #283040 at 86 % in dark.
     static let capsuleGlass = Color("CapsuleGlass")
     /// The capsule's action pill: ink at 7 % in light, white at 13 % in dark.
@@ -117,6 +120,10 @@ enum TTFont {
     static let introDetail = Font.system(size: 16, weight: .regular)                          // the line under it
     static let introBadge = Font.system(size: 12, weight: .semibold)                          // the "On" badge beside the name
     static let introClock = Font.system(size: 52, weight: .light)                             // the Lock Screen's clock in a scene
+    static let introSheetTitle = Font.system(size: 22, weight: .bold)                         // the first turn's sheet: "Nearest station first" (TT-265, D135)
+    static let introPill = Font.system(size: 15, weight: .bold)                               // a station's pill on its stage, "Union closest"
+    static let introCardName = Font.system(size: 18, weight: .semibold)                       // a name on the stage's route card
+    static let autoMark = Font.system(size: 7.5, weight: .heavy)                              // "AUTO" under the swap button's arrows
     static let filmName = Font.system(size: 16, weight: .semibold)                            // the film's feature name on Settings
     static let footName = Font.system(size: 15, weight: .semibold)                            // "Train Times" in Settings' foot
     static let introMini = Font.system(size: 11, weight: .semibold)                           // the small widget's words in the Widgets scene (TT-263)

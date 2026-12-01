@@ -300,6 +300,13 @@ final class ScheduleViewModel {
         return departures.first { $0.isUsable && !$0.hasLeft(at: now) }?.id
     }
 
+    /// That train, for the first turn's sheet (TT-265, D135): its line under the button, and whether it leaves too soon
+    /// for the sheet.
+    var nextTrain: Departure? {
+        guard let next = nextDepartureId else { return nil }
+        return departures.first { $0.id == next }
+    }
+
     /// The timeline cards in departure order, times from the one formatter the view passes in.
     /// `riding`: the train a ride runs on (`OnBoard.riddenTrain`, TT-256, D130); its card is marked "You’re on board" with the
     /// ride's arrival, only on Today and only where Schedule's route is the ride's two stations.
@@ -744,7 +751,8 @@ final class ScheduleViewModel {
     func swap() async {
         guard let route else { return }
         haptics.play(.swap)
-        Analytics.track(.routeSwapped)
+        // What Nearest station first stood at, read before the swap holds the route (TT-265, D135).
+        Analytics.track(.routeSwapped(auto: choices?.swapAuto))
         let swapped = Route(from: route.to, to: route.from, line: route.line)
         self.route = swapped
         if marksFrom { marksFrom = false }

@@ -22,18 +22,22 @@ enum LaunchArguments {
     static let noDirectionChoice = ["-direction.byHand", ""]
     /// The rider has not turned Automatic direction off.
     static let noDirectionOff = ["-direction.off", ""]
-    /// The one-time strip was never answered (TT-236), so the first turn shows it.
+    /// TT-236's one-time strip was never answered, so the first turn may bring the first turn's sheet (TT-265).
     static let noDirectionStrip = ["-direction.stripAnswered", ""]
+    /// The first turn's sheet was never seen (TT-265, D135), so the first turn by itself brings it.
+    static let noDirectionIntro = ["-direction.introSeen", ""]
+    /// The swap button has not earned AUTO yet (TT-265), so the first turn earns it.
+    static let noDirectionMark = ["-direction.marked", ""]
     /// No turns counted yet (TT-236), so a turn shows "Now from …".
     static let noDirectionTurns = ["-direction.turns", ""]
-    /// No automatic ride strip due (TT-243), whatever an earlier test's ride left, so it never takes Automatic direction's
-    /// strip's place.
+    /// No automatic ride strip due (TT-243), whatever an earlier test's ride left.
     static let noAutoRideStripDue = ["-autoRide.stripDue", ""]
     /// Nothing holds Automatic direction back: no Undo hour, no choice by hand and no "off", whatever an earlier run left,
-    /// with the strip unanswered and no turns counted (and no automatic ride strip before it). A test that checks the Undo
-    /// hour relaunches without `noDirectionUndo`, and one that checks the strip's answer without `noDirectionStrip`.
+    /// with the first turn's sheet never seen, AUTO not earned and no turns counted (and no automatic ride strip). A test
+    /// that checks the Undo hour relaunches without `noDirectionUndo`, and one that checks the sheet is seen for good
+    /// without `noDirectionIntro`.
     static let noDirectionHolds = noDirectionUndo + noDirectionChoice + noDirectionOff + noDirectionStrip + noDirectionTurns
-        + noAutoRideStripDue
+        + noDirectionIntro + noDirectionMark + noAutoRideStripDue
 
     /// The automatic ride's one-time strip was never answered (TT-243, D120).
     static let noAutoRideStrip = ["-autoRide.stripAnswered", ""]

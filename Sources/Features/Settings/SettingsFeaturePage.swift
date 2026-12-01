@@ -1,25 +1,33 @@
 import SwiftUI
 
-/// One visit to a feature's page (TT-262, D134): the steps' player, what the button did last, and the two events,
-/// `feature_intro_opened` when the page shows and `feature_intro_closed` when it goes.
+/// One visit to a feature's page (TT-262, D134), or to the first turn's sheet (TT-265, D135): the steps' player, what the
+/// button did last, and the two events, `feature_intro_opened` when the page shows and `feature_intro_closed` when it goes.
 @Observable @MainActor
 final class FeatureIntroSession {
     let feature: IntroFeature
     let source: IntroSource
     var steps: IntroSteps
-    private(set) var outcome: IntroOutcome = .back
+    /// What `feature_intro_closed` says if nothing else happens: `back` on a page, `dismissed` on the sheet.
+    private(set) var outcome: IntroOutcome
+    private let loops: Bool
     /// Grows each time iOS keeps the feature off, so the quiet line shakes.
     private(set) var refusals = 0
     private let now: @MainActor () -> Date
     private var openedAt: Date?
     private var closed = false
 
-    /// `step` is where the page opens (snapshots draw each one); a visit starts at the first.
-    init(feature: IntroFeature, source: IntroSource, step: Int = 0, now: @escaping @MainActor () -> Date = { Date() }) {
+    /// `step` is where the page opens (snapshots draw each one); a visit starts at the first. The sheet's steps play once
+    /// (`loops` false).
+    init(
+        feature: IntroFeature, source: IntroSource, step: Int = 0, loops: Bool = true, outcome: IntroOutcome = .back,
+        now: @escaping @MainActor () -> Date = { Date() }
+    ) {
         self.feature = feature
         self.source = source
+        self.loops = loops
+        self.outcome = outcome
         self.now = now
-        steps = IntroSteps(step: step, landedAt: now(), plays: false)
+        steps = IntroSteps(step: step, landedAt: now(), plays: false, loops: loops)
     }
 
     /// The page landed: its steps start 300 ms later where they play (not under Reduce Motion or in snapshots), and the
@@ -28,7 +36,7 @@ final class FeatureIntroSession {
         guard openedAt == nil else { return }
         let landedAt = now()
         openedAt = landedAt
-        steps = IntroSteps(step: steps.anchorStep, landedAt: landedAt, plays: plays)
+        steps = IntroSteps(step: steps.anchorStep, landedAt: landedAt, plays: plays, loops: loops)
         Analytics.track(.featureIntroOpened(feature, source: source, placed: feature == .widgets ? placed : nil))
     }
 
@@ -41,7 +49,8 @@ final class FeatureIntroSession {
         }
     }
 
-    /// "Got it" on a page with nothing to turn on (Widgets, TT-263), just before the page goes.
+    /// "Got it" on a page with nothing to turn on (Widgets, TT-263), just before the page goes, and the first turn's
+    /// sheet's Got it (TT-265).
     func gotIt() {
         outcome = .gotIt
     }
@@ -147,7 +156,7 @@ struct SettingsFeaturePage: View {
             onBack: { dismiss() },
             scene: { step, progress in
                 switch feature {
-                case .nearestStation: NearestStationScene(step: step, progress: progress)
+                case .nearestStation: NearestStationScene(step: step, progress: progress, stations: viewModel.introStations)
                 case .autoRide: RideStartsScene(step: step, progress: progress)
                 case .lockCard: LockCardScene(step: step, progress: progress)
                 case .widgets: WidgetsScene(step: step, progress: progress)

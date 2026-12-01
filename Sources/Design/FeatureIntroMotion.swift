@@ -17,7 +17,8 @@ private enum IntroHost {
 
 /// The three-step page's player: 3 s a step, looping, from 300 ms after the page lands. A tap moves a step at once (the
 /// same 200 ms cross-fade), a hold pauses the scene and the bar. With `plays` false (Reduce Motion, snapshots) nothing moves
-/// by itself and each step is its last frame, moved by tap.
+/// by itself and each step is its last frame, moved by tap. With `loops` false (the first turn's sheet, TT-265, D135) the
+/// last step plays once and rests on its last frame, and the right half never goes round to the first.
 struct IntroSteps: Equatable, Sendable {
     static let stepLength: TimeInterval = 3
     static let startDelay: TimeInterval = 0.3
@@ -35,6 +36,7 @@ struct IntroSteps: Equatable, Sendable {
 
     let count: Int
     let plays: Bool
+    let loops: Bool
     /// The step the current run started from, and when it started (the landing plus the delay, or the last tap).
     private(set) var anchorStep: Int
     private(set) var anchor: Date
@@ -46,9 +48,10 @@ struct IntroSteps: Equatable, Sendable {
     private(set) var byHand = false
     private var seen: Set<Int>
 
-    init(count: Int = 3, step: Int = 0, landedAt: Date, plays: Bool) {
+    init(count: Int = 3, step: Int = 0, landedAt: Date, plays: Bool, loops: Bool = true) {
         self.count = count
         self.plays = plays
+        self.loops = loops
         anchorStep = min(max(step, 0), count - 1)
         anchor = landedAt.addingTimeInterval(plays ? Self.startDelay : 0)
         seen = [anchorStep]
@@ -61,6 +64,9 @@ struct IntroSteps: Equatable, Sendable {
         let elapsed = max(0, (pausedAt ?? now).timeIntervalSince(anchor))
         let whole = Int(elapsed / Self.stepLength)
         let into = elapsed - Double(whole) * Self.stepLength
+        if !loops, anchorStep + whole >= count {
+            return Position(step: count - 1, progress: 1, previous: nil, fadeIn: 1)
+        }
         let step = (anchorStep + whole) % count
         let previous: Int? = whole == 0 ? movedFrom : (step - 1 + count) % count
         guard let previous, into < Self.fade else {
@@ -69,15 +75,20 @@ struct IntroSteps: Equatable, Sendable {
         return Position(step: step, progress: into / Self.stepLength, previous: previous, fadeIn: into / Self.fade)
     }
 
-    /// The right half: the next step, from its start (the last one goes round to the first).
-    mutating func next(at now: Date) { move(to: (position(at: now).step + 1) % count, at: now) }
+    /// The right half: the next step, from its start (the last one goes round to the first, or plays again when the
+    /// steps do not loop).
+    mutating func next(at now: Date) {
+        let step = position(at: now).step
+        move(to: loops ? (step + 1) % count : min(step + 1, count - 1), at: now)
+    }
 
     /// The left half: the step before, or the first again from its start.
     mutating func previous(at now: Date) { move(to: max(0, position(at: now).step - 1), at: now) }
 
     private mutating func move(to step: Int, at now: Date) {
         seen.formUnion(played(at: now))
-        movedFrom = plays ? position(at: now).step : nil
+        let from = position(at: now).step
+        movedFrom = plays && from != step ? from : nil
         anchorStep = step
         anchor = now
         if pausedAt != nil { pausedAt = now }
@@ -104,7 +115,7 @@ struct IntroSteps: Equatable, Sendable {
         guard plays else { return [anchorStep] }
         let elapsed = max(0, (pausedAt ?? now).timeIntervalSince(anchor))
         let shown = min(count, Int(elapsed / Self.stepLength) + 1)
-        return Set((0 ..< shown).map { (anchorStep + $0) % count })
+        return Set((0 ..< shown).map { loops ? (anchorStep + $0) % count : min(anchorStep + $0, count - 1) })
     }
 }
 

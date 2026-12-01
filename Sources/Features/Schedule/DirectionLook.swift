@@ -18,6 +18,12 @@ enum RouteChoice: Sendable {
 protocol RouteChoiceFollowing: AnyObject {
     /// `route` shows on Schedule now, chosen by `choice`.
     func chose(_ route: Route, by choice: RouteChoice)
+    /// What Nearest station first stands at as the rider swaps by hand, for `route_swapped` (TT-265, D135).
+    var swapAuto: SwapAuto? { get }
+}
+
+extension RouteChoiceFollowing {
+    var swapAuto: SwapAuto? { nil }
 }
 
 /// Who turns the route without the swap button (TT-235, D116).
@@ -35,6 +41,9 @@ enum RouteTurnKind: Sendable {
 protocol RouteTurning: AnyObject {
     var route: Route? { get }
     var isToday: Bool { get }
+    /// Today's next usable train on the route that shows (TT-265, D135): the first turn's sheet names it, and stays away
+    /// when it leaves within 3 min.
+    var nextTrain: Departure? { get }
     /// Turns the route round with no haptic and no event (`ScheduleViewModel.turn(_:while:)`). The other direction's
     /// trains are read first, while the old ones show; `stillMay` is asked once they are in, right before the route turns
     /// in that same step, and false leaves everything as it is. False when nothing turned.
@@ -143,9 +152,12 @@ final class DirectionCapsuleModel {
 /// with no reading. The rider's own choice wins: a route chosen by hand is kept until the app has been out of view for
 /// more than 10 min, and Undo holds for an hour.
 ///
-/// Part 3 (TT-236): the first turn the app makes at an open or a return, or a first Switch, brings the one-time strip
-/// (`showsStrip`, under the day strip in the ride strip's slot) until it is answered; "Now from …" shows on the app's first
-/// 8 turns only (`DirectionRule.capsuleTurns`), and on every turn with Reduce Motion on.
+/// "Now from …" shows on the app's first 8 turns only (`DirectionRule.capsuleTurns`, TT-236), and on every turn with Reduce
+/// Motion on. The first turn (a look's, a ride's proof, or a first Switch) brings the first-turn sheet instead (TT-265, D135: `intro`,
+/// which replaced TT-236's one-time strip): the switch button's AUTO lands 300 ms after the names, the sheet 250 ms later,
+/// both counted from the lift under the splash; a touch before it, something over Schedule, Nearest station first off or a
+/// next train leaving within 3 min keep it for the next turn and show "Now from …" instead, which otherwise rises as the
+/// sheet goes. From the first turn on, the button carries AUTO while nothing the rider chose holds the route (`showsMark`).
 ///
 /// A visit is a cold start or a return from the background, until the next background. `ScheduleView` passes its `Scene`
 /// on every change (`update(_:)`), its touches (`touched()`) and the background (`wentToBackground()`), and awaits
@@ -184,9 +196,17 @@ final class DirectionLook: RouteChoiceFollowing {
     private(set) var lastLook: LastLook?
     /// A look is running: Schedule listens for a tap on itself meanwhile.
     private(set) var isLooking = false
-    /// The one-time strip is up (TT-236): "Automatic direction is on" with OK and Turn off, in the ride strip's slot,
-    /// until it is answered. Kept for the run; the phone stores only whether it was answered.
-    private(set) var showsStrip = false
+    /// The first turn's sheet (TT-265, D135), up from `introDelay` after the first turn by itself until Got it, a swipe
+    /// down or a tap outside it.
+    private(set) var intro: DirectionIntro?
+    /// The first turn is made and its sheet is on its way: Schedule listens for a tap on itself, which shows "Now from …"
+    /// instead.
+    private(set) var awaitsIntro = false
+    /// The switch button carries AUTO (TT-265, D135): Nearest station first reads on, the app has turned the route by
+    /// itself once, and neither the hand hold nor the Undo hour keeps the route.
+    private(set) var showsMark = false
+    /// Bumped when the first turn's mark lands, so the button pops it once.
+    private(set) var markPops = 0
 
     private let schedule: any RouteTurning
     private let location: any DirectionLocating
@@ -199,7 +219,9 @@ final class DirectionLook: RouteChoiceFollowing {
     private let quick: Duration
     private let limit: Duration
     private let capsuleDelay: Duration
-    private let stripDelay: Duration
+    private let markDelay: Duration
+    private let introDelay: Duration
+    private let liftFade: Duration
     private let playsSplash: Bool
 
     @ObservationIgnored private var scene = Scene()
@@ -230,8 +252,23 @@ final class DirectionLook: RouteChoiceFollowing {
     @ObservationIgnored private var turning: Turning?
     @ObservationIgnored private var turnings = 0
     @ObservationIgnored private var turningTimer: Task<Void, Never>?
-    /// The strip, on its way in as the names land.
-    @ObservationIgnored private var stripTask: Task<Void, Never>?
+    /// The first turn's mark and sheet on their way (TT-265).
+    @ObservationIgnored private var markTask: Task<Void, Never>?
+    @ObservationIgnored private var riseTask: Task<Void, Never>?
+    /// The first turn's mark waits to land 300 ms after the names.
+    @ObservationIgnored private var markWaits = false
+    /// The mark and the sheet wait for the splash to lift.
+    @ObservationIgnored private var followsLift = false
+    /// The route the first turn left on, while its sheet is on its way or up, and what the sheet shows of it.
+    @ObservationIgnored private var introRoute: Route?
+    @ObservationIgnored private var introKm: Int?
+    /// The other station's distance read from the station list, for a turn with no reading (a ride's proof, Switch).
+    @ObservationIgnored private var kmTask: Task<Void, Never>?
+    /// "Now from …" rises as the sheet goes (the turn was among the first 8, or Reduce Motion is on).
+    @ObservationIgnored private var introShowsCapsule = false
+    /// The sheet comes with the next turn by itself even when seen (Settings › Testing).
+    @ObservationIgnored private var introForced = false
+    @ObservationIgnored private var intros = 0
 
     /// A turn that waits for its trains.
     private struct Turning {
@@ -239,8 +276,8 @@ final class DirectionLook: RouteChoiceFollowing {
         let route: Route
         /// Decided under the splash: the trains have until it lifts. Otherwise the rest of the 1 s.
         let underSplash: Bool
-        /// A ride's proof: no strip with it (TT-236).
-        let isProof: Bool
+        /// The two stations' places, for the sheet's distance; none with a ride's proof.
+        let ends: DirectionRule.Ends?
         /// Device time, for `LastLook.waited`.
         let startedAt: Date
     }
@@ -261,17 +298,19 @@ final class DirectionLook: RouteChoiceFollowing {
     }
 
     /// `track`: the track between the route's two stations for the train check, nil where there is none (fixture runs).
-    /// `quick`, `limit` and `capsuleDelay` are the rule's times; tests shorten them. `stripDelay` is when the one-time strip
-    /// comes after a turn that is not under the splash: as the names land (TT-236). `playsSplash` is whether a cold start
-    /// plays the launch splash: where it does not, a cold start follows the coming-back rule.
+    /// `quick`, `limit` and `capsuleDelay` are the rule's times; tests shorten them. `markDelay` and `introDelay` are when
+    /// the first turn's AUTO and sheet come (TT-265, D135: 300 ms after the names land, then 250 ms more), from the turn or,
+    /// under the splash, from the lift plus `liftFade` (when the names start to trade there). `playsSplash` is whether a cold
+    /// start plays the launch splash: where it does not, a cold start follows the coming-back rule.
     init(
         schedule: any RouteTurning, location: any DirectionLocating, stations: any StationRepository, store: DirectionStore,
         clock: any AppClock, ride: (any DirectionRideSource)? = nil,
         track: @escaping @Sendable (Route, ServiceDay) async -> DirectionRule.Track? = { _, _ in nil },
         capsule: DirectionCapsuleModel = DirectionCapsuleModel(), haptics: any HapticPlaying = TTHaptics.shared,
         quick: Duration = DirectionRule.quick, limit: Duration = DirectionRule.limit,
-        capsuleDelay: Duration = .milliseconds(1000), stripDelay: Duration = .seconds(SwapMotion.restTime),
-        playsSplash: Bool = LaunchMotion.plays
+        capsuleDelay: Duration = .milliseconds(1000), markDelay: Duration = .seconds(SwapMotion.restTime + 0.3),
+        introDelay: Duration = .seconds(SwapMotion.restTime + 0.55),
+        liftFade: Duration = .seconds(LaunchMotion.timing.markFadeDuration), playsSplash: Bool = LaunchMotion.plays
     ) {
         self.schedule = schedule
         self.location = location
@@ -285,13 +324,27 @@ final class DirectionLook: RouteChoiceFollowing {
         self.quick = quick
         self.limit = limit
         self.capsuleDelay = capsuleDelay
-        self.stripDelay = stripDelay
+        self.markDelay = markDelay
+        self.introDelay = introDelay
+        self.liftFade = liftFade
         self.playsSplash = playsSplash
         hadRoute = schedule.route != nil
+        refreshMark()
     }
 
     /// Automatic direction reads on: location allowed with Precise Location, unless the rider turned it off.
     var isOn: Bool { location.readsOn(store) }
+
+    /// Schedule listens for a tap on itself: a look runs, or the first turn's sheet is on its way.
+    var listensForTouch: Bool { isLooking || awaitsIntro }
+
+    /// `route_swapped`'s `auto` (TT-265, D135): off, held by the rider's own choice, or on.
+    var swapAuto: SwapAuto? {
+        guard isOn else { return .off }
+        let now = clock.now
+        let undone = schedule.route.map { store.holdsUndo(for: $0, at: now) } ?? false
+        return store.holdsChoice(at: now) || undone ? .held : .on
+    }
 
     // MARK: Schedule's side
 
@@ -319,8 +372,11 @@ final class DirectionLook: RouteChoiceFollowing {
                 pendingCapsule = nil
                 showSoon(kind)
             }
+            if followsLift { startFollowing(lead: liftFade) }
         }
-        followSettingForStrip()
+        // The sheet goes with the setting, and under anything the app puts over Schedule (a notification's Trip details).
+        if !isOn || (intro != nil && !scene.isInFront) { dropIntro() }
+        refreshMark()
         guard scene.isActive else {
             if run != nil { finish(.nothing(.left)) }
             dropTurning()
@@ -337,6 +393,8 @@ final class DirectionLook: RouteChoiceFollowing {
 
     /// A drag or a tap on Schedule itself, or a day tapped: the rider is reading, so an answer from here on asks.
     func touched() {
+        // The first turn's sheet was on its way: the rider is reading, so "Now from …" shows instead (TT-265).
+        if awaitsIntro { skipIntro() }
         // The trains for a turn are still being read (a drag or a day tap; the read takes a moment only, so Schedule does
         // not listen for plain taps then): the rider is reading the old ones, so the capsule asks.
         if let turning { return turnIsLate(turning.id) }
@@ -352,6 +410,7 @@ final class DirectionLook: RouteChoiceFollowing {
         store.leftView(at: clock.now)
         if run != nil { finish(.nothing(.left)) }
         dropTurning()
+        dropIntro()
         capsuleTask?.cancel()
         pendingCapsule = nil
         capsule.dismiss()
@@ -385,98 +444,222 @@ final class DirectionLook: RouteChoiceFollowing {
         store.startUndoHour(for: route, at: clock.now)
         capsule.show(.kept)
         _ = await schedule.turn(.undone) { true }
+        refreshMark()
     }
 
-    /// The asking capsule's Switch: the route turns, with no capsule after.
+    /// The asking capsule's Switch: the route turns, with no capsule after. A first one earns the button's AUTO, which
+    /// lands with the names, and brings the first turn's sheet when it was never seen (TT-265, D135), with no capsule as it
+    /// goes.
     func switchRoute() async {
         guard case .asks = capsule.shown?.kind else { return }
         haptics.play(.swap)
         capsule.dismiss()
-        // A first Switch brings the one-time strip; it is not counted (it shows no "Now from …"). It is offered in the step
-        // the route turns in, so it lands with the names, not after the new trains' live status is read.
-        _ = await schedule.turn(.switched, while: {
-            offerStrip()
-            return true
-        })
+        let earns = !store.hasMark
+        guard await schedule.turn(.switched, while: { true }) else { return }
+        if offersIntro, let route = schedule.route {
+            follow(earnsMark: earns, intro: route)
+        } else if earns {
+            follow(earnsMark: true, intro: nil)
+        }
     }
 
-    // MARK: The one-time strip (TT-236)
+    // MARK: The first turn's sheet and the AUTO mark (TT-265, D135)
 
-    /// The strip's OK: it closes for good.
-    func stripOK() {
-        guard showsStrip else { return }
-        haptics.play(.undo)
-        answerStrip()
+    /// The sheet's Got it (`gotIt`), or a swipe down or a tap outside it: seen for good, Tap, and "Now from …" with Undo
+    /// rises at once.
+    func closeIntro(gotIt: Bool) {
+        guard let intro else { return }
+        if gotIt { intro.session.gotIt() }
+        haptics.play(.introDone)
+        endIntro(intro, showsCapsule: true)
     }
 
-    /// The strip's Turn off: only the setting goes off, as in Settings, with the same event; the route stays as it is, and
-    /// Undo on the capsule or the swap button puts it back.
-    func stripTurnOff() {
-        guard showsStrip else { return }
-        haptics.play(.undo)
-        answerStrip()
-        let was = isOn
-        store.isOff = true
-        // No property says where: a Turn off on the strip would say that a first turn just happened.
-        if was { Analytics.track(.settingChanged("auto_direction", value: "off")) }
+    /// A tap on the sheet's stage moved a step: Tick.
+    func introStepped() {
+        haptics.play(.introStep)
     }
 
-    /// The rider turned the switch off in Settings: an unanswered strip goes and counts as answered.
+    /// Settings › Testing: the next turn by itself brings the sheet again, seen or not.
+    func showIntroNext() {
+        introForced = true
+    }
+
+    /// Snapshots: the sheet up at once over `route`, as a turn leaves it.
+    func showIntro(_ intro: DirectionIntro, over route: Route) {
+        introRoute = route
+        self.intro = intro
+    }
+
+    /// The rider turned the switch off in Settings: a sheet on its way goes, and so does AUTO.
     func turnedOffInSettings() {
-        guard showsStrip || stripTask != nil else { return }
-        answerStrip()
+        dropIntro()
+        refreshMark()
     }
 
-    /// Puts the strip up as a first turn does, with no wait. A turn calls it through `offerStrip(now:)`; snapshots call
-    /// it directly.
-    func showStrip() {
-        stripTask?.cancel()
-        stripTask = nil
-        if !showsStrip { showsStrip = true }
+    /// The sheet comes with this turn: Nearest station first reads on and it was never seen (riders who answered TT-236's
+    /// strip met the feature already).
+    private var offersIntro: Bool {
+        isOn && (introForced || (!store.introSeen && !store.stripAnswered))
     }
 
-    /// The strip comes with this turn unless it was answered or Automatic direction reads off (Detect my train's offer, which
-    /// held it back, went with TT-243). `now`: the turn was made under the splash, so the strip is in place when it lifts;
-    /// otherwise it arrives as the names land.
-    private func offerStrip(now: Bool = false) {
-        guard !showsStrip, stripTask == nil, !store.stripAnswered, isOn else { return }
-        guard !now, stripDelay > .zero else { return showStrip() }
-        let delay = stripDelay
-        stripTask = Task { [weak self] in
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled, let self else { return }
-            self.stripTask = nil
-            guard !self.store.stripAnswered, self.isOn else { return }
-            self.showsStrip = true
+    /// After a turn: the first one's AUTO and, with `intro`, the sheet, 300 and 550 ms after the names start to trade.
+    private func follow(earnsMark: Bool, intro route: Route?, ends: DirectionRule.Ends? = nil, showsCapsule: Bool = false) {
+        if earnsMark { markWaits = true }
+        if let route {
+            introRoute = route
+            introKm = ends.map { Self.km($0.from, $0.to) }
+            introShowsCapsule = showsCapsule
+            awaitsIntro = true
+            if ends == nil { measure(route) }
+        }
+        refreshMark()
+        guard markWaits || awaitsIntro else { return }
+        if scene.launchCovers { followsLift = true } else { startFollowing(lead: .zero) }
+    }
+
+    private static func km(_ from: GeoPoint, _ to: GeoPoint) -> Int {
+        Int((TrackShape.distance(from, to) / 1000).rounded())
+    }
+
+    /// A turn with no reading: the two stations' places come from the station list by id, before the sheet rises.
+    private func measure(_ route: Route) {
+        kmTask?.cancel()
+        let stations = stations
+        kmTask = Task { [weak self] in
+            let list = try? await stations.stations()
+            guard !Task.isCancelled,
+                let from = list?.first(where: { $0.id == route.from.id })?.place,
+                let to = list?.first(where: { $0.id == route.to.id })?.place,
+                let self, self.introRoute == route, self.intro == nil
+            else { return }
+            self.introKm = Self.km(from, to)
         }
     }
 
-    /// The strip shows only while Automatic direction reads on. Turned off by the rider: it goes and counts as answered.
-    /// Location no longer allowed (Allow Once ran out, refused, Precise Location off): it goes and keeps its first time.
-    private func followSettingForStrip() {
-        guard showsStrip || stripTask != nil, !isOn else { return }
-        if store.isOff {
-            answerStrip()
+    private func startFollowing(lead: Duration) {
+        followsLift = false
+        if markWaits {
+            let wait = lead + markDelay
+            markTask?.cancel()
+            markTask = Task { [weak self] in
+                try? await Task.sleep(for: wait)
+                guard !Task.isCancelled else { return }
+                self?.landMark(pops: true)
+            }
+        }
+        if awaitsIntro {
+            let wait = lead + introDelay
+            riseTask?.cancel()
+            riseTask = Task { [weak self] in
+                try? await Task.sleep(for: wait)
+                guard !Task.isCancelled else { return }
+                self?.riseIntro()
+            }
+        }
+    }
+
+    private func landMark(pops: Bool) {
+        markTask?.cancel()
+        markTask = nil
+        guard markWaits else { return }
+        markWaits = false
+        store.earnMark()
+        refreshMark()
+        if pops, showsMark { markPops += 1 }
+    }
+
+    /// The sheet rises unless Schedule has changed, Nearest station first reads off or the next train leaves within 3 min
+    /// (or is boarding): then "Now from …" shows instead and the sheet waits for the next turn.
+    private func riseIntro() {
+        riseTask = nil
+        guard awaitsIntro, let route = introRoute else { return }
+        awaitsIntro = false
+        let now = clock.now
+        let next = schedule.nextTrain
+        let hurries = next.map { $0.isBoarding(at: now) || $0.departureTime.timeIntervalSince(now) <= Self.hurry } ?? false
+        guard scene.isClear, schedule.isToday, schedule.route == route, isOn, !hurries else {
+            introRoute = nil
+            return showTurnedCapsule(route)
+        }
+        introForced = false
+        intros += 1
+        let near = StationNames.short(route.from.name)
+        intro = DirectionIntro(
+            id: intros,
+            stations: IntroStations(near: near, far: StationNames.short(route.to.name), farKm: introKm),
+            next: next.map {
+                DirectionIntro.NextTrain(
+                    station: near, departs: $0.departureTime,
+                    minutes: max(1, Int(($0.departureTime.timeIntervalSince(now) / 60).rounded(.up)))
+                )
+            },
+            session: FeatureIntroSession(feature: .nearestStation, source: .firstTurn, loops: false, outcome: .dismissed)
+        )
+    }
+
+    /// The next train leaves within this: the rider has no time for the sheet.
+    static let hurry: TimeInterval = 180
+
+    /// A touch before the sheet rose: "Now from …" now, and the sheet waits for the next turn.
+    private func skipIntro() {
+        riseTask?.cancel()
+        riseTask = nil
+        awaitsIntro = false
+        if followsLift, !markWaits { followsLift = false }
+        guard let route = introRoute else { return }
+        introRoute = nil
+        showTurnedCapsule(route)
+    }
+
+    /// The sheet on its way or up goes with no capsule: the background, a route chosen by the rider or a link, the
+    /// setting off. A sheet that showed counts as seen; the mark lands as it is.
+    private func dropIntro() {
+        riseTask?.cancel()
+        riseTask = nil
+        followsLift = false
+        if awaitsIntro { awaitsIntro = false }
+        if markWaits { landMark(pops: false) }
+        if let intro {
+            endIntro(intro, showsCapsule: false)
         } else {
-            hideStrip()
+            introRoute = nil
         }
     }
 
-    private func answerStrip() {
-        store.stripAnswered = true
-        hideStrip()
+    private func endIntro(_ intro: DirectionIntro, showsCapsule: Bool) {
+        intro.session.close()
+        self.intro = nil
+        store.introSeen = true
+        let route = introRoute
+        introRoute = nil
+        if showsCapsule, let route { showTurnedCapsule(route) }
     }
 
-    private func hideStrip() {
-        stripTask?.cancel()
-        stripTask = nil
-        if showsStrip { showsStrip = false }
+    /// "Now from …" with Undo at once, where the turn asked for it and Schedule still shows that route.
+    private func showTurnedCapsule(_ route: Route) {
+        guard introShowsCapsule else { return }
+        introShowsCapsule = false
+        guard scene.isActive, !scene.hasBellCapsule, schedule.route == route else { return }
+        capsuleTask?.cancel()
+        pendingCapsule = nil
+        capsule.show(.turned(station: StationNames.short(route.from.name)))
+    }
+
+    /// AUTO shows while Nearest station first reads on, the app has turned the route once and nothing the rider chose
+    /// keeps the route (the hand hold, the Undo hour); a first turn's mark waits for its moment.
+    private func refreshMark() {
+        let now = clock.now
+        let held = store.holdsChoice(at: now) || (schedule.route.map { store.holdsUndo(for: $0, at: now) } ?? false)
+        let shows = isOn && store.hasMark && !markWaits && !held
+        if showsMark != shows { showsMark = shows }
     }
 
     // MARK: The rider's choice
 
     func chose(_ route: Route, by choice: RouteChoice) {
         let now = clock.now
+        dropIntro()
+        defer { refreshMark() }
         switch choice {
         case .byHand:
             if run != nil { finish(.nothing(.chosenByHand)) }
@@ -538,7 +721,7 @@ final class DirectionLook: RouteChoiceFollowing {
         dropTurning(keepsWaiters: true)
         visitDone = true
         lastLook = LastLook(waited: 0, outcome: .turn)
-        turn(route, underSplash: playsSplash && scene.launchCovers, within: quick, startedAt: Date(), isProof: true)
+        turn(route, underSplash: playsSplash && scene.launchCovers, within: quick, startedAt: Date(), ends: nil)
     }
 
     private func startIfDue() {
@@ -649,7 +832,10 @@ final class DirectionLook: RouteChoiceFollowing {
         switch outcome {
         case .turn:
             // The arrival goes on waiting until the trains are in and the route turns, or the turn is late.
-            turn(run.route, underSplash: run.underSplash, within: quick - .seconds(waited), startedAt: run.startedAt)
+            turn(
+                run.route, underSplash: run.underSplash, within: quick - .seconds(waited), startedAt: run.startedAt,
+                ends: run.ends
+            )
             return
         case .ask:
             ask(run.route)
@@ -674,10 +860,12 @@ final class DirectionLook: RouteChoiceFollowing {
     /// silent, then "Now from Union" 1000 ms later (after the splash has lifted). The trains have what is left of the
     /// time an answer has: until the splash lifts on a cold start (`underSplash`), `within` otherwise. Later than that,
     /// after a touch, or with no timetable to read, the answer counts as late: nothing moves and the capsule asks.
-    private func turn(_ route: Route, underSplash: Bool, within: Duration, startedAt: Date, isProof: Bool = false) {
+    private func turn(
+        _ route: Route, underSplash: Bool, within: Duration, startedAt: Date, ends: DirectionRule.Ends?
+    ) {
         turnings += 1
         let id = turnings
-        turning = Turning(id: id, route: route, underSplash: underSplash, isProof: isProof, startedAt: startedAt)
+        turning = Turning(id: id, route: route, underSplash: underSplash, ends: ends, startedAt: startedAt)
         turningTimer?.cancel()
         turningTimer = nil
         if !underSplash {
@@ -697,7 +885,7 @@ final class DirectionLook: RouteChoiceFollowing {
 
     /// Schedule has the other direction's trains and asks, right before it turns the route: yes while the turn still
     /// waits and Schedule is as the look found it. The turn is counted; "Now from …" follows on the first 8 (always with
-    /// Reduce Motion), and the one-time strip with a first turn that is not a ride's proof (TT-236).
+    /// Reduce Motion), or the first turn's sheet comes first (TT-265, D135; a ride's proof too, with no distance).
     private func makesTurn(_ id: Int) -> Bool {
         guard let turning, turning.id == id else { return false }
         let route = turning.route
@@ -707,15 +895,19 @@ final class DirectionLook: RouteChoiceFollowing {
             return false
         }
         turnsMade += 1
-        turned = Route(from: route.to, to: route.from, line: route.line)
+        let turnedTo = Route(from: route.to, to: route.from, line: route.line)
+        turned = turnedTo
         dropTurning()
         let counted = store.turnsCounted
+        let earns = !store.hasMark
         store.countTurn()
-        if counted < DirectionRule.capsuleTurns || scene.reduceMotion {
-            showSoon(.turned(station: StationNames.short(route.to.name)))
+        let shows = counted < DirectionRule.capsuleTurns || scene.reduceMotion
+        if offersIntro {
+            follow(earnsMark: earns, intro: turnedTo, ends: turning.ends, showsCapsule: shows)
+        } else {
+            if earns { follow(earnsMark: true, intro: nil) }
+            if shows { showSoon(.turned(station: StationNames.short(route.to.name))) }
         }
-        // After a ride Allow Once may be gone by tomorrow: that turn keeps the strip's first time for the next one.
-        if !turning.isProof { offerStrip(now: scene.launchCovers) }
         return true
     }
 
@@ -768,7 +960,27 @@ final class DirectionLook: RouteChoiceFollowing {
     }
 }
 
+/// The first turn's sheet (TT-265, D135; Route and stations canvas, boards 21 to 26): the stations its scenes play, the
+/// next train's line under Got it and the visit's player, whose events say `first_turn`.
+struct DirectionIntro: Identifiable {
+    /// "Next train from Union 5:02 PM · in 11 min": the time is formatted by the view.
+    struct NextTrain: Equatable {
+        let station: String
+        let departs: Date
+        let minutes: Int
+    }
+
+    let id: Int
+    let stations: IntroStations
+    let next: NextTrain?
+    let session: FeatureIntroSession
+}
+
 extension EnvironmentValues {
     /// Automatic direction's look (TT-234, D116), from `RootView`; nil in previews and snapshots that draw Schedule alone.
     @Entry var directionLook: DirectionLook? = nil
+    /// False in snapshots of Schedule behind the first turn's sheet (TT-265): Schedule draws its scrim and bright route
+    /// card, and the test draws the sheet itself, since a system sheet presented in the test host's window is not drawn
+    /// in a fixed state.
+    @Entry var presentsIntroSheet: Bool = true
 }

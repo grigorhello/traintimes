@@ -28,6 +28,13 @@ enum AnalyticsValue: Equatable, Sendable {
     }
 }
 
+/// `route_swapped`'s `auto` (TT-265, D135): Nearest station first could turn the route (`on`; the button carries AUTO once
+/// the app has turned it), a choice of the rider's held it back (`held`: the hand hold or the Undo hour), or it reads off
+/// (`off`).
+enum SwapAuto: String, Sendable {
+    case on, held, off
+}
+
 /// The screens `$screen` names; SwiftUI screens are named by us, never by the SDK's view-controller names.
 enum AnalyticsScreen: String, Sendable {
     case schedule
@@ -125,6 +132,13 @@ extension AnalyticsEvent {
     }
 
     static let routeSwapped = Self("route_swapped")
+
+    /// Schedule's swap button (TT-265, D135): `auto` says what Nearest station first stood at when the rider swapped, so
+    /// the data shows whether riders fight the automatic choice. Nil (the route form, a test with no look) sends none.
+    static func routeSwapped(auto: SwapAuto?) -> Self {
+        guard let auto else { return routeSwapped }
+        return Self("route_swapped", ["auto": .string(auto.rawValue)])
+    }
 
     /// The weather sheet opened from the tile on Schedule (TT-226): the day (0 is Today) and the sheet's first line.
     static func weatherOpened(dayOffset: Int, cue: WeatherCue) -> Self {

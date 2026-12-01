@@ -8,6 +8,8 @@ struct SettingsFilm: View {
     private static let barHeight: CGFloat = 56
 
     let features: [IntroFeature]
+    /// Nearest station first's slide plays on the rider's own stations (TT-265, D135).
+    var stations: IntroStations = .sample
     /// Where the round ends: the first feature not set up, else the first.
     let resting: IntroFeature
     let state: (IntroFeature) -> FeatureState
@@ -83,7 +85,7 @@ struct SettingsFilm: View {
 
     /// `offset` in widths of the film: 1 is a whole width to the right.
     private func slide(_ index: Int, progress: Double, offset: Double) -> some View {
-        FilmSlide(feature: features[index], progress: progress)
+        FilmSlide(feature: features[index], progress: progress, stations: stations)
             .visualEffect { content, proxy in content.offset(x: proxy.size.width * offset) }
     }
 

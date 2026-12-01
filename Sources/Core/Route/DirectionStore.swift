@@ -1,8 +1,9 @@
 import Foundation
 
 /// What Automatic direction keeps on device (TT-234, D116): the rider's own "off", when the app was last in view, when the
-/// route was last chosen by hand, the Undo hour with its two stations, the widgets' morning way, and (TT-236) whether the
-/// one-time strip was answered and how many turns the app has made, up to 8. No place and no reading. Times come from the
+/// route was last chosen by hand, the Undo hour with its two stations, the widgets' morning way, how many turns the app has
+/// made, up to 8 (TT-236), whether the old one-time strip was answered, and (TT-265, D135) whether the first-turn intro was
+/// seen and the switch button has earned its AUTO mark. No place and no reading. Times come from the
 /// app's clock, passed in. Each value is read from the defaults when asked, so a UI test's launch arguments
 /// (`LaunchArguments.noDirectionHolds`) read as cleared for the whole run.
 @MainActor
@@ -14,12 +15,17 @@ final class DirectionStore {
     static let morningKey = "direction.morningWay"
     static let stripKey = "direction.stripAnswered"
     static let turnsKey = "direction.turns"
+    static let introKey = "direction.introSeen"
+    static let markKey = "direction.marked"
     /// A stored time may be this far ahead of the clock before it counts as kept under a later clock.
     private static let clockSlack: TimeInterval = 60
 
     /// Nil keeps the values in memory only (previews, the unit test host).
     private let defaults: UserDefaults?
     private var memory: [String: Any] = [:]
+    /// The mark earned in this run: a UI test's launch arguments hide what the app writes (`noDirectionHolds` clears the
+    /// mark, the count and the strip's answer for the whole run), and the run that earned AUTO still shows it.
+    private var markedNow = false
 
     init(defaults: UserDefaults? = .standard) {
         self.defaults = defaults
@@ -32,10 +38,30 @@ final class DirectionStore {
         set { set(newValue ? true : nil, Self.offKey) }
     }
 
-    /// The one-time strip was answered (TT-236): OK, Turn off, or the setting turned off in Settings while it showed.
+    /// The one-time strip was answered (TT-236, retired by TT-265): OK, Turn off, or the setting turned off in Settings
+    /// while it showed. A rider who answered it never gets the first-turn intro (D135).
     var stripAnswered: Bool {
         get { value(Self.stripKey) as? Bool ?? false }
         set { set(newValue ? true : nil, Self.stripKey) }
+    }
+
+    /// The first-turn intro was seen (TT-265, D135): Got it, a swipe down or a tap outside. It never comes back.
+    var introSeen: Bool {
+        get { value(Self.introKey) as? Bool ?? false }
+        set { set(newValue ? true : nil, Self.introKey) }
+    }
+
+    /// The app has turned the route by itself once (a look, a Switch or a ride's proof), so the switch button carries AUTO
+    /// while the app chooses (TT-265, D135). Riders who met Automatic direction before it have it too.
+    var hasMark: Bool {
+        markedNow || (value(Self.markKey) as? Bool ?? false) || turnsCounted > 0 || stripAnswered
+    }
+
+    /// The first turn earned the mark.
+    func earnMark() {
+        markedNow = true
+        guard !(value(Self.markKey) as? Bool ?? false) else { return }
+        set(true, Self.markKey)
     }
 
     /// The turns the app has made by itself, up to `DirectionRule.capsuleTurns` (TT-236): the count only decides whether

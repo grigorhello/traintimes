@@ -10,8 +10,10 @@ import XCTest
 /// station name too long for the capsule's room, cut short so the words before it, the question mark and Switch still
 /// show. The capsule's glass is off (`\.rendersGlass`), as in the other Schedule state snapshots.
 ///
-/// Part 3 (TT-236): the first turn with the one-time strip under the day strip and the capsule (board 15), the strip alone
-/// after a first Switch, and a quiet turn from the 9th on, with the arrow on From and no capsule (board 16).
+/// Part 3 (TT-236): a quiet turn from the 9th on, with the arrow on From and no capsule (board 16). The one-time strip gave
+/// way to the first turn's sheet (TT-265, D135, `DirectionIntroSnapshotTests`); its AUTO under the swap button's arrows
+/// shows here over the turned route with the capsule, and after a Switch with none (board 26), and the sheet itself over
+/// Schedule: the scrim, the line row and route card bright above it with AUTO, and the sheet at its last step (board 23).
 ///
 /// The system glass tab bar under the capsule is left out (`keepingTop`): in dark it settles in one of two looks from run
 /// to run, and failed testTurnedDark, testQuietTurnDark and testStripDark that way (TT-261).
@@ -45,10 +47,12 @@ final class DirectionCapsuleSnapshotTests: XCTestCase {
     @MainActor func testKeptDark() async throws { try await snap(.loadedFixture(), .kept, .dark) }
     @MainActor func testLongNameLight() async throws { try await snap(longName(), .asks(station: Self.longShortName), .light) }
     @MainActor func testLongNameDark() async throws { try await snap(longName(), .asks(station: Self.longShortName), .dark) }
-    @MainActor func testStripLight() async throws { try await snap(turned(), .turned(station: "Union"), strip: true, .light) }
-    @MainActor func testStripDark() async throws { try await snap(turned(), .turned(station: "Union"), strip: true, .dark) }
-    @MainActor func testStripAfterSwitchLight() async throws { try await snap(turned(.switched), nil, strip: true, .light) }
-    @MainActor func testStripAfterSwitchDark() async throws { try await snap(turned(.switched), nil, strip: true, .dark) }
+    @MainActor func testAutoMarkLight() async throws { try await snap(turned(), .turned(station: "Union"), auto: true, .light) }
+    @MainActor func testAutoMarkDark() async throws { try await snap(turned(), .turned(station: "Union"), auto: true, .dark) }
+    @MainActor func testAutoAfterSwitchLight() async throws { try await snap(turned(.switched), nil, auto: true, .light) }
+    @MainActor func testAutoAfterSwitchDark() async throws { try await snap(turned(.switched), nil, auto: true, .dark) }
+    @MainActor func testSheetOverScheduleLight() async throws { try await snapSheet(.light) }
+    @MainActor func testSheetOverScheduleDark() async throws { try await snapSheet(.dark) }
     @MainActor func testQuietTurnLight() async throws { try await snap(turned(), nil, .light) }
     @MainActor func testQuietTurnDark() async throws { try await snap(turned(), nil, .dark) }
 
@@ -93,25 +97,26 @@ final class DirectionCapsuleSnapshotTests: XCTestCase {
     /// makes and hands to Schedule, which follows each route chosen (`ScheduleViewModel.choices`): `RootView` sets it on
     /// its tabs, so a look put in the environment from outside would never reach Schedule. The capsule goes up after the
     /// first layout and is held, as under a finger, so its time cannot run out before the picture; a capsule already up
-    /// when the snapshot first draws stands at rest. The one-time strip (`strip`) is up before the first layout, so it
-    /// stands at rest too; it shows only while Automatic direction reads on, so the look then reads a location that is
-    /// allowed (the unit test host has no reader).
+    /// when the snapshot first draws stands at rest. With `auto` the app has turned the route before (TT-265), so the swap
+    /// button carries AUTO from the first layout; it shows only while Automatic direction reads on, so the look then reads
+    /// a location that is allowed (the unit test host has no reader).
     @MainActor
     private func snap(
-        _ schedule: ScheduleViewModel, _ capsule: DirectionCapsule.Kind?, strip: Bool = false, _ style: UIUserInterfaceStyle,
+        _ schedule: ScheduleViewModel, _ capsule: DirectionCapsule.Kind?, auto: Bool = false, _ style: UIUserInterfaceStyle,
         testName: String = #function, line: UInt = #line
     ) throws {
-        let root = strip
+        let store = DirectionStore(defaults: nil)
+        store.earnMark()
+        let root = auto
             ? RootView(
                 schedule: schedule, settings: AppSettings(defaults: .ephemeral()),
-                direction: DirectionDependencies(location: FakeDirectionLocation(), store: DirectionStore(defaults: nil))
+                direction: DirectionDependencies(location: FakeDirectionLocation(), store: store)
             )
             : RootView(schedule: schedule, settings: AppSettings(defaults: .ephemeral()))
         let view = root.environment(\.rendersGlass, false)
         let look = try XCTUnwrap(schedule.choices as? DirectionLook, line: line)
-        if strip { look.showStrip() }
         layOutOnce(view)
-        XCTAssertEqual(look.showsStrip, strip, line: line)
+        XCTAssertEqual(look.showsMark, auto, line: line)
         if let capsule {
             look.capsule.show(capsule)
             look.capsule.hold(true)
@@ -132,4 +137,55 @@ final class DirectionCapsuleSnapshotTests: XCTestCase {
 
     /// Down to just under the capsule, whose body ends at 776 pt, above the tab bar's top at 791 pt.
     private static let keptHeight: CGFloat = 780
+
+    /// The first turn's sheet over the turned route (TT-265, D135). A system sheet presented in the test host's window
+    /// is not drawn in a fixed state, so Schedule presents none (`\.presentsIntroSheet`) and the test draws the sheet at
+    /// the screen's bottom with its 38 pt corners, as iOS places it; it covers the tab bar, so the whole screen is kept.
+    @MainActor
+    private func snapSheet(_ style: UIUserInterfaceStyle, testName: String = #function, line: UInt = #line) async throws {
+        let schedule = try await turned()
+        let store = DirectionStore(defaults: nil)
+        store.earnMark()
+        let root = RootView(
+            schedule: schedule, settings: AppSettings(defaults: .ephemeral()),
+            direction: DirectionDependencies(location: FakeDirectionLocation(), store: store)
+        )
+        let look = try XCTUnwrap(schedule.choices as? DirectionLook, line: line)
+        let route = try XCTUnwrap(schedule.route, line: line)
+        let intro = DirectionIntro(
+            id: 1,
+            stations: IntroStations(near: "Union", far: "Oakville", farKm: 32),
+            next: DirectionIntro.NextTrain(
+                station: "Union", departs: ServiceDay(year: 2026, month: 11, day: 30).date(hour: 17, minute: 2), minutes: 11
+            ),
+            session: FeatureIntroSession(feature: .nearestStation, source: .firstTurn, step: 2, loops: false, outcome: .dismissed)
+        )
+        look.showIntro(intro, over: route)
+        let view = root
+            .overlay(alignment: .bottom) {
+                DirectionIntroSheet(look: look, intro: intro)
+                    .frame(height: DirectionIntroSheet.height)
+                    .background(TTColor.canvas)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous))
+                    .environment(\.timeFormatter, TimeFormatter(format: .twelveHour))
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            .environment(\.rendersGlass, false)
+            .environment(\.presentsIntroSheet, false)
+        layOutOnce(view)
+        XCTAssertNotNil(look.intro, line: line)
+        XCTAssertTrue(look.showsMark, line: line)
+        assertSnapshot(
+            of: view,
+            as: .image(
+                drawHierarchyInKeyWindow: true,
+                precision: glassSnapshotPrecision,
+                perceptualPrecision: 0.98,
+                layout: .device(config: .iPhone17Pro),
+                traits: UITraitCollection(userInterfaceStyle: style)
+            ).comparedAsRecorded,
+            testName: testName,
+            line: line
+        )
+    }
 }

@@ -46,6 +46,8 @@ struct ScheduleView: View {
     /// Automatic direction's look (TT-234, D116), from `RootView`, and whether the Feedback sheet is up, which it counts
     /// as something over Schedule.
     @Environment(\.directionLook) private var direction
+    /// False in snapshots behind the first turn's sheet (TT-265), which draw the sheet themselves.
+    @Environment(\.presentsIntroSheet) private var presentsIntroSheet
     /// The automatic ride's one-time strip (TT-243, D120), from `RootView`; nil in previews and snapshots of Schedule alone.
     @Environment(\.autoRideStrip) private var autoRideStrip
     /// The ride opening by itself on each arrival (TT-256, D130), from `RootView`: told what of Schedule's own is up and
@@ -98,26 +100,30 @@ struct ScheduleView: View {
     var body: some View {
         timeline
             .safeAreaInset(edge: .top, spacing: 0) { header }
-            // The timeline moves with the strip under the day strip instead of jumping (TT-175), Automatic direction's
-            // one-time strip included (TT-236).
-            .rideStripMotion(onBoard, autoRide: autoRideStrip, direction: direction)
+            // The timeline moves with the strip under the day strip instead of jumping (TT-175).
+            .rideStripMotion(onBoard, autoRide: autoRideStrip)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(TTColor.canvas)
             // A tap outside the day panel closes it, and still reaches what it lands on (TT-191).
             .simultaneousGesture(TapGesture().onEnded { bells?.closePanel() }, including: isPanelOpen ? .all : .subviews)
             .overlay { pickerLayer.animation(PickerMotion.animation(opening: isPicking), value: isPicking) }
             .overlay(alignment: .bottom) { capsuleLayer }
+            .overlay { introLayer.animation(.easeOut(duration: Self.scrimFade), value: direction?.intro?.id) }
             // Automatic direction (TT-234, D116): the look follows what is over Schedule, and a tap on Schedule while it
-            // runs means the rider is reading, so its answer asks instead of turning the route.
+            // runs (or while the first turn's sheet is on its way, TT-265) means the rider is reading, so its answer asks
+            // instead of turning the route.
             .simultaneousGesture(
-                TapGesture().onEnded { direction?.touched() }, including: direction?.isLooking == true ? .all : .subviews
+                TapGesture().onEnded { direction?.touched() }, including: direction?.listensForTouch == true ? .all : .subviews
             )
+            .sheet(item: presentsIntroSheet ? introBinding : .constant(nil)) { intro in
+                if let look = direction { DirectionIntroSheet(look: look, intro: intro) }
+            }
             .onChange(of: directionScene(isActive: scenePhase == .active), initial: true) { _, scene in
                 direction?.update(scene)
             }
             .onChange(of: viewModel.isToday) { direction?.update(directionScene(isActive: scenePhase == .active)) }
             // The ride opens by itself only with nothing of Schedule's own up (TT-256, D130).
-            .onChange(of: isPicking || weatherSheet != nil || feedbackOpen || isPanelOpen, initial: true) { _, busy in
+            .onChange(of: isPicking || weatherSheet != nil || feedbackOpen || isPanelOpen || isIntroUp, initial: true) { _, busy in
                 rideOpening?.scheduleBusy = busy
             }
             // The selection haptic when a day tile lights (TT-191). The bell's own feels play from `AlertBellModel` (TT-214).
@@ -211,7 +217,7 @@ struct ScheduleView: View {
 
     /// What the look needs from Schedule: whether it is in front with nothing over it. The station picker, the weather
     /// sheet, the Feedback sheet, the train question and the ride strip count as something over it, as does a bell's capsule;
-    /// the look's own one-time strip does not (TT-236), so the strip is read from On board alone here.
+    /// the look's own first-turn sheet does not (TT-265), so the strip is read from On board alone here.
     private func directionScene(isActive: Bool) -> DirectionLook.Scene {
         DirectionLook.Scene(
             isActive: isActive,
@@ -263,13 +269,13 @@ struct ScheduleView: View {
         case .timeline, .noTrains: true
         case .loading, .noConnection, .failed: false
         }
-        // The one-time strips count as a ride strip (TT-236, TT-243).
-        let rideStrip = RideStripContent(onBoard, autoRide: autoRideStrip, direction: direction)
+        // The automatic ride's one-time strip counts as a ride strip (TT-243).
+        let rideStrip = RideStripContent(onBoard, autoRide: autoRideStrip)
         return FeedbackNudge.Stillness(
             isActive: scenePhase == .active,
             isLoaded: isLoaded,
             launchCovers: launchCovers,
-            isCovered: scheduleCovered || weatherSheet != nil,
+            isCovered: scheduleCovered || weatherSheet != nil || isIntroUp,
             isPicking: isPicking,
             // Automatic direction's capsule counts too, and a turn starts the wait again (TT-234).
             hasCapsule: bells?.capsule != nil || direction?.capsule.shown != nil,
@@ -423,9 +429,9 @@ struct ScheduleView: View {
                     .padding(.top, -TTSpace.s1)
             }
             // The ride strip takes the watched-trip strip's place while a ride runs (Live-Schedule), and the one-time strips
-            // (the automatic ride's, TT-243, then Automatic direction's, TT-236) until they are answered. Its own view reads the ride, so the ride's
+            // (the automatic ride's, TT-243) until it is answered. Its own view reads the ride, so the ride's
             // every-second changes redraw the strip alone.
-            RideStripSlot(onBoard: onBoard, autoRide: autoRideStrip, direction: direction, onOpen: onOpenRide) {
+            RideStripSlot(onBoard: onBoard, autoRide: autoRideStrip, onOpen: onOpenRide) {
                 if let strip = viewModel.watchedStrip(formatter) {
                     WatchedTripStripView(strip: strip, onOpen: { onOpenTrip(strip.id) }) {
                         withAnimation(.easeOut(duration: 0.2)) { viewModel.dismissWatchedStrip(strip.id) }
@@ -466,10 +472,50 @@ struct ScheduleView: View {
                 onSwap: { Task { await viewModel.swap() } },
                 // A turn nobody tapped plays the calm swap (TT-235, D116); where motion is off the names simply change.
                 turn: playsMotion ? viewModel.turnToken : nil,
-                marksFrom: viewModel.marksFrom
+                marksFrom: viewModel.marksFrom,
+                // AUTO under the arrows while the app turns the route by itself (TT-265, D135).
+                autoMark: direction?.showsMark == true,
+                autoMarkPops: direction?.markPops ?? 0
             )
         }
     }
+
+    // MARK: The first turn's sheet (TT-265, D135)
+
+    private var isIntroUp: Bool { direction?.intro != nil }
+
+    /// The sheet shows the look's intro; a swipe down closes it as a tap outside does.
+    private var introBinding: Binding<DirectionIntro?> {
+        Binding(
+            get: { direction?.intro },
+            set: { if $0 == nil { direction?.closeIntro(gotIt: false) } }
+        )
+    }
+
+    /// Behind the sheet (boards 21 to 25): Schedule dims under the scrim, but the line row and the route card stay bright
+    /// above it in their places, so the rider sees the AUTO the sheet talks about. A tap anywhere on it closes the sheet.
+    @ViewBuilder private var introLayer: some View {
+        if let look = direction, look.intro != nil {
+            ZStack(alignment: .top) {
+                TTColor.scrim
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { look.closeIntro(gotIt: false) }
+                    .accessibilityHidden(true)
+                // A picture of the route block: no buttons or ids of its own beside the real ones under the scrim.
+                routeBlock(picking: nil)
+                    .padding(.horizontal, TTSpace.s5)
+                    .padding(.top, TTSpace.s3)
+                    .allowsHitTesting(false)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityHidden(true)
+            }
+            .transition(.opacity)
+        }
+    }
+
+    /// The scrim's fade, with the sheet's rise.
+    private static let scrimFade: TimeInterval = 0.35
 
     // MARK: Station picker
 

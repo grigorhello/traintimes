@@ -89,6 +89,22 @@ final class FeatureIntroMotionTests: XCTestCase {
         XCTAssertEqual(steps.stepsSeen(at: at(100)), 2)
     }
 
+    /// The first turn's sheet (TT-265, D135): the three steps play once and rest on the last frame of the last.
+    func testStepsThatDoNotLoopRestOnTheLastFrame() {
+        var steps = IntroSteps(landedAt: landed, plays: true, loops: false)
+        XCTAssertEqual(steps.position(at: at(0.3 + 7.5)).step, 2)
+        XCTAssertEqual(steps.position(at: at(0.3 + 9.1)), .init(step: 2, progress: 1, previous: nil, fadeIn: 1), "no round")
+        XCTAssertEqual(steps.position(at: at(60)), .init(step: 2, progress: 1, previous: nil, fadeIn: 1))
+        XCTAssertEqual(steps.stepsSeen(at: at(60)), 3)
+
+        steps.next(at: at(61))
+        XCTAssertEqual(steps.position(at: at(61)).step, 2, "the right half plays the last again")
+        XCTAssertEqual(steps.position(at: at(61)).progress, 0)
+        XCTAssertNil(steps.position(at: at(61)).previous, "no cross-fade over itself")
+        steps.previous(at: at(62))
+        XCTAssertEqual(steps.position(at: at(62)).step, 1)
+    }
+
     // MARK: The film
 
     func testTheFilmPlaysOneRoundThenRests() {

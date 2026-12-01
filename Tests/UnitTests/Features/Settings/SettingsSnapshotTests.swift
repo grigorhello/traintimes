@@ -5,8 +5,8 @@ import XCTest
 
 /// Settings since TT-262 (D134) against boards 51 to 53 and the feature pages against boards 34 to 37 of the Settings canvas,
 /// light and dark: the screen with everything set up, resting on a feature that is not set up (Widgets with none placed
-/// too, TT-263), and with notifications off; each feature's page at each of its three steps and with the feature off; and
-/// the Testing and Haptics pages. Drawn in the
+/// too, TT-263), and with notifications off; each feature's page at each of its three steps and with the feature off; the
+/// Lock Screen card's row Off and Off in iOS Settings (TT-264); and the Testing and Haptics pages. Drawn in the
 /// key window so the safe areas render as on the simulator; the tab bar is in the app shell snapshots. Glass is drawn as
 /// its solid fallback and nothing plays (`\.rendersGlass`, `\.playsSettingsMotion` and `\.playsFeatureIntros` off), so
 /// the film rests and every step is its last frame.
@@ -38,6 +38,12 @@ final class SettingsSnapshotTests: XCTestCase {
     @MainActor func testMainNotificationsOffDark() async {
         snapMain(.off, .dark, direction: FakeDirectionLocation(), alerts: await twoAlerts())
     }
+    /// The Lock Screen card turned off by the rider (TT-264), the rest on: its row reads Off and the film rests on it.
+    @MainActor func testMainLockCardOffLight() { snapMain(.allowed, .light, direction: FakeDirectionLocation(), lockCard: .riderOff) }
+    @MainActor func testMainLockCardOffDark() { snapMain(.allowed, .dark, direction: FakeDirectionLocation(), lockCard: .riderOff) }
+    /// Live Activities off for the app in iOS Settings: "Off in iOS Settings".
+    @MainActor func testMainLockCardOffInIOSLight() { snapMain(.allowed, .light, direction: FakeDirectionLocation(), lockCard: .iosOff) }
+    @MainActor func testMainLockCardOffInIOSDark() { snapMain(.allowed, .dark, direction: FakeDirectionLocation(), lockCard: .iosOff) }
 
     // MARK: The feature pages (boards 34 to 37)
 
@@ -65,6 +71,16 @@ final class SettingsSnapshotTests: XCTestCase {
     /// Off after two "Not on it": no closed switch, "Turn on" and its quiet line.
     @MainActor func testRideOffLight() { snapPage(.autoRide, step: 0, .light, autoRideTurnedOff: true) }
     @MainActor func testRideOffDark() { snapPage(.autoRide, step: 0, .dark, autoRideTurnedOff: true) }
+    /// Board 36: the Lock Screen card on, at each step (TT-264).
+    @MainActor func testLockStep1Light() { snapPage(.lockCard, step: 0, .light) }
+    @MainActor func testLockStep1Dark() { snapPage(.lockCard, step: 0, .dark) }
+    @MainActor func testLockStep2Light() { snapPage(.lockCard, step: 1, .light) }
+    @MainActor func testLockStep2Dark() { snapPage(.lockCard, step: 1, .dark) }
+    @MainActor func testLockStep3Light() { snapPage(.lockCard, step: 2, .light) }
+    @MainActor func testLockStep3Dark() { snapPage(.lockCard, step: 2, .dark) }
+    /// Off: "Turn on" and "Notifications still come when it is off."
+    @MainActor func testLockOffLight() { snapPage(.lockCard, step: 0, .light, lockCard: .riderOff) }
+    @MainActor func testLockOffDark() { snapPage(.lockCard, step: 0, .dark, lockCard: .riderOff) }
     /// Board 34 (TT-263): Widgets with none placed, "None yet", "Got it" and Edit Widget's line, at each step: the finger
     /// holding while the apps wiggle, Edit and Add Widget tapped, the widget landed with its check.
     @MainActor func testWidgetsStep1Light() { snapPage(.widgets, step: 0, .light, placed: 0) }
@@ -178,7 +194,7 @@ final class SettingsSnapshotTests: XCTestCase {
         _ permission: NotificationPermission, showsTesting: Bool = false, testingOn: Bool = false, alerts: AlertRules? = nil,
         direction: (any DirectionLocating)? = nil, route: Route? = nil, autoRideCheck: AutoRideCheck? = nil,
         wrongTrainCheck: WrongTrainCheckResult? = nil, autoRideStore: AutoRideStore? = nil, wake: AutoRideWake? = nil,
-        clock: any AppClock = SystemClock()
+        clock: any AppClock = SystemClock(), lockCard: LockCard = .on
     ) -> SettingsViewModel {
         let settings = AppSettings(defaults: .ephemeral())
         if testingOn {
@@ -191,10 +207,22 @@ final class SettingsSnapshotTests: XCTestCase {
             settings: settings, permissions: FakeNotificationPermission(permission), appInfo: AppInfo(version: "1.0", build: "12"),
             showsTesting: showsTesting, clock: clock, alerts: alerts, autoRideStore: autoRideStore, autoRideWake: wake, direction: direction,
             directionStore: DirectionStore(defaults: nil), route: { route }, autoRideCheck: { autoRideCheck },
-            wrongTrainCheck: { wrongTrainCheck }, defaults: .ephemeral()
+            wrongTrainCheck: { wrongTrainCheck }, lockCard: lockCard.store, liveActivitiesEnabled: { lockCard != .iosOff },
+            defaults: .ephemeral()
         )
         model.permission = permission
         return model
+    }
+
+    /// The Lock Screen card (TT-264): on, turned off by the rider, or Live Activities off for the app in iOS Settings.
+    private enum LockCard {
+        case on, riderOff, iosOff
+
+        @MainActor var store: LockCardStore {
+            let store = LockCardStore(defaults: nil)
+            store.isOff = self == .riderOff
+            return store
+        }
     }
 
     /// The My trains tab's two rules, one of them switched on.
@@ -219,12 +247,12 @@ final class SettingsSnapshotTests: XCTestCase {
     private func snapMain(
         _ permission: NotificationPermission, _ style: UIUserInterfaceStyle, showsTesting: Bool = false, testingOn: Bool = false,
         direction: (any DirectionLocating)? = nil, autoRideTurnedOff: Bool = false, alerts: AlertRules? = nil,
-        placed: Int = 2, testName: String = #function, line: UInt = #line
+        placed: Int = 2, lockCard: LockCard = .on, testName: String = #function, line: UInt = #line
     ) {
         let (store, wake) = rideParts(turnedOff: autoRideTurnedOff)
         let settings = model(
             permission, showsTesting: showsTesting, testingOn: testingOn, alerts: alerts, direction: direction,
-            autoRideStore: store, wake: wake, clock: FixedClock(now: AlertsFixtures.now)
+            autoRideStore: store, wake: wake, clock: FixedClock(now: AlertsFixtures.now), lockCard: lockCard
         )
         // How many widgets are placed (TT-263): set here, as the snapshot's model reads no WidgetKit.
         settings.placedCount = placed
@@ -235,10 +263,11 @@ final class SettingsSnapshotTests: XCTestCase {
     private func snapPage(
         _ feature: IntroFeature, step: Int, _ style: UIUserInterfaceStyle,
         direction: any DirectionLocating = FakeDirectionLocation(), autoRideTurnedOff: Bool = false, placed: Int? = nil,
+        lockCard: LockCard = .on,
         testName: String = #function, line: UInt = #line
     ) {
         let (store, wake) = rideParts(turnedOff: autoRideTurnedOff)
-        let settings = model(.allowed, direction: direction, autoRideStore: store, wake: wake)
+        let settings = model(.allowed, direction: direction, autoRideStore: store, wake: wake, lockCard: lockCard)
         settings.placedCount = placed
         let page = SettingsFeaturePage(
             viewModel: settings, session: FeatureIntroSession(feature: feature, source: .row, step: step)

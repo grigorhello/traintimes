@@ -88,6 +88,15 @@ CREATE TABLE IF NOT EXISTS activities (
   PRIMARY KEY (installation_id, key)
 );
 
+-- The Lock Screen card switch (TT-264, D136): an installation whose rider turned the card off in Settings. New table
+-- only, like the ones above. While its row stands the minute cycle sends it no push-to-start and follows none of its
+-- cards (no update, no end, no question on a card): the departure question goes as its notification, as with no card.
+-- `PUT /v1/installations/:id` with `liveActivities: false` adds the row and takes the token off the installation's
+-- followed cards; `true` removes the row.
+CREATE TABLE IF NOT EXISTS cards_off (
+  installation_id TEXT PRIMARY KEY
+);
+
 -- A minute cycle reads only the rules whose watch window is open and one day's watches (Workers Free plan, D43).
 CREATE INDEX IF NOT EXISTS rules_departure ON rules (departure);
 CREATE INDEX IF NOT EXISTS watches_service_date ON watches (service_date);

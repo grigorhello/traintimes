@@ -1,7 +1,8 @@
 // The app's API: register the device token, then save, list and delete alert rules. Keyed by an anonymous
 // installation id; no account (D5, rule 9).
 //
-//   PUT    /v1/installations/:installation                 { deviceToken, timeFormat, environment, startToken? }
+//   PUT    /v1/installations/:installation                 { deviceToken, timeFormat, environment, startToken?,
+//                                                           liveActivities? }
 //   DELETE /v1/installations/:installation
 //   PUT    /v1/installations/:installation/activities      { tripId, serviceDate, originId, destinationId, token?,
 //                                                           handedOff?, asked?, removed?, holds? }
@@ -15,6 +16,11 @@
 // train, so the departure question's buzz waits. `true` holds it (the row becomes `holding`: the question comes with no
 // alert and no notification goes); `false` lets it go (back to `started`, never a new row). A report with no `holds`,
 // such as a token report, leaves a hold as it is. The minute cycle lets go by itself at `holdEnds` (`src/activity.ts`).
+//
+// `liveActivities` on the registration (TT-264, D136): the rider's Lock Screen card switch in Settings. `false` keeps the
+// installation in `cards_off`, so the minute cycle sends it no push-to-start and follows none of its cards, and takes the
+// token off the cards it follows now (the app ends them at the tap), so their question goes as the notification; `true`
+// takes it out again, and cards start from the next alerted train's window. Left out (older builds), it stays as it is.
 
 import { gtfsInstant, gtfsSeconds } from './time.ts';
 
@@ -149,6 +155,27 @@ function releaseHold(db: D1Database, installation: string, key: string) {
     .run();
 }
 
+/**
+ * The rider turned the Lock Screen card off (TT-264, D136): the installation goes in `cards_off`, and the cards a cycle
+ * follows for it lose their token, so nothing pushes to them again, the sweep included, even once the card is turned on
+ * again (the app ended them at the tap). A card that would have asked "On board?" asks with the notification instead, as
+ * one with no token does today; a silent or held question stays silent, and a card that already asked with its alert is
+ * marked `notified`, so the question never goes a second time.
+ */
+function turnCardsOff(db: D1Database, installation: string) {
+  return db.batch([
+    db.prepare('INSERT OR IGNORE INTO cards_off (installation_id) VALUES (?)').bind(installation),
+    db
+      .prepare(
+        `UPDATE activities SET token = NULL,
+           state = CASE WHEN state = 'started' AND substr(shown, -5) = '|asks' THEN 'notified' ELSE state END,
+           version = version + 1
+         WHERE installation_id = ? AND token IS NOT NULL AND state IN ('started', 'asked', 'holding')`,
+      )
+      .bind(installation),
+  ]);
+}
+
 /** Deletes an installation and everything keyed to it. */
 export function deleteInstallation(db: D1Database, installation: string) {
   return db.batch([
@@ -156,6 +183,7 @@ export function deleteInstallation(db: D1Database, installation: string) {
     db.prepare('DELETE FROM watches WHERE installation_id = ?').bind(installation),
     db.prepare('DELETE FROM activities WHERE installation_id = ?').bind(installation),
     db.prepare('DELETE FROM start_tokens WHERE installation_id = ?').bind(installation),
+    db.prepare('DELETE FROM cards_off WHERE installation_id = ?').bind(installation),
     db.prepare('DELETE FROM installations WHERE id = ?').bind(installation),
   ]);
 }
@@ -180,6 +208,9 @@ export async function handleRequest(request: Request, db: D1Database, now: numbe
       // The push-to-start token comes with the registration once iOS issues it (iOS 17.2+); left out, the stored one stays.
       const startToken = input.startToken === undefined ? undefined : text(input.startToken, 'startToken', 400);
       if (startToken !== undefined && !ACTIVITY_TOKEN.test(startToken)) throw new BadRequest('startToken');
+      // The Lock Screen card switch (TT-264); left out, the stored choice stays.
+      const liveActivities = input.liveActivities;
+      if (liveActivities !== undefined && typeof liveActivities !== 'boolean') throw new BadRequest('liveActivities');
       await db
         .prepare(
           `INSERT INTO installations (id, device_token, environment, time_format, last_seen) VALUES (?, ?, ?, ?, ?)
@@ -194,6 +225,8 @@ export async function handleRequest(request: Request, db: D1Database, now: numbe
           .bind(installation, startToken.toLowerCase())
           .run();
       }
+      if (liveActivities === false) await turnCardsOff(db, installation);
+      if (liveActivities === true) await db.prepare('DELETE FROM cards_off WHERE installation_id = ?').bind(installation).run();
       return noContent();
     }
     if (isActivities && method === 'PUT') {

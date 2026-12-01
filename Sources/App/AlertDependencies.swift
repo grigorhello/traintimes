@@ -47,8 +47,8 @@ struct AlertDependencies {
         )
     }
 
-    func rules(settings: AppSettings) -> AlertRules {
-        AlertRules(server: server, push: push, permissions: permissions, settings: settings, defaults: defaults)
+    func rules(settings: AppSettings, lockCard: LockCardStore? = nil) -> AlertRules {
+        AlertRules(server: server, push: push, permissions: permissions, settings: settings, defaults: defaults, lockCard: lockCard)
     }
 
     func updates(clock: any AppClock) -> AlertUpdates {

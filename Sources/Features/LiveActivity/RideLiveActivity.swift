@@ -29,7 +29,9 @@ struct DepartureActivitySource {
 /// the bell turned off, the alert removed or paused ends it at the tap (`keepsDeparture`, `alertsChanged()`). The app
 /// sends the server its push-to-start token and each departure activity's update token. One per app, made by
 /// `AppDelegate`; none in fixture runs (UI tests, the unit test host, previews), so nothing appears in the island while
-/// they run.
+/// they run. With the rider's Lock Screen card switch off (TT-264, D136) it starts no card, the ride's or the departure's,
+/// ends one that runs at once, and reports no card's token; the departure question, the wrong train warning and the
+/// arriving nudge then take their no-card paths, as with Live Activities off in iOS.
 @MainActor
 final class RideLiveActivity: RideActivityFollowing {
     /// The activity greys itself this long after the app last updated it.
@@ -70,6 +72,8 @@ final class RideLiveActivity: RideActivityFollowing {
     /// Reports a departure activity before `connect` (a background launch): straight to the server, if the installation is
     /// registered there.
     private let backgroundReport: (@Sendable (LiveActivityReport) async -> Bool)?
+    /// The rider turned the Lock Screen card off in Settings (TT-264, D136): read on each pass.
+    private let cardsOff: @MainActor () -> Bool
 
     private var isFollowing = false
     private var listener: Task<Void, Never>?
@@ -89,6 +93,8 @@ final class RideLiveActivity: RideActivityFollowing {
     private var reporter: (any LiveActivityReporting)?
     /// The trains whose departure has had an activity while the app runs: one the rider swiped away does not come back.
     private var departureStarted: Set<Ride> = []
+    /// The rides reported as the hand-off while the Lock Screen card was off (TT-264): once each.
+    private var offHandedOff: Set<Ride> = []
     /// A hand-off the server has not taken yet: sent again on each pass, or the server would end the ride's activity 2 min
     /// after the train left.
     private var pendingHandOff: LiveActivityReport?
@@ -125,7 +131,8 @@ final class RideLiveActivity: RideActivityFollowing {
         plan: @escaping @MainActor (Ride) async -> RidePlan? = { _ in nil },
         formatter: @escaping @MainActor () -> TimeFormatter,
         canStart: @escaping @MainActor () -> Bool,
-        backgroundReport: (@Sendable (LiveActivityReport) async -> Bool)? = nil
+        backgroundReport: (@Sendable (LiveActivityReport) async -> Bool)? = nil,
+        cardsOff: @escaping @MainActor () -> Bool = { false }
     ) {
         self.app = app
         self.line = line
@@ -133,6 +140,7 @@ final class RideLiveActivity: RideActivityFollowing {
         self.formatter = formatter
         self.canStart = canStart
         self.backgroundReport = backgroundReport
+        self.cardsOff = cardsOff
     }
 
     /// The engine the activity shows: the demo's while it plays, else the app's.
@@ -180,6 +188,12 @@ final class RideLiveActivity: RideActivityFollowing {
     /// The alert rules changed (`RootView`): a pass now, so the card of an alert that was just removed or switched off ends
     /// at the tap, before the app can be closed (TT-240), and a new alert's card starts without waiting for the ticker.
     func alertsChanged() {
+        sync()
+    }
+
+    /// The rider turned the Lock Screen card on or off in Settings (TT-264): a pass now, so a card that runs ends at the tap.
+    /// Turned on again, cards start as before, except the ones the switch ended (`offPass`).
+    func lockCardChanged() {
         sync()
     }
 
@@ -231,6 +245,10 @@ final class RideLiveActivity: RideActivityFollowing {
         let ride = engine?.ride
         if let handOff = pendingHandOff, await report(handOff) { pendingHandOff = nil }
         let activities = Activity<RideActivityAttributes>.activities.filter { Self.isShowing($0.activityState) }
+        if cardsOff() {
+            await reconcileOff(activities, engine: engine)
+            return
+        }
         // Another ride's activity (one that ended while the app was stopped, or the demo's) leaves at once.
         for id in activities.filter({ !$0.content.state.isDeparture && !$0.attributes.shows(ride) }).map(\.id) {
             await Self.end(id, content: nil, dismissal: nil)
@@ -317,6 +335,60 @@ final class RideLiveActivity: RideActivityFollowing {
         }
     }
 
+    /// The rider has the Lock Screen card off (TT-264, D136): every card leaves at once, the ride's and the departure's, and
+    /// none starts. Nothing is reported for them: the server heard the switch with the registration and took their tokens
+    /// off (a `removed` here would stop the question's notification). A ride running is reported as the hand-off, once; with
+    /// none, the question is still told to come silently while the app is in front, as with no card, so Schedule asks in its
+    /// strip.
+    private func reconcileOff(_ activities: [Activity<RideActivityAttributes>], engine: RideEngine?) async {
+        let riding = engine?.state.flatMap { $0.phase == .ended ? nil : engine?.ride }
+        let source = departures?()
+        let pass = Self.offPass(cards: activities.map { (Ride($0.attributes), $0.content.state.isDeparture) }, riding: riding)
+        for activity in activities {
+            await Self.end(activity.id, content: nil, dismissal: nil)
+        }
+        if riding == nil, engine?.ride != nil {
+            // The ride ended while the card was off: as `endRide` does, the same trip can be ridden again.
+            startedRide = nil
+            alertedRide = nil
+            if wrongOverlay?.ride == engine?.ride { wrongOverlay = nil }
+        }
+        if let kept = pass.startedRide { startedRide = kept }
+        departureStarted.formUnion(pass.departures)
+        // A real ride runs with no card: the server hears the hand-off once, as the card's would have told it, so no
+        // "On board?" notification comes to a rider already on the train.
+        if let riding, demo == nil, offHandedOff.insert(riding).inserted {
+            await handOff(
+                LiveActivityReport(
+                    tripId: riding.tripId, serviceDate: String(riding.serviceDate), originId: riding.originId,
+                    destinationId: riding.destinationId, handedOff: true
+                )
+            )
+        }
+        if riding == nil, let source { await tellSilentlyIfNeeded(source) }
+    }
+
+    /// What a pass with the Lock Screen card off does and remembers (TT-264, D136): every card showing ends, and turning
+    /// the switch on again while the app runs brings back none of them, as a card the rider swiped away stays away. The ride
+    /// running whose card it ended keeps its "started" mark, and the trains of the departure cards it ended count as
+    /// started, so the app starts neither again (the server follows none of them either: their tokens went at the switch).
+    /// A train or a ride that had no card while the switch was off gets one when it is turned on again, as at the start of
+    /// its window; so does an ended one after a relaunch, as a swiped-away card does.
+    struct OffPass: Equatable {
+        var ends: [Ride]
+        var startedRide: Ride?
+        var departures: Set<Ride>
+    }
+
+    static func offPass(cards: [(ride: Ride, isDeparture: Bool)], riding: Ride?) -> OffPass {
+        let ended = cards.map { $0.ride }
+        return OffPass(
+            ends: ended,
+            startedRide: riding.flatMap { ended.contains($0) ? $0 : nil },
+            departures: Set(cards.filter { $0.isDeparture }.map { $0.ride })
+        )
+    }
+
     /// The ride ended: its activity leaves the Lock Screen with it, also after an arrival, when the ride screen closes too
     /// (TT-223, D103: 2 min after your stop).
     private func endRide(
@@ -397,20 +469,7 @@ final class RideLiveActivity: RideActivityFollowing {
             departure: source.live, now: source.now, deviceNow: deviceNow, formatter: formatter()
         )
         let staleDate = Self.departureStaleDate(source.live, now: source.now, deviceNow: deviceNow)
-        // With the app in front as the train leaves, the question comes silently (TT-231, D110): Schedule asks with its own
-        // strip. The server is told shortly before the departure, ahead of its minute cycle, and then sends the question
-        // with no alert, and no notification. A train the feed places is told only once it has left (TT-233).
-        // Not while the automatic ride's watch holds this train (TT-242, D120): its outcome says what the server does.
-        if canStart(),
-           Self.tellsSilently(ride, held: heldRide, live: source.live, now: source.now, warned: wrongHandedOff.contains(ride)),
-           askedRides.insert(ride).inserted {
-            let silent = LiveActivityReport(
-                tripId: ride.tripId, serviceDate: String(ride.serviceDate), originId: ride.originId,
-                destinationId: ride.destinationId, asked: true
-            )
-            // Told once: a report that fails only costs the server's buzz, which iOS does not show over the app.
-            await report(silent)
-        }
+        await tellSilentlyIfNeeded(source)
         let mine = current.filter { $0.attributes.shows(ride) }
         // The wrong train warning is on this train's card (TT-251, D127): it stays as the warning left it.
         if wrongDeparture == ride { return }
@@ -450,6 +509,24 @@ final class RideLiveActivity: RideActivityFollowing {
         await report(LiveActivityReport(attributes))
     }
 
+    /// With the app in front as the train leaves, the question comes silently (TT-231, D110): Schedule asks with its own
+    /// strip. The server is told shortly before the departure, ahead of its minute cycle, and then sends the question with
+    /// no alert, and no notification. A train the feed places is told only once it has left (TT-233). Not while the
+    /// automatic ride's watch holds this train (TT-242, D120): its outcome says what the server does. Also with the Lock
+    /// Screen card off (TT-264), as with no card.
+    private func tellSilentlyIfNeeded(_ source: DepartureActivitySource) async {
+        let ride = source.ride
+        guard canStart(),
+              Self.tellsSilently(ride, held: heldRide, live: source.live, now: source.now, warned: wrongHandedOff.contains(ride)),
+              askedRides.insert(ride).inserted else { return }
+        let silent = LiveActivityReport(
+            tripId: ride.tripId, serviceDate: String(ride.serviceDate), originId: ride.originId,
+            destinationId: ride.destinationId, asked: true
+        )
+        // Told once: a report that fails only costs the server's buzz, which iOS does not show over the app.
+        await report(silent)
+    }
+
     // MARK: Tokens (TT-178)
 
     /// The push-to-start token (iOS 17.2+), new activities (the server's starts) and each departure activity's update token.
@@ -480,14 +557,22 @@ final class RideLiveActivity: RideActivityFollowing {
            activity.content.state.isDeparture, Self.isShowing(activity.activityState) {
             departureArrived?(Ride(activity.attributes))
         }
+        // The Lock Screen card is off (TT-264): a card whose push-to-start was already on its way ends at once, also in the
+        // background wake iOS gives the app for it, where no other pass may come before the app is in front again.
+        if cardsOff() {
+            sync()
+            return
+        }
         Task { [weak self] in
             await Self.pushTokens(of: id) { [weak self] token in await self?.received(token: token, of: id) }
         }
     }
 
-    /// A departure activity's update token goes to the server; a ride's is not needed (the app updates the ride).
+    /// A departure activity's update token goes to the server; a ride's is not needed (the app updates the ride). None while
+    /// the Lock Screen card is off (TT-264): a card whose push-to-start was already on its way is ended as it arrives, and a
+    /// token the server kept would have it push to that dead card once the card is on again.
     private func received(token: String, of id: String) async {
-        guard let activity = Activity<RideActivityAttributes>.activities.first(where: { $0.id == id }),
+        guard !cardsOff(), let activity = Activity<RideActivityAttributes>.activities.first(where: { $0.id == id }),
               activity.content.state.isDeparture else { return }
         await report(LiveActivityReport(activity.attributes, token: token))
     }
@@ -612,6 +697,10 @@ final class RideLiveActivity: RideActivityFollowing {
 
     // MARK: The rules
 
+    /// Live Activities are allowed for the app in iOS Settings: the Lock Screen card's row reads "Off in iOS Settings"
+    /// otherwise (TT-264).
+    static var enabledInIOS: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
     private nonisolated static func isShowing(_ state: ActivityState) -> Bool {
         state == .active || state == .stale
     }
@@ -726,7 +815,10 @@ extension Ride {
 
 extension RideLiveActivity {
     /// The app's: the GO feed's lines and stops and the Time format setting. Nil in fixture runs.
-    static func app(following ride: RideEngine, environment: [String: String] = ProcessInfo.processInfo.environment) -> RideLiveActivity? {
+    static func app(
+        following ride: RideEngine, lockCard: LockCardStore? = nil,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> RideLiveActivity? {
         guard !ScheduleDependencies.isFixtureRun(environment) else { return nil }
         let stations = ScheduleDependencies.app(environment: environment).stations
         let installationKey = AlertRules.installationKey
@@ -755,7 +847,8 @@ extension RideLiveActivity {
                 } catch {
                     return false
                 }
-            }
+            },
+            cardsOff: { [weak lockCard] in lockCard?.isOff ?? false }
         )
     }
 }
@@ -779,7 +872,8 @@ extension RideLiveActivity: WrongTrainShowing {
         } else if wrongOverlay?.ride == ride {
             wrongOverlay = nil
         }
-        let showing = ActivityAuthorizationInfo().areActivitiesEnabled
+        // The Lock Screen card off (TT-264) is as Live Activities off in iOS: the warning goes as its notification.
+        let showing = ActivityAuthorizationInfo().areActivitiesEnabled && !cardsOff()
             ? Activity<RideActivityAttributes>.activities.filter { Self.isShowing($0.activityState) && $0.attributes.shows(ride) }
             : []
         if let activity = showing.first(where: { !$0.content.state.isDeparture }) {

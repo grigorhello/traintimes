@@ -302,8 +302,9 @@ struct RideStartsScene: View {
     }
 }
 
-/// The Lock Screen card's line: the stops as small rings, the part travelled in the accent.
-private struct SceneProgressRail: View {
+/// The Lock Screen card's line: the stops as small rings, the part travelled in the accent. Also the Lock Screen card's
+/// page (`LockCardScene`, TT-264).
+struct SceneProgressRail: View {
     let travelled: Double
 
     var body: some View {
@@ -589,6 +590,10 @@ struct FilmSlide: View {
                     .frame(height: IntroMetrics.sceneHeight)
                     .scaleEffect(0.72)
                     .offset(y: 6)
+            case .lockCard:
+                // Board 51's third slide: the countdown card, its platform popping in.
+                SceneDepartureCard(platform: IntroBeat.at(progress, from: 0.3, to: 0.45))
+                    .scaleEffect(0.86)
             case .widgets:
                 // The top two rows, the widget and its check.
                 WidgetsScene(step: 2, progress: progress)

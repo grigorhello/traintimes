@@ -120,6 +120,26 @@ final class WeatherRulesTests: XCTestCase {
         XCTAssertEqual(sheet?.hours.last?.icon, .rain)
     }
 
+    /// TT-267: the sheet's Now column is the weather now, as the tile shows it: its temperature and the conditions now,
+    /// not the current hour's forecast (the fixture's 7 AM hour is 2° under the tile's 4°). The later hours are the forecast's.
+    func testNowColumnIsTheWeatherNow() {
+        var forecast = FixtureWeather.forecast(now: now)
+        XCTAssertEqual(WeatherRules.tile(on: today, today: today, now: now, forecast: forecast, failure: nil), .shows(icon: .rain, temperature: "4°"))
+        var sheet = WeatherSheet.make(day: today, today: today, now: now, forecast: forecast, station: "Oakville GO", formatter: formatter)
+        XCTAssertEqual(sheet?.hours.first, WeatherSheet.Hour(label: "Now", icon: .cloud, temperature: "4°"))
+        XCTAssertEqual(sheet?.hours.first?.temperature, sheet?.temperature)
+        XCTAssertEqual(sheet?.hours.map(\.temperature), ["4°", "4°", "6°", "6°", "5°", "3°"])
+
+        forecast.now = WeatherNow(temperature: -0.6, apparent: -4, sky: .clear, precipitation: .dry, wind: 10, gust: 20, isDaylight: false)
+        sheet = WeatherSheet.make(day: today, today: today, now: now, forecast: forecast, station: "Oakville GO", formatter: formatter)
+        XCTAssertEqual(sheet?.hours.first, WeatherSheet.Hour(label: "Now", icon: .moon, temperature: "\u{2212}1°"))
+        forecast.now.precipitation = .snow
+        XCTAssertEqual(WeatherRules.icon(forecast.now), .snow, "What falls now comes first")
+        forecast.now.precipitation = .dry
+        forecast.now.gust = 60
+        XCTAssertEqual(WeatherRules.icon(forecast.now), .wind)
+    }
+
     func testRainAllDayAndUntil() {
         let forecast = FixtureWeather.forecast(now: now)
         let wet = today.adding(days: 7)

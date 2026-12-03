@@ -58,15 +58,19 @@ struct TimelineLayout: Hashable, Sendable {
         let dashed: ClosedRange<CGFloat>
         /// The centre of the fold pill.
         let pillY: CGFloat
-        /// The real length of the gap.
+        /// The wait the pill names: the real length of the gap, or once Now is inside it (and for the fold from Now) the
+        /// wait from Now by the card's countdown rule (`TimeFormatter.minutes(until:now:)`), so the pill and the next card's
+        /// "in 29 min" say the same number and count down together (TT-267).
         let minutes: Int
         /// The departure of the next usable train after the gap; cancelled trains are skipped. Nil when no usable
         /// train follows, and then the fold has no pill.
         let next: Date?
 
-        /// "No trains for 48 min · next 6:40 PM", "No trains for 5 h 24 min · next 5:24 AM" (TT-246, D123).
+        /// "No trains for 48 min · next 6:40 PM", "No trains for 5 h 24 min · next 5:24 AM" (TT-246, D123). None in the
+        /// last minute before the next train, which its card calls "Departing".
         func label(_ formatter: some TimeFormatting) -> String? {
-            next.map {
+            guard minutes >= 1 else { return nil }
+            return next.map {
                 String(format: String(localized: "schedule.no_trains_gap"), TimeFormatter.duration(minutes: minutes), formatter.time($0))
             }
         }
@@ -226,10 +230,15 @@ extension TimelineLayout {
             let start = fold.fromNow ? fold.start
                 : departures.last { $0.isUsable && minutes($0.departureTime) <= fold.start }.map { minutes($0.departureTime) }
                     ?? fold.start
+            // Once Now is in the gap, the wait from Now, counted as the card counts it (TT-267).
+            var wait: Int?
+            if let now = input.now, let next, minutes(now) >= start, now < next {
+                wait = TimeFormatter.minutes(until: next, now: now)
+            }
             return Fold(
                 dashed: dashed,
                 pillY: (dashed.lowerBound + dashed.upperBound) / 2,
-                minutes: Int(((next.map(minutes) ?? fold.end) - start).rounded()),
+                minutes: wait ?? Int(((next.map(minutes) ?? fold.end) - start).rounded()),
                 next: next
             )
         }

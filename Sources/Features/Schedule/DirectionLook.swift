@@ -587,12 +587,7 @@ final class DirectionLook: RouteChoiceFollowing {
         intro = DirectionIntro(
             id: intros,
             stations: IntroStations(near: near, far: StationNames.short(route.to.name), farKm: introKm),
-            next: next.map {
-                DirectionIntro.NextTrain(
-                    station: near, departs: $0.departureTime,
-                    minutes: max(1, Int(($0.departureTime.timeIntervalSince(now) / 60).rounded(.up)))
-                )
-            },
+            next: next.map { DirectionIntro.NextTrain(station: near, departs: $0.departureTime) },
             session: FeatureIntroSession(feature: .nearestStation, source: .firstTurn, loops: false, outcome: .dismissed)
         )
     }
@@ -963,11 +958,11 @@ final class DirectionLook: RouteChoiceFollowing {
 /// The first turn's sheet (TT-265, D135; Route and stations canvas, boards 21 to 26): the stations its scenes play, the
 /// next train's line under Got it and the visit's player, whose events say `first_turn`.
 struct DirectionIntro: Identifiable {
-    /// "Next train from Union 5:02 PM · in 11 min": the time is formatted by the view.
+    /// "Next train from Union 5:02 PM · in 11 min": the view formats the time and counts the minutes on Schedule's clock,
+    /// as the card does (TT-267).
     struct NextTrain: Equatable {
         let station: String
         let departs: Date
-        let minutes: Int
     }
 
     let id: Int

@@ -137,6 +137,39 @@ final class TimelineLayoutTests: XCTestCase {
         XCTAssertEqual(result.cards[0].markerY - nowY, 30 * 7, accuracy: 0.001, "The first train is on the first screen")
     }
 
+    /// TT-267: once Now is inside a gap the pill names the wait from Now, counted as the next card counts it (whole minutes,
+    /// rounded down, on Schedule's clock), so "No trains for 29 min" sits above "in 29 min" and both count down together.
+    func testFoldCountsFromNowOnceNowIsInTheGap() throws {
+        let trains = [train("a", 21, 29), train("b", 22, 0)]
+        let formatter = TimeFormatter(format: .twelveHour)
+        let before = try XCTUnwrap(layout(trains, now: at(21, 20)).folds.first)
+        XCTAssertEqual(before.label(formatter), "No trains for 31 min · next 10:00 PM", "Now before the gap: the whole gap")
+
+        let now = at(21, 31).addingTimeInterval(5)
+        let inside = try XCTUnwrap(layout(trains, now: now).folds.first)
+        XCTAssertEqual(inside.label(formatter), "No trains for 28 min · next 10:00 PM")
+        XCTAssertEqual(formatter.relative(until: at(22, 0), now: now), "in 28 min", "The card's countdown at the same moment")
+        let minuteLater = try XCTUnwrap(layout(trains, now: at(21, 32)).folds.first)
+        XCTAssertEqual(minuteLater.minutes, 28)
+        XCTAssertEqual(formatter.relative(until: at(22, 0), now: at(21, 32)), "in 28 min")
+
+        let lastMinute = try XCTUnwrap(layout(trains, now: at(21, 59).addingTimeInterval(30)).folds.first)
+        XCTAssertNil(lastMinute.label(formatter), "The card says Departing: the pill goes")
+        let after = try XCTUnwrap(layout(trains + [train("c", 22, 20)], now: at(22, 10)).folds.first)
+        XCTAssertEqual(after.minutes, 31, "A gap above Now keeps its whole length")
+    }
+
+    /// TT-267: the fold from Now counts as the card does too, never rounding a part minute up.
+    func testFoldFromNowCountsLikeTheCard() throws {
+        let now = at(10, 0).addingTimeInterval(20)
+        let fold = try XCTUnwrap(layout([train("a", 15, 50), train("b", 16, 20)], now: now).folds.first)
+        XCTAssertEqual(fold.minutes, 349, "5 h 49 min 40 s")
+        XCTAssertEqual(label(fold), "No trains for 5 h 49 min · next 3:50 PM")
+        XCTAssertEqual(TimeFormatter(format: .twelveHour).relative(until: at(15, 50), now: now), "in 5 h 49 min")
+    }
+
+    private func label(_ fold: TimelineLayout.Fold) -> String? { fold.label(TimeFormatter(format: .twelveHour)) }
+
     // MARK: Delay
 
     func testNineMinuteDelayDrawsASixtyThreePointBar() throws {

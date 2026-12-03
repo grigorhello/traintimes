@@ -577,9 +577,12 @@ final class TripDetailsViewModelTests: XCTestCase {
     /// TT-268: a cancelled or departed train counts the stops the same as when it runs (the folded trip's "5 stops"), not
     /// every stop with both ends.
     func testCancelledAndDepartedCountTheStopsAsWhenItRuns() async throws {
-        let running = try XCTUnwrap(try await TripDetailsViewModel.loadedFixture().details(formatter))
-        let cancelled = try XCTUnwrap(try await TripDetailsViewModel.loadedFixture(.cancelled).details(formatter))
-        let departed = try XCTUnwrap(try await TripDetailsViewModel.departedFixture().details(formatter))
+        let runningModel = try await TripDetailsViewModel.loadedFixture()
+        let cancelledModel = try await TripDetailsViewModel.loadedFixture(.cancelled)
+        let departedModel = try await TripDetailsViewModel.departedFixture()
+        let running = try XCTUnwrap(runningModel.details(formatter))
+        let cancelled = try XCTUnwrap(cancelledModel.details(formatter))
+        let departed = try XCTUnwrap(departedModel.details(formatter))
         XCTAssertEqual(running.stops.count, 7)
         XCTAssertEqual(running.stopCount, "5 stops")
         XCTAssertEqual(cancelled.stopCount, "5 stops")

@@ -638,7 +638,7 @@ struct ScheduleView: View {
                     .tracksInterest("schedule.line")
                 Spacer(minLength: 0)
                 if !viewModel.lineNotices.isEmpty {
-                    noticeChip
+                    noticeChip(compact: showsFeedbackPill)
                 }
                 if showsFeedbackPill {
                     ScheduleFeedbackEntry(compact: !viewModel.lineNotices.isEmpty, onSheet: { feedbackOpen = $0 })
@@ -652,20 +652,24 @@ struct ScheduleView: View {
     /// The canvas's 10 pt between the line row and the card, and between the tile and the name.
     private static let lineRowGap: CGFloat = 10
 
-    /// "Notice" in amber: 30 pt tall, with a 44 pt target that takes only the chip's height in the row.
-    private var noticeChip: some View {
+    /// "Notice" in amber: 30 pt tall, with a 44 pt tall target that takes only the chip's height in the row. Beside the
+    /// Feedback pill, both are glyphs in 30 pt circles, so the longest line name ("Lakeshore West") is never cut (TT-266,
+    /// D138); alone, the word fits beside every GO line's name.
+    private func noticeChip(compact: Bool) -> some View {
         Button(action: onOpenLineNotice) {
             HStack(spacing: 5) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: TTSize.iconSM + 1, weight: .semibold))
-                Text("schedule.notice_chip")
-                    .font(TTFont.badgeLarge)
-                    .tracking(-0.2)
+                if !compact {
+                    Text("schedule.notice_chip")
+                        .font(TTFont.badgeLarge)
+                        .tracking(-0.2)
+                }
             }
             .foregroundStyle(TTColor.delayInk)
-            .padding(.leading, 10)
-            .padding(.trailing, TTSpace.s3)
-            .frame(height: 30)
+            .padding(.leading, compact ? 0 : 10)
+            .padding(.trailing, compact ? 0 : TTSpace.s3)
+            .frame(width: compact ? 30 : nil, height: 30)
             .background(TTColor.delayFill, in: Capsule())
             .padding(.vertical, 7)
             .contentShape(Rectangle())

@@ -35,8 +35,9 @@ final class ScheduleViewModel {
     private(set) var nextDayWithTrains: ServiceDay?
     /// The last day the schedule covers (the GTFS feed's validity window); nil when it has no end.
     private(set) var lastServiceDay: ServiceDay?
-    /// Today's line-wide notices for the route's line that the rider has not dismissed (TT-132). They show as the
-    /// Notice chip and never change a trip's status. Another day has none.
+    /// Today's notices for the route's line that the rider has not dismissed (TT-132), one per notice, only for the
+    /// route's two stations and none older than 30 days (TT-266, D138). They show as the Notice chip and never change
+    /// a trip's status. Another day has none.
     private(set) var lineNotices: [LineNotice] = []
     /// The same notices from the last load of today, kept while another day is shown: the Alerts tab's Line notices and
     /// the notice sheet it opens (TT-143). Equal to `lineNotices` while today is shown.
@@ -561,9 +562,10 @@ final class ScheduleViewModel {
         return String(format: String(localized: "notice.reported_on"), formatter.shortDate(date), formatter.time(date))
     }
 
-    /// Hides the notice until a notice with a new id arrives, after a relaunch too.
+    /// Hides the notice, and the copies merged into it (TT-266), until a notice with a new id arrives, after a relaunch too.
     func dismissNotice(_ id: String) {
-        dismissedNotices.dismiss(id)
+        let notice = todayNotices.first(where: { $0.id == id }) ?? lineNotices.first(where: { $0.id == id })
+        for copy in notice?.allIds ?? [id] { dismissedNotices.dismiss(copy) }
         lineNotices.removeAll { $0.id == id }
         todayNotices.removeAll { $0.id == id }
     }
@@ -1018,8 +1020,10 @@ final class ScheduleViewModel {
         // A newer day or route was picked while this one loaded.
         guard day == selectedDay, route == self.route else { return }
         nextDayWithTrains = nextDay
-        // Filtered only now, so a notice dismissed while this load ran stays hidden.
-        let visible = notices.filter { !dismissedNotices.contains($0.id) }
+        // Filtered only now, so a notice dismissed while this load ran stays hidden. One per notice, for this route,
+        // and none from more than 30 days ago (TT-266, D138).
+        let visible = LineNotice.shown(notices, on: route, now: clock.now)
+            .filter { notice in !notice.allIds.contains { dismissedNotices.contains($0) } }
         if visible != lineNotices { lineNotices = visible }
         if isToday {
             setTodayNotices(visible, line: route.line)

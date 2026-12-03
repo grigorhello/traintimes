@@ -155,6 +155,7 @@ Changes Grigor asks for after testing a TestFlight build. Each gets a GitHub iss
 | 135 | TT-263 · Settings redesign B: Widgets, a row with the placed count and three animated steps to add one | [#283](https://github.com/grigorhello/traintimes/issues/283) | P2 | 2 | Grigor, 2026-11-30, D134 part B. Blocked by TT-262 (#282, merged) |
 | 136 | TT-264 · Settings redesign C: the Lock Screen card's row, film slide and page; off, no Live Activity starts and the alert server sends no push-to-start and follows no card | [#284](https://github.com/grigorhello/traintimes/issues/284) | P2 | 3 | Grigor, 2026-11-30, D136 (ticket C of three; after TT-262 #282) |
 | 137 | TT-265 · Nearest station first: the first turn's three-step sheet and AUTO on the swap button (replaces the one-time strip) | [#286](https://github.com/grigorhello/traintimes/issues/286) | P2 | 2 | Grigor, 2026-11-30, D135. Blocked by TT-262 (#282, merged) |
+| 138 | TT-266 · Schedule: line notices once, only for your stations, none older than 30 days, and the line name in full beside the Notice chip | [#292](https://github.com/grigorhello/traintimes/issues/292) | P1 | 2 | Pre-release regression on 1.0 (180), bugs 1 and 2; Grigor, 2026-12-03, D138 |
 
 TT-234, TT-235 and TT-236 go into the same TestFlight build: no build with only one or two of them.
 

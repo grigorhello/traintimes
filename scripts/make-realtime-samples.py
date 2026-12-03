@@ -247,3 +247,37 @@ go_alert(m, "532102", "Kitchener and Barrie line service adjustments.", "Tonight
 go_alert(m, "532280", "Nov. 15: Temporary Outer Bus Loop Closure at Oakville GO", "The outer bus loop is closed.",
          utc(11, 5, 15, 0), [dict(route="09261126-18")], effect=rt.Alert.STOP_MOVED)
 write("alerts-go-real.pb", m)
+
+
+# GO's real Alerts feed as read through the alert server on 2026-12-02 at 10:09 PM (TT-266), on the sample's Monday at
+# 7:02 AM: a station's own notices (elevators, access, a bridge, "no service at this station") now name the line's route
+# with that station; one notice comes twice, line-wide and station by station, the two texts one space apart; some were
+# posted long ago. Riders see one notice per notice, only for their own two stations, none older than 30 days.
+m = feed("07:02:00")
+go_alert(m, "470883", "Street level access after station hours",
+         "Access to the waiting area and restrooms is open Monday – Friday, 5:20 a.m. to 12:40 p.m.",
+         datetime.datetime(2025, 12, 23, 11, 47), [dict(route="09261126-LW", stop="WR")], effect=rt.Alert.UNKNOWN_EFFECT)
+go_alert(m, "533508", "Elevator out of service", "The station building pedestrian bridge elevator is out of service.",
+         utc(11, 6, 17, 25), [dict(route="09261126-LW", stop="WR")], effect=rt.Alert.UNKNOWN_EFFECT)
+# At Oakville, on the route, but posted 41 days before: it rests.
+go_alert(m, "480679", "Elevator out of service", "The elevator to platform 2 is out of service.", utc(9, 29, 5, 30),
+         [dict(route="09261126-LW", stop="OA")], effect=rt.Alert.UNKNOWN_EFFECT)
+go_alert(m, "533640", "Dec. 5-6: Service adjustments",
+         "There will be no GO train service between Aldershot GO and Union Station. There will be no GO Transit service at "
+         "Port Credit, Long Branch, Mimico, or Exhibition GO.", utc(11, 2, 12, 5), [dict(route="09261126-LW")])
+go_alert(m, "533642", "Dec. 5-6: Service adjustments",
+         "There will be no GO train service between Aldershot GO and Union Station.There will be no GO Transit service at "
+         "Port Credit, Long Branch, Mimico, or Exhibition GO.", utc(11, 1, 12, 30),
+         [dict(route="09261126-LW", stop=s) for s in ("EX", "MI", "LO", "PO", "BO", "AP")], effect=rt.Alert.UNKNOWN_EFFECT)
+go_alert(m, "534261", "Lakeshore West Service Adjustments Dec. 5-6",
+         "There is no GO train service at this station due to planned construction.", utc(11, 5, 8, 1),
+         [dict(route="09261126-LW", stop=s) for s in ("CL", "OA", "BU")])
+# At Exhibition, which an Oakville to Union train passes: a station's own notice, not the rider's.
+go_alert(m, "534424", "Pedestrian Bridge Closed", "The pedestrian bridge at Exhibition GO will be closed for the winter.",
+         utc(11, 4, 21, 0), [dict(route="09261126-LW", stop="EX")], effect=rt.Alert.UNKNOWN_EFFECT)
+# Trips at Confederation, told with their trips and that station.
+go_alert(m, "535048", "December 1-3 Service Adjustment", "Confederation GO customers: some trips will be modified.",
+         utc(11, 8, 22, 30), [dict(route="09261126-LW", trip_id="LW-1108"), dict(route="09261126-LW", stop="CF")])
+go_alert(m, "535232", "Service Changes start Dec. 19", "Train service will be temporarily reduced.", utc(11, 8, 19, 45),
+         [dict(route=f"09261126-{line}") for line in ("BR", "GT", "LE", "LW", "MI", "RH", "ST")])
+write("alerts-go-dec.pb", m)

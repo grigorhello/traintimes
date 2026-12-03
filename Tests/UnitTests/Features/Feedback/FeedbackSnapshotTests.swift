@@ -15,7 +15,8 @@ final class FeedbackSnapshotTests: XCTestCase {
     @MainActor func testSentDark() async { snap(await sent(), .dark) }
 
     @MainActor func testSchedulePillLight() async throws { try await snapSchedule(.loadedFixture(), .light) }
-    /// With the Notice chip, the pill is icon only.
+    /// With the Notice chip, the pill is icon only, and so is the chip, so "Lakeshore West" is never cut (TT-266).
+    @MainActor func testSchedulePillWithNoticeLight() async throws { try await snapSchedule(.loadedFixture(.delayed), .light) }
     @MainActor func testSchedulePillWithNoticeDark() async throws { try await snapSchedule(.loadedFixture(.delayed), .dark) }
 
     /// The button as it asks (TT-228, D112; drawn since TT-252, D128), frozen about 1000 ms in: solid fill, the drawn

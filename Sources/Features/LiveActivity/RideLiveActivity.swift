@@ -93,6 +93,9 @@ final class RideLiveActivity: RideActivityFollowing {
     private var reporter: (any LiveActivityReporting)?
     /// The trains whose departure has had an activity while the app runs: one the rider swiped away does not come back.
     private var departureStarted: Set<Ride> = []
+    /// Other trains' departure cards a ride ended while it ran (TT-269, one card at a time): they come back once no ride
+    /// runs (`restartHeldCards()`).
+    private var heldByRide: Set<Ride> = []
     /// The rides reported as the hand-off while the Lock Screen card was off (TT-264): once each.
     private var offHandedOff: Set<Ride> = []
     /// A hand-off the server has not taken yet: sent again on each pass, or the server would end the ride's activity 2 min
@@ -260,6 +263,7 @@ final class RideLiveActivity: RideActivityFollowing {
             }
             await endRide(engine: engine, ride: ride, plan: plan, state: state, activities: activities)
         }
+        await restartHeldCards()
         await reconcileDeparture(activities.filter { $0.content.state.isDeparture })
     }
 
@@ -273,8 +277,15 @@ final class RideLiveActivity: RideActivityFollowing {
         }
         for activity in activities where activity.content.state.isDeparture && !fits(activity) {
             await Self.end(activity.id, content: nil, dismissal: nil)
-            // This train's, with another stop count: the ride gets its own activity, and the server leaves this one.
-            if activity.attributes.shows(ride) { await handOff(LiveActivityReport(activity.attributes, handedOff: true)) }
+            if activity.attributes.shows(ride) {
+                // This train's, with another stop count: the ride gets its own activity, and the server leaves this one.
+                await handOff(LiveActivityReport(activity.attributes, handedOff: true))
+            } else {
+                // Another train's (TT-269): not swiped away by the rider, so it may start again once the ride is over.
+                let card = Ride(activity.attributes)
+                heldByRide.insert(card)
+                departureStarted.remove(card)
+            }
         }
         let deviceNow = Date()
         guard var content = RideActivityAttributes.ContentState(
@@ -406,6 +417,33 @@ final class RideLiveActivity: RideActivityFollowing {
         else { return }
         sentAt = nil
         await Self.end(current.id, content: content, dismissal: nil)
+    }
+
+    /// No ride runs any more (TT-269): the other trains' cards a ride ended come back. The server hears `restart` for each,
+    /// and starts a fresh card while its train has not left (asking nothing about one that left during the ride); the app
+    /// starts the source's train again itself in front (`reconcileDeparture`), since the ride took it out of
+    /// `departureStarted`. A train that counts as started again meanwhile (answered No, the wrong train warning) stays away.
+    /// Told once, like a removed card: if it fails, the train stays without a card, as before.
+    private func restartHeldCards() async {
+        guard !heldByRide.isEmpty else { return }
+        let restarts = Self.restarts(held: heldByRide, started: departureStarted)
+        heldByRide = []
+        for ride in restarts {
+            await report(
+                LiveActivityReport(
+                    tripId: ride.tripId, serviceDate: String(ride.serviceDate), originId: ride.originId,
+                    destinationId: ride.destinationId, restart: true
+                )
+            )
+        }
+    }
+
+    /// The cards a ride ended that come back once it is over (TT-269): all but the trains started again since, in a fixed
+    /// order.
+    static func restarts(held: Set<Ride>, started: Set<Ride>) -> [Ride] {
+        held.subtracting(started).sorted {
+            ($0.serviceDate, $0.tripId, $0.originId, $0.destinationId) < ($1.serviceDate, $1.tripId, $1.originId, $1.destinationId)
+        }
     }
 
     /// The arrival wish at your stop once it is due (TT-229, D108); until then a pass each second looks again, as nothing

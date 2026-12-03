@@ -523,4 +523,34 @@ final class DepartureActivityTests: XCTestCase {
         let still = await server.activityReports
         XCTAssertEqual(still, [removed], "Anything else needs no server with no alert left")
     }
+
+    // MARK: A card a ride ended (TT-269)
+
+    func testTheCardsARideEndedComeBackOnceItIsOverUnlessStartedAgainMeanwhile() {
+        let day = ServiceDay(dateKey: 20_261_105)
+        let first = Ride(trip: TripKey(serviceDay: day, tripId: "LW-1256"), from: "OA", to: "UN")
+        let second = Ride(trip: TripKey(serviceDay: day, tripId: "LE-0905"), from: "UN", to: "OS")
+        let declined = Ride(trip: TripKey(serviceDay: day, tripId: "LW-1258"), from: "OA", to: "UN")
+        XCTAssertEqual(
+            RideLiveActivity.restarts(held: [first, second, declined], started: [declined]), [second, first],
+            "Both legs' cards come back; one answered No or warned meanwhile stays away"
+        )
+        XCTAssertEqual(RideLiveActivity.restarts(held: [], started: [first]), [])
+    }
+
+    func testARestartIsReportedWhileTheRiderHasAnAlertAndNeedsNoServerWithout() async {
+        let restart = LiveActivityReport(tripId: "LW-1256", serviceDate: "20261105", originId: "OA", destinationId: "UN", restart: true)
+        let server = FakeAlertServer()
+        let rules = AlertFixtures.rules(server)
+        let needless = await rules.report(restart)
+        XCTAssertTrue(needless)
+        let none = await server.activityReports
+        XCTAssertEqual(none, [], "No alert left: the server watches no train to start again")
+
+        await rules.save(AlertRule(kind: .thisTrip, trip: AlertFixtures.trip(), route: AlertFixtures.route))
+        let sent = await rules.report(restart)
+        XCTAssertTrue(sent)
+        let reports = await server.activityReports
+        XCTAssertEqual(reports, [restart])
+    }
 }

@@ -81,7 +81,10 @@ CREATE TABLE IF NOT EXISTS activities (
                                     -- D120), so the card is followed, swept and released like a 'started' one but its
                                     -- question comes with no alert and no notification goes, until the app reports
                                     -- `holds: false` (back to 'started', '|asks' taken off `shown`) or the cycle lets go
-                                    -- itself at holdEnds (src/activity.ts); a report with no `holds` leaves it held
+                                    -- itself at holdEnds (src/activity.ts); a report with no `holds` leaves it held;
+                                    -- 'restart' (no token): a ride the app followed ended this other train's card and is
+                                    -- over (TT-269, `restart: true`), so the cycle deletes the row while the train has not
+                                    -- left and starts a fresh card, or marks it 'ended' when it left during the ride
   shown TEXT,                       -- what it last showed (src/activity.ts signature), so updates go only on a change;
                                     -- NULL until a cycle follows it, '' once its rule was removed or paused before that
   version INTEGER NOT NULL DEFAULT 0,

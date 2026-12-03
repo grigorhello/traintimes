@@ -99,8 +99,15 @@ struct TimeFormatter: TimeFormatting {
         return String(format: "%d:%02d %@", hour12, minute, period)
     }
 
+    /// The whole minutes from `now` to a train's departure, rounded down: the one count behind every "in 29 min"
+    /// (`relative(until:now:)`), so whatever else names the same wait (the gap pill, the first turn's sheet) says the same
+    /// number with the same clock (TT-267).
+    static func minutes(until departure: Date, now: Date) -> Int {
+        Int(departure.timeIntervalSince(now) / 60)
+    }
+
     func relative(until departure: Date, now: Date) -> String {
-        let minutes = Int(departure.timeIntervalSince(now) / 60)
+        let minutes = Self.minutes(until: departure, now: now)
         if minutes < 1 {
             return String(localized: "schedule.departing")
         }

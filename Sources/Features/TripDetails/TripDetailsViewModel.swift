@@ -46,8 +46,9 @@ struct TripDetails: Hashable {
     let isCancelled: Bool
     /// Cancelled itself (not only a skipped stop): every stop time is struck and the footnote says so.
     let isTrainCancelled: Bool
-    /// "7 stops": every stop, both ends included.
-    let stopCount: String
+    /// "5 stops": the stops between the two stations, as the folded trip before departure counts them (TT-268), so a
+    /// cancelled or departed train says the same number as when it runs. "1 stop" for one; nil when there is none.
+    let stopCount: String?
     /// "Expected" when every stop has a live time, otherwise "Scheduled".
     let stopsHeader: String
     let stops: [Stop]
@@ -261,7 +262,7 @@ final class TripDetailsViewModel {
             freshnessText: freshnessText(formatter),
             isCancelled: isCancelled,
             isTrainCancelled: isTrainCancelled,
-            stopCount: String(format: String(localized: "trip.stops_count"), stops.count),
+            stopCount: Self.stopCount(between: stops.count - 2),
             stopsHeader: isLive ? String(localized: "trip.stops_expected") : String(localized: "trip.stops_scheduled"),
             stops: stops.enumerated().map { index, stop in
                 TripDetails.Stop(
@@ -278,6 +279,12 @@ final class TripDetailsViewModel {
                 : nil,
             showsDirections: directionsStation != nil
         )
+    }
+
+    /// The one count of stops (TT-268): the stops between the two ends, "1 stop" for one, nil for none.
+    static func stopCount(between count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return count == 1 ? String(localized: "trip.stops_one") : String(format: String(localized: "trip.stops_count"), count)
     }
 
     // MARK: Alert bar (TT-192)

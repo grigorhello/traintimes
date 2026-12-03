@@ -292,15 +292,13 @@ struct TripDetailsView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(details.stops.first.map { "trip.stop.\($0.id)" } ?? "")
-            if !between.isEmpty {
+            if let stopCount = details.stopCount {
                 Button {
                     withAnimation(TTMotion.fade) { showsStopsBetween.toggle() }
                 } label: {
                     HStack(spacing: TTSpace.s3) {
                         foldDots
-                        Text(verbatim: between.count == 1
-                            ? String(localized: "trip.stops_one")
-                            : String(format: String(localized: "trip.stops_count"), between.count))
+                        Text(verbatim: stopCount)
                             .font(TTFont.subhead)
                             .foregroundStyle(TTColor.inkSecondary)
                         Spacer(minLength: 0)
@@ -581,7 +579,9 @@ struct TripDetailsView: View {
     private func stops(_ details: TripDetails) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(details.stopCount).accessibilityAddTraits(.isHeader)
+                if let stopCount = details.stopCount {
+                    Text(verbatim: stopCount).accessibilityAddTraits(.isHeader)
+                }
                 Spacer()
                 Text(details.stopsHeader)
             }

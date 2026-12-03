@@ -148,9 +148,10 @@ final class SettingsViewModelTests: XCTestCase {
 
         model.demoTrains = .departure
         XCTAssertFalse(model.showsDemoWrongTrain)
-        XCTAssertEqual(model.testingValue, "Depart", "Its stored choice plays nothing under another mode")
-
+        XCTAssertFalse(settings.demoWrongTrain, "Leaving Ride turns it off (TT-270)")
+        XCTAssertEqual(model.testingValue, "Depart")
         model.demoTrains = .ride
+        model.demoWrongTrain = true
         model.resetTesting()
         XCTAssertFalse(settings.demoWrongTrain)
         XCTAssertNil(defaults.object(forKey: AppSettings.demoWrongTrainKey))
@@ -238,14 +239,62 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertEqual(model.testingValue, "Depart · Automatic ride · Mock time")
         model.isMockTimeOn = false
         model.demoTrains = .off
-        XCTAssertFalse(model.isTestingActive, "Without Depart the stored Automatic ride plays nothing")
+        XCTAssertEqual(settings.demoAutoRide, .off, "Leaving Depart turns Automatic ride off (TT-270)")
+        XCTAssertFalse(model.isTestingActive)
         XCTAssertEqual(model.testingValue, "Off")
         model.demoTrains = .departure
+        model.demoAutoRide = .stays
 
         model.resetTesting()
         XCTAssertEqual(settings.demoAutoRide, .off)
         XCTAssertEqual(settings.demoTrains, .off)
         XCTAssertFalse(model.showsDemoAutoRide)
+        XCTAssertFalse(model.isTestingActive)
+        XCTAssertEqual(model.testingValue, "Off")
+    }
+
+    /// TT-270: the switches under a Demo trains mode go with it, so nothing stays stored while the row reads Off: leaving
+    /// Depart turns Automatic ride off, leaving Ride turns Wrong train off, and leaving both turns Express off.
+    func testLeavingAModeTurnsOffTheSwitchesUnderIt() {
+        let defaults = UserDefaults.ephemeral()
+        let settings = AppSettings(defaults: defaults)
+        let model = makeModel(settings: settings, showsTesting: true)
+
+        model.demoTrains = .departure
+        model.demoAutoRide = .boards
+        model.demoExpress = true
+        model.demoTrains = .ride
+        XCTAssertEqual(settings.demoAutoRide, .off)
+        XCTAssertEqual(defaults.string(forKey: DemoAutoRide.key), "off")
+        XCTAssertTrue(settings.demoExpress, "Express shows under Ride too")
+
+        model.demoWrongTrain = true
+        model.demoTrains = .departure
+        XCTAssertFalse(settings.demoWrongTrain)
+        XCTAssertNil(defaults.object(forKey: AppSettings.demoWrongTrainKey))
+        XCTAssertTrue(settings.demoExpress, "and under Depart")
+
+        model.demoAutoRide = .noFeed
+        model.demoTrains = .off
+        XCTAssertEqual(settings.demoAutoRide, .off)
+        XCTAssertFalse(settings.demoExpress)
+        XCTAssertFalse(model.isTestingActive, "Reset hides: nothing is left on")
+        XCTAssertEqual(model.testingValue, "Off")
+    }
+
+    /// TT-270: an Automatic ride mode still set outside Depart (a launch argument, or a choice an older build left) makes
+    /// Ride starts by itself read on, so the row names it and Reset shows and turns it off.
+    func testAnAutomaticRideModeOutsideDepartIsNamedAndReset() {
+        let defaults = UserDefaults.ephemeral()
+        defaults.set(DemoAutoRide.boards.rawValue, forKey: DemoAutoRide.key)
+        let settings = AppSettings(defaults: defaults)
+        let model = makeModel(settings: settings, showsTesting: true)
+        XCTAssertEqual(settings.demoTrains, .off)
+        XCTAssertTrue(model.isTestingActive)
+        XCTAssertEqual(model.testingValue, "Automatic ride")
+
+        model.resetTesting()
+        XCTAssertEqual(settings.demoAutoRide, .off)
         XCTAssertFalse(model.isTestingActive)
         XCTAssertEqual(model.testingValue, "Off")
     }

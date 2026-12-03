@@ -137,12 +137,17 @@ final class SettingsViewModel {
         storedDemoPlace = defaults.string(forKey: DemoPlace.key).flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// Delays, Offline and Platform make their own live status, so choosing one turns Live data off (TT-195).
+    /// Delays, Offline and Platform make their own live status, so choosing one turns Live data off (TT-195). The switches
+    /// under a mode go with it (TT-270): leaving Depart turns Automatic ride off, leaving Ride turns Wrong train off, and
+    /// leaving both turns Express off, so nothing stays stored while the row reads Off.
     var demoTrains: DemoTrains {
         get { settings.demoTrains }
         set {
             settings.demoTrains = newValue
             if newValue.makesLiveStatus { settings.mockLive = .off }
+            if newValue != .departure { settings.demoAutoRide = .off }
+            if newValue != .ride { settings.demoWrongTrain = false }
+            if newValue != .ride, newValue != .departure { settings.demoExpress = false }
         }
     }
 
@@ -729,9 +734,11 @@ final class SettingsViewModel {
         return text + "\n" + source
     }
 
-    /// Anything on the Testing page is switched on: the row turns amber and Reset appears.
+    /// Anything on the Testing page is switched on: the row turns amber and Reset appears. A Demo Automatic ride mode
+    /// counts outside Depart too (a launch argument, or a choice an older build left), as it still makes Ride starts by
+    /// itself read on (TT-270).
     var isTestingActive: Bool {
-        demoTrains != .off || mockLive != .off || demoPlace != nil || isMockTimeOn || isDemoWeatherOn
+        demoTrains != .off || mockLive != .off || demoPlace != nil || isMockTimeOn || isDemoWeatherOn || demoAutoRideOn
     }
 
     /// The Testing row's value: "Off", or what is on, "Delays · Mock time".
@@ -745,9 +752,10 @@ final class SettingsViewModel {
         case .ride: parts.append(String(localized: "settings.demo_trains.ride"))
         case .departure: parts.append(String(localized: "settings.demo_trains.departure"))
         }
-        // Automatic ride counts only under Depart: with another mode its stored choice plays nothing.
-        if showsDemoAutoRide, demoAutoRide != .off { parts.append(String(localized: "settings.demo_auto_ride")) }
-        // Wrong train counts only under Ride, for the same reason.
+        // Automatic ride is named wherever it is set: outside Depart it plays no demo but still makes Ride starts by itself
+        // read on (TT-270).
+        if demoAutoRideOn { parts.append(String(localized: "settings.demo_auto_ride")) }
+        // Wrong train counts only under Ride: with another mode its stored choice plays nothing.
         if showsDemoWrongTrain, demoWrongTrain { parts.append(String(localized: "settings.demo_wrong_train")) }
         if let live = mockLive.labelKey {
             let word = String(localized: String.LocalizationValue(live))

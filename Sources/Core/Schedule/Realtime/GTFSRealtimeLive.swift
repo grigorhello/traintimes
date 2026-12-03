@@ -102,11 +102,16 @@ extension GTFSRealtimeFeed.Alert {
     /// The alert as a notice for a line (TT-132, D37), or nil when it is not one. A line notice names one of the line's
     /// routes without a trip (a stop may narrow it); an alert about a trip or a stop alone is not a line notice. It shows
     /// while one of its active periods holds `now`, or always with none. Its reported time is the start of that period,
-    /// else the feed's time. A notice never changes a trip's status: only TripUpdates do (D36).
+    /// else the feed's time. A notice never changes a trip's status: only TripUpdates do (D36). The stations it names, with
+    /// the line's route or alone, are kept (TT-266, D137): Schedule shows it only on a route from or to one of them.
     func lineNotice(for line: Line, routeCodes: Set<String>, now: Date, feedTime: Date) -> LineNotice? {
-        let scoped = informedEntities.contains { entity in
-            !entity.hasTrip && entity.routeId.map { routeCodes.contains(GTFSFeed.routeCode($0)) } == true
+        let isLine = { (entity: GTFSRealtimeFeed.InformedEntity) in
+            entity.routeId.map { routeCodes.contains(GTFSFeed.routeCode($0)) } == true
         }
+        let scoped = informedEntities.contains { !$0.hasTrip && isLine($0) }
+        // GO writes an unused field as "" (D91): a station entity has route "", a line entity stop "".
+        let stations = informedEntities.filter { !$0.hasTrip && (($0.routeId ?? "").isEmpty || isLine($0)) }
+            .compactMap(\.stopId).filter { !$0.isEmpty }
         let period: GTFSRealtimeFeed.ActivePeriod? = activePeriods.isEmpty
             ? GTFSRealtimeFeed.ActivePeriod()
             : activePeriods.first(where: { ($0.start ?? .distantPast) <= now && now <= ($0.end ?? .distantFuture) })
@@ -116,7 +121,8 @@ extension GTFSRealtimeFeed.Alert {
             lineName: line.name,
             text: text,
             details: header == nil || description?.isEmpty == true ? nil : description,
-            reportedAt: period.start ?? feedTime
+            reportedAt: period.start ?? feedTime,
+            stations: Set(stations)
         )
     }
 }

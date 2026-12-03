@@ -8,11 +8,13 @@ final class ScheduleLineNoticeTests: XCTestCase {
     private let monday = ServiceDay(year: 2026, month: 11, day: 9)
 
     @MainActor
-    private func loadedModel(_ alerts: FeedReplay, clock: TestClock, defaults: UserDefaults) async throws -> ScheduleViewModel {
+    private func loadedModel(
+        _ alerts: FeedReplay, clock: TestClock, defaults: UserDefaults, from: Station = Station(id: "OA", name: "Oakville GO")
+    ) async throws -> ScheduleViewModel {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let route = Route(
-            from: Station(id: "OA", name: "Oakville GO"),
+            from: from,
             to: Station(id: "UN", name: "Union Station GO"),
             line: Line(id: "LW", name: "Lakeshore West", colorHex: "#98002e")
         )
@@ -31,7 +33,9 @@ final class ScheduleLineNoticeTests: XCTestCase {
         let clock = TestClock(now: monday.date(hour: 7, minute: 2).addingTimeInterval(30))
         let alerts = try FeedReplay("alerts-0702")
         let defaults = UserDefaults.ephemeral()
-        let model = try await loadedModel(alerts, clock: clock, defaults: defaults)
+        // LW-1001 names Port Credit, so it shows on a route from there (TT-266).
+        let portCredit = Station(id: "PO", name: "Port Credit GO")
+        let model = try await loadedModel(alerts, clock: clock, defaults: defaults, from: portCredit)
         XCTAssertEqual(model.lineNotices.map(\.id), ["LW-1001"])
         XCTAssertFalse(model.departures.contains { if case .cancelled = $0.status { true } else { false } })
         let row = try XCTUnwrap(model.noticeRows(TimeFormatter(format: .twelveHour)).first)
@@ -43,13 +47,37 @@ final class ScheduleLineNoticeTests: XCTestCase {
         await model.refresh()
         XCTAssertTrue(model.lineNotices.isEmpty, "Still in the feed, still dismissed")
 
-        let relaunched = try await loadedModel(alerts, clock: clock, defaults: defaults)
+        let relaunched = try await loadedModel(alerts, clock: clock, defaults: defaults, from: portCredit)
         XCTAssertTrue(relaunched.lineNotices.isEmpty, "Dismissed on device, so a relaunch keeps it hidden")
 
         try await alerts.serve("alerts-0705")
         clock.advance(minutes: 3)
         await relaunched.refresh()
         XCTAssertEqual(relaunched.lineNotices.map(\.id), ["LW-1002"], "A new notice id shows again")
+    }
+
+    /// TT-266: GO's December feed (`alerts-go-dec.pb`) on a Mimico to Union route: the line-wide notice and Mimico's copy
+    /// of it are one card, and dismissing it keeps both copies hidden after a refresh and a relaunch. On Oakville to Union
+    /// the chip counts only the line's notices and Oakville's.
+    @MainActor
+    func testCopiesOfANoticeAreOneAndDismissTogether() async throws {
+        let clock = TestClock(now: monday.date(hour: 7, minute: 2).addingTimeInterval(30))
+        let alerts = try FeedReplay("alerts-go-dec")
+        let defaults = UserDefaults.ephemeral()
+        let mimico = Station(id: "MI", name: "Mimico GO")
+        let model = try await loadedModel(alerts, clock: clock, defaults: defaults, from: mimico)
+        XCTAssertEqual(model.lineNotices.map(\.allIds), [["533640", "533642"], ["535232"]])
+        XCTAssertEqual(model.noticeRows(TimeFormatter(format: .twelveHour)).map(\.title), ["Lakeshore West notice", "Lakeshore West notice"])
+
+        model.dismissNotice("533640")
+        XCTAssertEqual(model.lineNotices.map(\.id), ["535232"])
+        await model.refresh()
+        XCTAssertEqual(model.lineNotices.map(\.id), ["535232"], "Neither copy comes back")
+        let relaunched = try await loadedModel(alerts, clock: clock, defaults: defaults, from: mimico)
+        XCTAssertEqual(relaunched.lineNotices.map(\.id), ["535232"])
+
+        let oakville = try await loadedModel(alerts, clock: clock, defaults: .ephemeral())
+        XCTAssertEqual(oakville.lineNotices.map(\.id), ["533640", "534261", "535232"])
     }
 
     /// Another day shows scheduled times only, with no notice.

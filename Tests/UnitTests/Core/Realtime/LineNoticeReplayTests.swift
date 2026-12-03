@@ -108,4 +108,27 @@ final class LineNoticeReplayTests: XCTestCase {
         let kitchenerNotices = try await repository.lineNotices(for: kitchener)
         XCTAssertEqual(kitchenerNotices.map(\.id), ["532102"], "Named with Barrie, by route GT")
     }
+
+    /// GO's real Alerts feed of Dec 2 (TT-266), modelled in `alerts-go-dec.pb`: a station's own notices name the line's
+    /// route with that station, so the repository keeps the stations; one notice comes twice, line-wide and station by
+    /// station, one space apart. An Oakville to Union rider sees the line's notices and Oakville's, once each, and none
+    /// from more than 30 days ago.
+    func testDecemberFeedShowsTheRidersNoticesOnce() async throws {
+        let clock = TestClock(now: at(7, 2, 30))
+        let repository = try GTFSScheduleRepository.replaying(nil, alerts: FeedReplay("alerts-go-dec"), clock: clock, directory: directory)
+        let notices = try await repository.lineNotices(for: lakeshore)
+        XCTAssertEqual(notices.count, 9, "Every one names Lakeshore West")
+        XCTAssertEqual(notices.first { $0.id == "534261" }?.stations, ["CL", "OA", "BU"])
+        XCTAssertEqual(notices.first { $0.id == "533640" }?.stations, [], "Line-wide")
+        XCTAssertEqual(notices.first { $0.id == "535048" }?.stations, ["CF"], "Its trips are not stations")
+
+        let oakville = Station(id: "OA", name: "Oakville GO")
+        let union = Station(id: "UN", name: "Union Station GO")
+        let shown = LineNotice.shown(notices, on: Route(from: oakville, to: union, line: lakeshore), now: clock.now)
+        XCTAssertEqual(shown.map(\.id), ["533640", "534261", "535232"], "Not West Harbour's, Exhibition's or the old one at Oakville")
+
+        let mimico = Station(id: "MI", name: "Mimico GO")
+        let fromMimico = LineNotice.shown(notices, on: Route(from: mimico, to: union, line: lakeshore), now: clock.now)
+        XCTAssertEqual(fromMimico.map(\.allIds), [["533640", "533642"], ["535232"]], "Mimico's copy is the same notice")
+    }
 }

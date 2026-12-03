@@ -114,9 +114,51 @@ struct LineNotice: Hashable, Sendable, Identifiable {
     /// The full notice, when the feed gives more than the one sentence.
     var details: String?
     let reportedAt: Date
+    /// The stations the notice names (TT-266): it shows only on a route from or to one of them. Empty: line-wide.
+    var stations: Set<String> = []
+    /// The feed ids of the same notice's other copies, merged into this one (TT-266); dismissing hides them all.
+    var copyIds: [String] = []
+
+    /// This notice's feed id and its copies'.
+    var allIds: [String] { [id] + copyIds }
 }
 
-/// Today's line notices for the saved route's line that the rider has not dismissed (TT-132), whichever day Schedule
+extension LineNotice {
+    /// A notice reported longer ago than this is a standing advisory, not news, and rests (TT-266).
+    static let maxAge: TimeInterval = 30 * 24 * 3600
+
+    /// The notices a rider on `route` sees (TT-266): one per notice (a copy with the same id, or the same headline and
+    /// text, merged into the first), only those that name no station or name the route's From or To (GO tags a station's
+    /// own notices, elevators, parking, "no service at this station", with the line and that station, D137),
+    /// and none reported more than `maxAge` before `now`. Order is kept.
+    static func shown(_ notices: [LineNotice], on route: Route, now: Date) -> [LineNotice] {
+        let ends: Set = [route.from.id, route.to.id]
+        var merged: [LineNotice] = []
+        for notice in notices {
+            guard notice.stations.isEmpty || !notice.stations.isDisjoint(with: ends),
+                  now.timeIntervalSince(notice.reportedAt) <= maxAge else { continue }
+            if let index = merged.firstIndex(where: { $0.isCopy(of: notice) }) {
+                let known = merged[index].allIds
+                merged[index].copyIds += notice.allIds.filter { !known.contains($0) }
+            } else {
+                merged.append(notice)
+            }
+        }
+        return merged
+    }
+
+    private func isCopy(of other: LineNotice) -> Bool {
+        !Set(allIds).isDisjoint(with: other.allIds)
+            || (Self.letters(text) == Self.letters(other.text) && Self.letters(details ?? "") == Self.letters(other.details ?? ""))
+    }
+
+    /// The text without case or spaces: GO posts copies that differ by one space ("GO. There" and "GO.There").
+    private static func letters(_ text: String) -> String {
+        String(text.lowercased().unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) })
+    }
+}
+
+/// Today's line notices for the saved route that the rider has not dismissed (TT-132, TT-266), whichever day Schedule
 /// shows. Schedule's view model provides them; the Alerts tab lists them apart from trip updates (TT-143).
 @MainActor
 protocol LineNoticesProviding: AnyObject {

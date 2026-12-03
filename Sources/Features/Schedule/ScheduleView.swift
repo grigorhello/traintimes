@@ -654,7 +654,7 @@ struct ScheduleView: View {
 
     /// "Notice" in amber: 30 pt tall, with a 44 pt tall target that takes only the chip's height in the row. Beside the
     /// Feedback pill, both are glyphs in 30 pt circles, so the longest line name ("Lakeshore West") is never cut (TT-266,
-    /// D137); alone, the word fits beside every GO line's name.
+    /// D138); alone, the word fits beside every GO line's name.
     private func noticeChip(compact: Bool) -> some View {
         Button(action: onOpenLineNotice) {
             HStack(spacing: 5) {

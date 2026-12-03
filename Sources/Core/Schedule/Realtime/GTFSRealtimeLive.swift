@@ -103,7 +103,7 @@ extension GTFSRealtimeFeed.Alert {
     /// routes without a trip (a stop may narrow it); an alert about a trip or a stop alone is not a line notice. It shows
     /// while one of its active periods holds `now`, or always with none. Its reported time is the start of that period,
     /// else the feed's time. A notice never changes a trip's status: only TripUpdates do (D36). The stations it names, with
-    /// the line's route or alone, are kept (TT-266, D137): Schedule shows it only on a route from or to one of them.
+    /// the line's route or alone, are kept (TT-266, D138): Schedule shows it only on a route from or to one of them.
     func lineNotice(for line: Line, routeCodes: Set<String>, now: Date, feedTime: Date) -> LineNotice? {
         let isLine = { (entity: GTFSRealtimeFeed.InformedEntity) in
             entity.routeId.map { routeCodes.contains(GTFSFeed.routeCode($0)) } == true

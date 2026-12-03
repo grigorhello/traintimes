@@ -129,7 +129,7 @@ extension LineNotice {
 
     /// The notices a rider on `route` sees (TT-266): one per notice (a copy with the same id, or the same headline and
     /// text, merged into the first), only those that name no station or name the route's From or To (GO tags a station's
-    /// own notices, elevators, parking, "no service at this station", with the line and that station, D137),
+    /// own notices, elevators, parking, "no service at this station", with the line and that station, D138),
     /// and none reported more than `maxAge` before `now`. Order is kept.
     static func shown(_ notices: [LineNotice], on route: Route, now: Date) -> [LineNotice] {
         let ends: Set = [route.from.id, route.to.id]

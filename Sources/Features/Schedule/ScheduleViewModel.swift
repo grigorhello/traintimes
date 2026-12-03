@@ -36,7 +36,8 @@ final class ScheduleViewModel {
     /// The last day the schedule covers (the GTFS feed's validity window); nil when it has no end.
     private(set) var lastServiceDay: ServiceDay?
     /// Today's notices for the route's line that the rider has not dismissed (TT-132), one per notice, only for the
-    /// route's two stations and none older than 30 days (TT-266, D137). They show as the Notice chip and never change a trip's status. Another day has none.
+    /// route's two stations and none older than 30 days (TT-266, D138). They show as the Notice chip and never change
+    /// a trip's status. Another day has none.
     private(set) var lineNotices: [LineNotice] = []
     /// The same notices from the last load of today, kept while another day is shown: the Alerts tab's Line notices and
     /// the notice sheet it opens (TT-143). Equal to `lineNotices` while today is shown.
@@ -1020,7 +1021,7 @@ final class ScheduleViewModel {
         guard day == selectedDay, route == self.route else { return }
         nextDayWithTrains = nextDay
         // Filtered only now, so a notice dismissed while this load ran stays hidden. One per notice, for this route,
-        // and none from more than 30 days ago (TT-266, D137).
+        // and none from more than 30 days ago (TT-266, D138).
         let visible = LineNotice.shown(notices, on: route, now: clock.now)
             .filter { notice in !notice.allIds.contains { dismissedNotices.contains($0) } }
         if visible != lineNotices { lineNotices = visible }

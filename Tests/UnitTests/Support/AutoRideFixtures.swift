@@ -254,10 +254,12 @@ final class WatchRig {
         await positions.set(position, for: ride.tripId)
     }
 
-    /// Arms the watch at the clock's moment and lets its first look run.
+    /// Arms the watch at the clock's moment and lets its first look run to its end, so a test's own `look()` is never
+    /// turned away at the `isLooking` guard by the look that arming starts by itself.
     func arm() async {
         await watch.consider([candidate])
         await settle()
+        await eventually { !watch.isLooking }
     }
 
     /// Plays the seconds `from` to `to`: a fix each second where `phone` gives one (by default a phone on the train, seen

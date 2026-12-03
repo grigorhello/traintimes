@@ -29,7 +29,7 @@ final class TripDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(details.freshnessText, "Updated just now")
         XCTAssertFalse(details.isCancelled)
         XCTAssertFalse(details.isTrainCancelled)
-        XCTAssertEqual(details.stopCount, "7 stops")
+        XCTAssertEqual(details.stopCount, "5 stops", "The stops between the two stations (TT-268)")
         XCTAssertEqual(details.stopsHeader, "Scheduled")
         XCTAssertEqual(details.stops.map(\.time), ["7:32 AM", "7:40 AM", "7:46 AM", "7:52 AM", "7:57 AM", "8:04 AM", "8:12 AM"])
         XCTAssertEqual(details.stops.map(\.isEnd), [true, false, false, false, false, false, true])
@@ -318,7 +318,7 @@ final class TripDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(details.countdown, "in 20 min", "The countdown runs to the expected departure")
         XCTAssertEqual(details.tripLength, "40 min ride")
         XCTAssertEqual(details.freshnessText, "Updated just now")
-        XCTAssertEqual(details.stopCount, "7 stops")
+        XCTAssertEqual(details.stopCount, "5 stops", "The stops between the two stations (TT-268)")
         XCTAssertEqual(details.stopsHeader, "Expected")
         XCTAssertEqual(details.stops.map(\.name), [
             "Oakville GO", "Clarkson GO", "Port Credit GO", "Long Branch GO", "Mimico GO", "Exhibition GO", "Union Station GO",
@@ -574,6 +574,28 @@ final class TripDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(details.freshnessText, "Updated just now")
     }
 
+    /// TT-268: a cancelled or departed train counts the stops the same as when it runs (the folded trip's "5 stops"), not
+    /// every stop with both ends.
+    func testCancelledAndDepartedCountTheStopsAsWhenItRuns() async throws {
+        let runningModel = try await TripDetailsViewModel.loadedFixture()
+        let cancelledModel = try await TripDetailsViewModel.loadedFixture(.cancelled)
+        let departedModel = try await TripDetailsViewModel.departedFixture()
+        let running = try XCTUnwrap(runningModel.details(formatter))
+        let cancelled = try XCTUnwrap(cancelledModel.details(formatter))
+        let departed = try XCTUnwrap(departedModel.details(formatter))
+        XCTAssertEqual(running.stops.count, 7)
+        XCTAssertEqual(running.stopCount, "5 stops")
+        XCTAssertEqual(cancelled.stopCount, "5 stops")
+        XCTAssertEqual(departed.stopCount, "5 stops")
+    }
+
+    func testStopCountSaysOneStopAndNoneForNone() {
+        XCTAssertEqual(TripDetailsViewModel.stopCount(between: 1), "1 stop")
+        XCTAssertEqual(TripDetailsViewModel.stopCount(between: 5), "5 stops")
+        XCTAssertNil(TripDetailsViewModel.stopCount(between: 0), "Two stations next to each other: no count")
+        XCTAssertNil(TripDetailsViewModel.stopCount(between: -2), "No stops loaded")
+    }
+
     func testDepartedShowsTheActualTimeAndHidesAlert() async throws {
         let model = try await TripDetailsViewModel.departedFixture()
         let details = try XCTUnwrap(model.details(formatter))
@@ -604,10 +626,10 @@ final class TripDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(details.stopsHeader, "Expected")
     }
 
-    func testLongTripCountsEveryStop() async throws {
+    func testLongTripCountsTheStopsBetween() async throws {
         let model = try await TripDetailsViewModel.longTripFixture()
         let details = try XCTUnwrap(model.details(formatter))
-        XCTAssertEqual(details.stopCount, "12 stops")
+        XCTAssertEqual(details.stopCount, "10 stops", "12 stops, both ends left out (TT-268)")
         XCTAssertEqual(details.origin, "West Harbour GO")
         XCTAssertEqual(details.destination, "Union Station GO")
         XCTAssertEqual(details.tripLength, "1 h 4 min ride", "TT-246, D123")

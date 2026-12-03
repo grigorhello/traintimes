@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy · Train Times</title>
-<meta name="description" content="Train Times privacy: no account, anonymous alerts.">
+<meta name="description" content="Train Times privacy: no account, no ads, your location stays on your iPhone.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230C7B53'/%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M36 18 H64 A18 18 0 0 1 82 36 V70 A10 10 0 0 1 72 80 H28 A10 10 0 0 1 18 70 V36 A18 18 0 0 1 36 18 Z M33 30 H67 A5 5 0 0 1 72 35 V47 A5 5 0 0 1 67 52 H33 A5 5 0 0 1 28 47 V35 A5 5 0 0 1 33 30 Z M30 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z M58 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z'/%3E%3Crect fill='%23fff' x='24' y='86' width='52' height='7' rx='3.5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -12,25 +12,56 @@
 <main>
 <nav class="back"><a href="/">Home</a></nav>
 <h1>Privacy</h1>
-<p>Train Times has no account and no login. It shows no ads and contains no advertising trackers.</p>
+<p>Train Times has no account and no login. It shows no ads and contains no advertising trackers. We don’t sell your data.</p>
+
 <h2>On your iPhone</h2>
-<p>Your saved route, recent routes and settings are stored only on your iPhone. They are not sent to us.</p>
-<p>To show train times, the app downloads GO Transit's published schedule from Metrolinx about once a week. Nothing about you is sent with the download.</p>
+<p>Your saved route, recent routes, settings and station searches are kept on your iPhone. So are the timetable, the weather forecast, a copy of your alerts and the file your widgets read. The widgets don’t go online. Some of this leaves the phone, as described below. Choosing a route sends its two GO stations with an anonymous usage event. Platform requests name the station a train leaves from, and weather requests send that station’s spot on the map. An alert sends its train and stations, and two of your settings, to our alert service. Feedback leaves only when you send it.</p>
+<p>To show train times, the app downloads GO Transit’s published schedule from Metrolinx about once a week. Nothing about you is sent with the download. Like any website, Metrolinx’s server sees your internet address.</p>
+
+<h2>Live train data and weather</h2>
+<p>Live times, delays, line notices, platforms and train positions come from GO Transit through our own service at alerts.traintimes.ca. It holds the Metrolinx key, so the app doesn’t carry one. These requests carry no id and no location. To show platforms, the app names the station each train leaves from: your route’s, and those of the trains you set alerts on. We don’t keep these requests.</p>
+<p>The weather tile asks Apple WeatherKit for the forecast at the station your route leaves from. It sends that station’s published spot on the map, not your location. The last forecast for each station is kept on your iPhone, so it can still show offline later that day. After an hour the app asks for a new one.</p>
+
 <h2>Your location</h2>
-<p>Train Times works without your location. If you allow it, the app uses it on your iPhone only: when you open the app, to show trains from the station you’re closer to (Settings › Automatic direction turns this off); around the time a train you set an alert on leaves, if you opened the app in the 30 minutes before, to start the ride once you leave with it (Settings › Automatic ride turns this off); and during a ride, to show the minutes to your stop and tell you before it. If you turn on “When the app is closed”, which needs location “Always”, the app also does this for your alerted trains while it is closed. Your location is never sent to us or to anyone else, and the app keeps no history of where you were. It keeps only what follows from a reading: which way your route points, whether you left with your alerted train, and a ride in progress. Our analytics service sees a rough area from your internet address, such as a city. It is not your iPhone’s location.</p>
+<p>Train Times works without your location. If you allow it, the app uses it on your iPhone only:</p>
+<ul>
+<li>When you open the app, to show trains from the station you’re closer to. Settings › Nearest station first turns this off.</li>
+<li>Around the time a train you set an alert on leaves, if you open the app in the half hour before, to start the ride once you leave with that train. Settings › Ride starts by itself turns this off.</li>
+<li>With “Also when the app is closed” on (on the Ride starts by itself page), which needs location set to “Always”, to do the same while the app is closed. iOS then wakes the app when your iPhone moves a good distance or when your train’s Lock Screen card arrives. The app follows your location closely only around your alerted train’s departure: after a wake near its line or station, or once its Lock Screen card arrives.</li>
+<li>During a ride, to show the minutes to your stop and tell you before it.</li>
+<li>During a ride you started, and around the time your alerted train leaves while Ride starts by itself is on, to warn you if you got on a train that doesn’t go to your stop.</li>
+</ul>
+<p>Your location is never sent to us or to anyone else, and the app keeps no history of where you were. It keeps only what follows from a reading: which way your route points, whether you left with your alerted train, and a ride in progress. You can turn location off for Train Times in iOS Settings at any time.</p>
+
 <h2>Train alerts</h2>
-<p>If you turn on an alert, the app sends our alert service an anonymous installation id, an Apple push notification token, your 12 or 24-hour time setting and the alert rule (the train, stations and days). This is used only to send you delay and cancellation notifications. It is not linked to your name, email or Apple ID. When your alerted train is about to leave, or a ride starts on it by your tap or by itself, the app tells our alert service so the train’s Lock Screen card changes. It never sends where you are.</p>
+<p>When you turn on your first alert, the app registers with our alert service. It sends an anonymous installation id (a random number made on your iPhone), an Apple push notification token, your iPhone’s 12 or 24-hour setting and your Lock Screen card setting. On iOS 17.2 and later it also sends a token that lets us start your train’s Lock Screen card.</p>
+<p>For each alert, it sends the train, its line and time, your two stations, the days it repeats and whether it’s switched on. We use this only to send you notifications about that train (delays, cancellations, skipped stops, back on time, “On board?”, and a note when the timetable changes a repeating alert’s train) and to run its Lock Screen card, which also tells you “Time to board”. None of it is linked to your name, email or Apple ID.</p>
+<p>When your train’s Lock Screen card starts, the app sends that card’s token. It also tells our alert service when a ride takes the card over (you tapped “I’m on board” or Yes, the ride started by itself, or a wrong train warning came up), when the app was open as the train left, while the app is still checking whether you left with the train, and when you remove the alert. These messages name the train and your two stations, so when a ride starts, our alert service knows a ride started on that train. They never include where you are.</p>
+<p>If you turn off Settings › Lock Screen card, we start no cards and send no card updates, and we delete the tokens of the cards that were showing. The token that lets us start a card stays with your installation, unused while the switch is off. Your notifications still come, “On board?” included. “Time to board” is part of the card, so it stops with it.</p>
+<p>Apple delivers the notifications and the Lock Screen card.</p>
+
 <h2>How the app is used</h2>
-<p>To learn which features help riders and what to improve, the app sends anonymous usage events to PostHog, our analytics service: for example that a route was set (its two GO stations), a train was opened or an alert was turned on, with the app version, iOS version and iPhone model. Each install gets a random id that is not linked to you, to your alerts or to any other company's data. No name, email, location or anything you type is sent, and nothing is used for advertising or tracking. Usage events are kept for one year.</p>
+<p>To learn which features help riders and what to improve, the app sends anonymous usage events to PostHog, our analytics service, which stores them in the United States. For example: the app was opened, a route was set (its two GO stations), a train was opened, an alert was turned on, or a ride ended at your stop. Each event comes with device details such as the app version, iOS version, iPhone model, language and time zone. Only App Store and TestFlight versions send them.</p>
+<p>Each install gets a random id that isn’t linked to you, to your alerts or to any other company’s data. PostHog also receives your internet address, as any website does, keeps it with the events and uses it to estimate a rough area, such as a city. That isn’t your iPhone’s location. No name, email, GPS location or anything you type is sent. When your route turns by itself, no event names a station: the only events then are the opening and closing of the one-time explainer after the first turn. Events about rides that start by themselves or wrong train warnings carry no station or train. Nothing is used for advertising or tracking. The app has no setting to turn these events off; deleting the app stops them.</p>
+
+<h2>Feedback</h2>
+<p>If you send feedback or a question from the app, our alert service receives your message and, if you give one, your email address, so we can reply. The app version, iPhone model and iOS version come with it, so we can match a report to a version of the app. Your installation id and analytics id are not sent with it, and we don’t keep your internet address.</p>
+
 <h2>How long it is kept</h2>
 <ul>
-<li>An alert rule is deleted 24 hours after its last service date, or when you delete it in the app.</li>
-<li>The push token and installation id are deleted when you delete the app, or after 30 days without use.</li>
+<li>A one-day alert is deleted about a day after its train’s day ends. A repeating alert stays until you delete it or delete the app. If none of your repeating alerts is switched on, they are deleted 30 days after the app last contacts our alert service.</li>
+<li>What we sent you about a train, and its Lock Screen card’s token, are deleted two days after the train’s date.</li>
+<li>Your installation id, push tokens, Lock Screen card setting and alerts are deleted after you delete the app: Apple tells us the next time we try to send you something. They’re also deleted after 30 days without the app contacting our alert service, unless you have a repeating alert switched on.</li>
+<li>Feedback is kept for one year.</li>
+<li>Usage events, with the internet address and rough area, are kept by PostHog for one year.</li>
+<li>We don’t keep live data, platform or weather requests.</li>
 </ul>
-<p>We do not sell or share this data. Apple delivers the notifications.</p>
+<p>To have it deleted sooner, delete your alerts in the app: each one is removed from our alert service right away, and your installation id and tokens follow 30 days after the app last contacts it. To have feedback you sent deleted, email us.</p>
+<p>Our alert service and its database run on Cloudflare, which sees your internet address to deliver each request. We don’t store it. Cloudflare and PostHog may store and process data outside Canada, including in the United States. Cloudflare, PostHog and Apple handle this data only to run these services for us. We don’t sell it or share it for anyone else’s use.</p>
+
 <h2>Contact</h2>
-<p>Questions about privacy: <a href="mailto:support@traintimes.ca">support@traintimes.ca</a></p>
-<p class="muted">Last updated 24 November 2026.</p>
+<p>Questions about privacy, or to have feedback you sent deleted: <a href="mailto:support@traintimes.ca">support@traintimes.ca</a></p>
+<p class="muted">Last updated 3 December 2026.</p>
 <footer><a href="/privacy/">Privacy</a><a href="/data/">Schedule and status data</a><a href="/support/">Support</a><p class="muted">Independent app, not affiliated with GO Transit or Metrolinx. Times may differ from station displays.</p></footer>
 </main>
 </body>

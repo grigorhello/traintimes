@@ -152,18 +152,17 @@ final class DirectionCapsuleSnapshotTests: XCTestCase {
         )
         let look = try XCTUnwrap(schedule.choices as? DirectionLook, line: line)
         let route = try XCTUnwrap(schedule.route, line: line)
+        let departs = ServiceDay(year: 2026, month: 11, day: 30).date(hour: 17, minute: 2)
         let intro = DirectionIntro(
             id: 1,
             stations: IntroStations(near: "Union", far: "Oakville", farKm: 32),
-            next: DirectionIntro.NextTrain(
-                station: "Union", departs: ServiceDay(year: 2026, month: 11, day: 30).date(hour: 17, minute: 2), minutes: 11
-            ),
+            next: DirectionIntro.NextTrain(station: "Union", departs: departs),
             session: FeatureIntroSession(feature: .nearestStation, source: .firstTurn, step: 2, loops: false, outcome: .dismissed)
         )
         look.showIntro(intro, over: route)
         let view = root
             .overlay(alignment: .bottom) {
-                DirectionIntroSheet(look: look, intro: intro)
+                DirectionIntroSheet(look: look, intro: intro, now: departs.addingTimeInterval(-11 * 60))
                     .frame(height: DirectionIntroSheet.height)
                     .background(TTColor.canvas)
                     .clipShape(UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous))

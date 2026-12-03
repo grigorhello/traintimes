@@ -1648,7 +1648,7 @@ final class DirectionLookTests: XCTestCase {
         XCTAssertEqual(rig.look.markPops, 1)
         let intro = try XCTUnwrap(rig.look.intro)
         XCTAssertEqual(intro.stations, IntroStations(near: "Union", far: "Oakville", farKm: 32))
-        XCTAssertEqual(intro.next, DirectionIntro.NextTrain(station: "Union", departs: train(inMinutes: 11).departureTime, minutes: 11))
+        XCTAssertEqual(intro.next, DirectionIntro.NextTrain(station: "Union", departs: train(inMinutes: 11).departureTime))
         XCTAssertNil(rig.capsule)
         XCTAssertTrue(rig.haptics.played.isEmpty, "the sheet rises with no haptic")
 

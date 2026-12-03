@@ -25,10 +25,10 @@ final class DirectionIntroSnapshotTests: XCTestCase {
         let intro = DirectionIntro(
             id: 1,
             stations: IntroStations(near: "Union", far: "Clarkson", farKm: 27),
-            next: DirectionIntro.NextTrain(station: "Union", departs: day.date(hour: 17, minute: 2), minutes: 11),
+            next: DirectionIntro.NextTrain(station: "Union", departs: day.date(hour: 17, minute: 2)),
             session: FeatureIntroSession(feature: .nearestStation, source: .firstTurn, step: step, loops: false, outcome: .dismissed)
         )
-        let sheet = DirectionIntroSheet(look: look, intro: intro)
+        let sheet = DirectionIntroSheet(look: look, intro: intro, now: day.date(hour: 16, minute: 51))
             .frame(width: Self.size.width, height: Self.size.height)
             .background(TTColor.canvas)
             .environment(\.timeFormatter, TimeFormatter(format: .twelveHour))

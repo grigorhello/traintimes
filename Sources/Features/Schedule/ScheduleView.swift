@@ -116,7 +116,7 @@ struct ScheduleView: View {
                 TapGesture().onEnded { direction?.touched() }, including: direction?.listensForTouch == true ? .all : .subviews
             )
             .sheet(item: presentsIntroSheet ? introBinding : .constant(nil)) { intro in
-                if let look = direction { DirectionIntroSheet(look: look, intro: intro) }
+                if let look = direction { DirectionIntroSheet(look: look, intro: intro, now: viewModel.now) }
             }
             .onChange(of: directionScene(isActive: scenePhase == .active), initial: true) { _, scene in
                 direction?.update(scene)

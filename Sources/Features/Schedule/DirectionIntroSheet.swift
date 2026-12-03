@@ -7,6 +7,9 @@ import SwiftUI
 struct DirectionIntroSheet: View {
     let look: DirectionLook
     let intro: DirectionIntro
+    /// Schedule's clock, which the cards count down by: the line's "in 11 min" is the next card's, minute for minute, while
+    /// the sheet is open (TT-267).
+    let now: Date
     @Environment(\.timeFormatter) private var formatter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.playsFeatureIntros) private var playsIntros
@@ -72,11 +75,11 @@ struct DirectionIntroSheet: View {
         ]
     }
 
-    /// "Next train from Union 5:02 PM · in 11 min".
+    /// "Next train from Union 5:02 PM · in 11 min", the minutes counted as the card counts them.
     private func line(_ next: DirectionIntro.NextTrain) -> String {
         String(
             format: String(localized: "direction.intro.next"), next.station, formatter.time(next.departs),
-            TimeFormatter.duration(minutes: next.minutes)
+            TimeFormatter.duration(minutes: max(1, TimeFormatter.minutes(until: next.departs, now: now)))
         )
     }
 }

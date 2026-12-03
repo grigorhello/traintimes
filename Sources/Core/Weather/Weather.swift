@@ -194,6 +194,17 @@ enum WeatherRules {
         return icon(sky, isDaylight: !isToday || forecast.now.isDaylight)
     }
 
+    /// The sheet's "Now" hour is the weather now, as the tile (TT-267): what falls now, then wind, then the sky.
+    static func icon(_ now: WeatherNow) -> WeatherIcon {
+        switch now.precipitation {
+        case .rain: return .rain
+        case .snow: return .snow
+        case .dry: break
+        }
+        if now.gust >= windyGust { return .wind }
+        return icon(now.sky, isDaylight: now.isDaylight)
+    }
+
     /// One hour's icon in the sheet, by the same rule.
     static func icon(_ hour: WeatherHour) -> WeatherIcon {
         if hour.precipitationChance >= precipitationChance { return hour.precipitation == .snow ? .snow : .rain }
@@ -381,28 +392,36 @@ struct WeatherSheet: Equatable, Sendable {
         }
     }
 
-    /// Six hours: today from now every 3 h ("Now" first), another day 6 AM to 9 PM.
+    /// Six hours: today from now every 3 h, "Now" first with the weather now (the tile's temperature and the conditions now,
+    /// not the hour's forecast, TT-267), another day 6 AM to 9 PM.
     static func hours(
         on day: ServiceDay, in forecast: WeatherForecast, today: ServiceDay, now: Date, formatter: any TimeFormatting
     ) -> [Hour] {
-        let picks: [(String, WeatherHour)]
+        func column(_ hour: WeatherHour) -> Hour {
+            Hour(
+                label: formatter.hourTime(hour.date), icon: WeatherRules.icon(hour),
+                temperature: WeatherFormat.degrees(hour.temperature)
+            )
+        }
         if day == today {
             let upcoming = forecast.hours.filter { $0.date > now.addingTimeInterval(-3599) }.sorted { $0.date < $1.date }
             guard let first = upcoming.first else { return [] }
-            picks = (0..<6).compactMap { step in
+            let nowHour = Hour(
+                label: String(localized: "weather.hour.now"), icon: WeatherRules.icon(forecast.now),
+                temperature: WeatherFormat.degrees(forecast.now.temperature)
+            )
+            return [nowHour] + (1..<6).compactMap { step -> Hour? in
                 let target = first.date.addingTimeInterval(TimeInterval(step * 3 * 3600))
-                guard let hour = upcoming.first(where: { abs($0.date.timeIntervalSince(target)) < 60 }) else { return nil }
-                return (step == 0 ? String(localized: "weather.hour.now") : formatter.hourTime(hour.date), hour)
-            }
-        } else {
-            let start = day.date(hour: 6, minute: 0)
-            picks = (0..<6).compactMap { step in
-                let target = start.addingTimeInterval(TimeInterval(step * 3 * 3600))
-                guard let hour = forecast.hours.first(where: { abs($0.date.timeIntervalSince(target)) < 60 }) else { return nil }
-                return (formatter.hourTime(hour.date), hour)
+                guard let match = upcoming.first(where: { abs($0.date.timeIntervalSince(target)) < 60 }) else { return nil }
+                return column(match)
             }
         }
-        return picks.map { Hour(label: $0.0, icon: WeatherRules.icon($0.1), temperature: WeatherFormat.degrees($0.1.temperature)) }
+        let start = day.date(hour: 6, minute: 0)
+        return (0..<6).compactMap { step -> Hour? in
+            let target = start.addingTimeInterval(TimeInterval(step * 3 * 3600))
+            guard let match = forecast.hours.first(where: { abs($0.date.timeIntervalSince(target)) < 60 }) else { return nil }
+            return column(match)
+        }
     }
 }
 

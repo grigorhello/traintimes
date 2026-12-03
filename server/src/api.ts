@@ -296,13 +296,15 @@ export async function handleRequest(request: Request, db: D1Database, now: numbe
       // takes what the app reports now: the app started the card again. A hold (TT-242) takes a started card whose question
       // has not gone yet (once it buzzed, a release would send it again), and `asked` a held one; a report with no `holds`
       // (a token report, the app's own card start) leaves a held card held. A card to start again after a ride (TT-269)
-      // takes what the app reports, as a removed one does: the app started it again itself.
+      // stays so until a report brings a card's token (the app started it again itself); a hold, a silent question or the
+      // app's start report before its token keep it, or the train would get no card at all.
       await db
         .prepare(
           `INSERT INTO activities (installation_id, key, service_date, token, state) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT (installation_id, key) DO UPDATE SET token = COALESCE(excluded.token, activities.token),
              state = CASE WHEN excluded.state = 'handedOff' THEN 'handedOff'
-               WHEN activities.state IN ('removed', 'restart') THEN excluded.state
+               WHEN activities.state = 'removed' THEN excluded.state
+               WHEN activities.state = 'restart' THEN CASE WHEN excluded.token IS NOT NULL THEN excluded.state ELSE 'restart' END
                WHEN excluded.state = 'asked' AND activities.state IN ('started', 'holding') THEN 'asked'
                WHEN excluded.state = 'holding' AND activities.state = 'started'
                  AND (activities.shown IS NULL OR substr(activities.shown, -5) <> '|asks') THEN 'holding'

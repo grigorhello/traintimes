@@ -526,16 +526,34 @@ final class DepartureActivityTests: XCTestCase {
 
     // MARK: A card a ride ended (TT-269)
 
-    func testTheCardsARideEndedComeBackOnceItIsOverUnlessStartedAgainMeanwhile() {
-        let day = ServiceDay(dateKey: 20_261_105)
-        let first = Ride(trip: TripKey(serviceDay: day, tripId: "LW-1256"), from: "OA", to: "UN")
-        let second = Ride(trip: TripKey(serviceDay: day, tripId: "LE-0905"), from: "UN", to: "OS")
-        let declined = Ride(trip: TripKey(serviceDay: day, tripId: "LW-1258"), from: "OA", to: "UN")
-        XCTAssertEqual(
-            RideLiveActivity.restarts(held: [first, second, declined], started: [declined]), [second, first],
-            "Both legs' cards come back; one answered No or warned meanwhile stays away"
+    private func ride(_ tripId: String, _ from: String = "OA", _ to: String = "UN") -> Ride {
+        Ride(trip: TripKey(serviceDay: ServiceDay(dateKey: 20_261_105), tripId: tripId), from: from, to: to)
+    }
+
+    func testARideKeepsTheOtherTrainsCardsItEndsButNotItsOwnTrainOrAWarnedOne() {
+        let riding = ride("LW-1713", "UN", "CL")
+        XCTAssertTrue(RideLiveActivity.holds(ride("LW-1256"), riding: riding, warned: false), "Another train's card")
+        XCTAssertFalse(
+            RideLiveActivity.holds(ride("LW-1713", "UN", "OA"), riding: riding, warned: false),
+            "The ride's own train between other stations: the rider is on it"
         )
-        XCTAssertEqual(RideLiveActivity.restarts(held: [], started: [first]), [])
+        XCTAssertFalse(RideLiveActivity.holds(ride("LW-1256"), riding: riding, warned: true), "Handed off with its warning")
+    }
+
+    func testTheCardsARideEndedComeBackOnceItIsOverUnlessTheyShowOrWereStartedAgain() {
+        let first = ride("LW-1256")
+        let second = ride("LE-0905", "UN", "OS")
+        let declined = ride("LW-1258")
+        let shown = ride("LW-1260")
+        let pass = RideLiveActivity.restarts(held: [first, second, declined, shown], started: [declined], showing: [shown])
+        XCTAssertEqual(pass.restart, [second, first], "Both legs' cards come back, in a fixed order")
+        XCTAssertEqual(
+            pass.forget, [declined, shown],
+            "One answered No or warned meanwhile stays away; one the app started again itself needs no server"
+        )
+        let none = RideLiveActivity.restarts(held: [], started: [first], showing: [])
+        XCTAssertEqual(none.restart, [])
+        XCTAssertEqual(none.forget, [])
     }
 
     func testARestartIsReportedWhileTheRiderHasAnAlertAndNeedsNoServerWithout() async {

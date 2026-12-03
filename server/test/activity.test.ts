@@ -698,6 +698,16 @@ describe('a card a ride ended (TT-269)', () => {
     assert.equal(apns.activityPushes.at(-1)!.token, OTHER_TOKEN);
   });
 
+  test('a hold or a silent question that brings no card keeps the restart', async () => {
+    await cardUp();
+    await report({ restart: true });
+    await report({ holds: true });
+    await report({ asked: true });
+    await report({});
+    assert.deepEqual(await activity(), { token: null, state: 'restart' });
+    assert.equal((await cycle('6:51:00'))[0].event, 'start');
+  });
+
   test('a card APNs already refused starts again too', async () => {
     await cardUp();
     await db.prepare(`UPDATE activities SET state = 'ended'`).run();

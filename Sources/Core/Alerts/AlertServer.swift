@@ -30,9 +30,11 @@ struct LiveActivityReport: Codable, Hashable, Sendable {
     /// The app ended the card because its alert was removed or switched off (TT-240): the server follows it no more, and
     /// starts a fresh card once an alert between its stations is switched on again (Undo, the bell again).
     var removed = false
-    /// A ride the app followed ended this other train's card (one card at a time) and is over (TT-269): the server starts a
-    /// fresh card while the train has not left, and asks nothing about one that left during the ride.
-    var restart = false
+    /// A ride the app followed ended this other train's card (one card at a time) and is over (TT-269, D137): the server
+    /// starts a fresh card while the train has not left, and asks nothing about one that left during the ride. Optional and
+    /// nil left out of the JSON, as `holds` is: reports are also stored on the device (`AutoRideWatch.Pending`), and those
+    /// written before it must still decode.
+    var restart: Bool?
     /// The automatic ride's watch (TT-242, D120): true asks the server to hold the question's buzz while the app decides,
     /// false lets it go (the server then asks with its alert in its next cycle). Nil leaves it out of the JSON, as every
     /// report did before.

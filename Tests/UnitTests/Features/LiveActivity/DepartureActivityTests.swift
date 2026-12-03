@@ -523,4 +523,66 @@ final class DepartureActivityTests: XCTestCase {
         let still = await server.activityReports
         XCTAssertEqual(still, [removed], "Anything else needs no server with no alert left")
     }
+
+    // MARK: A card a ride ended (TT-269)
+
+    private func ride(_ tripId: String, _ from: String = "OA", _ to: String = "UN") -> Ride {
+        Ride(trip: TripKey(serviceDay: ServiceDay(dateKey: 20_261_105), tripId: tripId), from: from, to: to)
+    }
+
+    func testARideKeepsTheOtherTrainsCardsItEndsButNotItsOwnTrainOrAWarnedOne() {
+        let riding = ride("LW-1713", "UN", "CL")
+        XCTAssertTrue(RideLiveActivity.holds(ride("LW-1256"), riding: riding, warned: false), "Another train's card")
+        XCTAssertFalse(
+            RideLiveActivity.holds(ride("LW-1713", "UN", "OA"), riding: riding, warned: false),
+            "The ride's own train between other stations: the rider is on it"
+        )
+        XCTAssertFalse(RideLiveActivity.holds(ride("LW-1256"), riding: riding, warned: true), "Handed off with its warning")
+    }
+
+    func testADepartureCardOfTheRiddenTrainFitsOnlyUntilTheRideHasItsOwnCard() {
+        XCTAssertTrue(
+            RideLiveActivity.fits(shows: true, isDeparture: true, stopCount: 5, rideStops: 5, hasRideCard: false),
+            "The hand-off: this train's departure card with the ride's stops becomes the ride"
+        )
+        XCTAssertFalse(
+            RideLiveActivity.fits(shows: true, isDeparture: true, stopCount: 5, rideStops: 5, hasRideCard: true),
+            "A card the server started after a restart, once the ride has its own: ended and handed off"
+        )
+        XCTAssertFalse(RideLiveActivity.fits(shows: true, isDeparture: true, stopCount: 4, rideStops: 5, hasRideCard: false))
+        XCTAssertTrue(RideLiveActivity.fits(shows: true, isDeparture: false, stopCount: 5, rideStops: 5, hasRideCard: true))
+        XCTAssertFalse(RideLiveActivity.fits(shows: false, isDeparture: true, stopCount: 5, rideStops: 5, hasRideCard: false))
+    }
+
+    func testTheCardsARideEndedComeBackOnceItIsOverUnlessTheyShowOrWereStartedAgain() {
+        let first = ride("LW-1256")
+        let second = ride("LE-0905", "UN", "OS")
+        let declined = ride("LW-1258")
+        let shown = ride("LW-1260")
+        let pass = RideLiveActivity.restarts(held: [first, second, declined, shown], started: [declined], showing: [shown])
+        XCTAssertEqual(pass.restart, [second, first], "Both legs' cards come back, in a fixed order")
+        XCTAssertEqual(
+            pass.forget, [declined, shown],
+            "One answered No or warned meanwhile stays away; one the app started again itself needs no server"
+        )
+        let none = RideLiveActivity.restarts(held: [], started: [first], showing: [])
+        XCTAssertEqual(none.restart, [])
+        XCTAssertEqual(none.forget, [])
+    }
+
+    func testARestartIsReportedWhileTheRiderHasAnAlertAndNeedsNoServerWithout() async {
+        let restart = LiveActivityReport(tripId: "LW-1256", serviceDate: "20261105", originId: "OA", destinationId: "UN", restart: true)
+        let server = FakeAlertServer()
+        let rules = AlertFixtures.rules(server)
+        let needless = await rules.report(restart)
+        XCTAssertTrue(needless)
+        let none = await server.activityReports
+        XCTAssertEqual(none, [], "No alert left: the server watches no train to start again")
+
+        await rules.save(AlertRule(kind: .thisTrip, trip: AlertFixtures.trip(), route: AlertFixtures.route))
+        let sent = await rules.report(restart)
+        XCTAssertTrue(sent)
+        let reports = await server.activityReports
+        XCTAssertEqual(reports, [restart])
+    }
 }

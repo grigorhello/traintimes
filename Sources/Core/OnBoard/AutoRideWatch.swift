@@ -217,7 +217,7 @@ final class AutoRideWatch {
     @ObservationIgnored private var follower: Task<Void, Never>?
     @ObservationIgnored private var isConsidering = false
     @ObservationIgnored private var isStarting = false
-    @ObservationIgnored private var isLooking = false
+    @ObservationIgnored private(set) var isLooking = false
     /// Reports from watches that ended, not confirmed yet, and the loop that sends them again.
     @ObservationIgnored private var pending: [Pending] = []
     @ObservationIgnored private var retries: Task<Void, Never>?

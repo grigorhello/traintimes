@@ -633,6 +633,115 @@ describe('a card whose alert is gone (TT-240)', () => {
   });
 });
 
+describe('a card a ride ended (TT-269)', () => {
+  const OTHER_TOKEN = 'd'.repeat(160);
+  const questions = () => apns.pushes.filter((push) => push.category === 'depart.question').length;
+  const activity = () => db.prepare('SELECT token, state FROM activities').first<{ token: string | null; state: string }>();
+  const rows = () => db.prepare('SELECT COUNT(*) AS n FROM activities').first<{ n: number }>().then((row) => row!.n);
+
+  /** The server's card for the 7:13 is up and followed, as in TT-240's tests; then a ride on another train ends it. */
+  async function cardUp(startToken: string | null = START_TOKEN) {
+    await setUp(INSTALLATION, startToken);
+    if (startToken) assert.equal((await cycle('6:43:00'))[0].event, 'start');
+    else await report({});
+    await report({ token: ACTIVITY_TOKEN });
+    assert.equal((await cycle('6:44:00'))[0].event, 'update');
+  }
+
+  test('the ride is over before the train leaves: a fresh card starts at the next cycle and is followed', async () => {
+    await cardUp();
+    assert.equal((await report({ restart: true })).status, 204);
+    assert.deepEqual(await activity(), { token: null, state: 'restart' }, 'Nothing pushes to the ended card any more');
+    const [start] = await cycle('6:51:00');
+    assert.equal(start.event, 'start');
+    assert.equal(start['content-state'].minutes, '22 min');
+    assert.equal(apns.activityPushes.at(-1)!.token, START_TOKEN);
+    assert.deepEqual(await activity(), { token: null, state: 'started' });
+    assert.deepEqual(await cycle('6:52:00'), [], 'Started once');
+    await report({ token: OTHER_TOKEN });
+    const [update] = await cycle('6:53:00');
+    assert.equal(update.event, 'update');
+    assert.equal(apns.activityPushes.at(-1)!.token, OTHER_TOKEN);
+    const [asking] = await cycle('7:13:30');
+    assert.equal(asking['content-state'].phase, 'departed', 'Its question, on the new card');
+    assert.equal(questions(), 0);
+  });
+
+  test('the train left while the ride ran: no card, no question, and nothing after', async () => {
+    await cardUp();
+    await report({ restart: true });
+    assert.deepEqual(await cycle('7:14:30'), [], 'No start and no question on a card');
+    assert.equal(questions(), 0, 'No notification: the rider was on another train');
+    assert.deepEqual(await activity(), { token: null, state: 'ended' });
+    assert.deepEqual(await cycle('7:15:30'), []);
+    assert.deepEqual(await cycle('7:23:30'), []);
+    assert.equal(apns.pushes.length, 0);
+  });
+
+  test('with no push-to-start token: no card can start, so the question goes as the notification once it leaves', async () => {
+    await cardUp(null);
+    await report({ restart: true });
+    assert.deepEqual(await cycle('6:51:00'), []);
+    assert.equal(await rows(), 0, 'A train with no card again');
+    assert.deepEqual(await cycle('7:13:30'), []);
+    assert.equal(questions(), 1);
+  });
+
+  test('a card the app starts again itself takes the row back: no second start', async () => {
+    await cardUp();
+    await report({ restart: true });
+    await report({});
+    await report({ token: OTHER_TOKEN });
+    assert.deepEqual(await activity(), { token: OTHER_TOKEN, state: 'started' });
+    const [update] = await cycle('6:51:00');
+    assert.equal(update.event, 'update');
+    assert.equal(apns.activityPushes.at(-1)!.token, OTHER_TOKEN);
+  });
+
+  test('a hold or a silent question that brings no card keeps the restart', async () => {
+    await cardUp();
+    await report({ restart: true });
+    await report({ holds: true });
+    await report({ asked: true });
+    assert.deepEqual(await activity(), { token: null, state: 'restart' });
+    assert.equal((await cycle('6:51:00'))[0].event, 'start');
+  });
+
+  test("the app's own start takes the row back before its token arrives, so no second card starts", async () => {
+    await cardUp();
+    await report({ restart: true });
+    await report({});
+    assert.deepEqual(await activity(), { token: null, state: 'started' });
+    assert.deepEqual(await cycle('6:51:00'), []);
+    await report({ holds: true });
+    assert.deepEqual(await activity(), { token: null, state: 'holding' });
+  });
+
+  test('a card APNs already refused starts again too', async () => {
+    await cardUp();
+    await db.prepare(`UPDATE activities SET state = 'ended'`).run();
+    await report({ restart: true });
+    assert.equal((await cycle('6:51:00'))[0].event, 'start');
+  });
+
+  test('never makes a row, and leaves handed-off, removed and notified cards as they are', async () => {
+    await setUp();
+    await report({ restart: true });
+    assert.equal(await rows(), 0, 'No row with no token, which would keep the server from starting the card');
+    assert.equal((await cycle('6:43:00'))[0].event, 'start', 'The usual start at T−30');
+    await report({ token: ACTIVITY_TOKEN });
+    await report({ handedOff: true });
+    await report({ restart: true });
+    assert.deepEqual(await activity(), { token: ACTIVITY_TOKEN, state: 'handedOff' });
+    for (const state of ['removed', 'notified']) {
+      await db.prepare('UPDATE activities SET state = ?').bind(state).run();
+      await report({ restart: true });
+      assert.equal((await activity())!.state, state);
+    }
+    assert.equal((await report({ restart: 'yes' })).status, 400);
+  });
+});
+
 describe('the hold while the app decides (TT-242)', () => {
   const ASK_ALERT = { title: 'On the 7:13 AM train?', body: '', sound: 'default' };
   /** The 7:13's question, as stored once it asked, and with the question's mark taken off. */

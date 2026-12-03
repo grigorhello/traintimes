@@ -53,6 +53,13 @@ final class HTTPAlertServerTests: XCTestCase {
         XCTAssertEqual(fields["token"] as? String, "ef")
         XCTAssertEqual(fields["handedOff"] as? Bool, false)
         XCTAssertEqual(fields["removed"] as? Bool, false, "TT-240: true when the app ended the card because its alert was gone")
+        XCTAssertNil(fields["restart"], "TT-269: left out unless set, so reports stored before it still decode")
+
+        var restart = report
+        restart.restart = true
+        let again = try server.request("PUT", path: "v1/installations/abc/activities", body: restart)
+        let restartFields = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(again.httpBody)) as? [String: Any])
+        XCTAssertEqual(restartFields["restart"] as? Bool, true, "TT-269: a ride ended the card and is over")
     }
 
     /// `GET …/rules` as the server answers it (server/src/api.ts `ruleJSON`, TT-143).

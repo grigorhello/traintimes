@@ -5,7 +5,7 @@
 //                                                           liveActivities? }
 //   DELETE /v1/installations/:installation
 //   PUT    /v1/installations/:installation/activities      { tripId, serviceDate, originId, destinationId, token?,
-//                                                           handedOff?, asked?, removed?, holds? }
+//                                                           handedOff?, asked?, removed?, holds?, restart? }
 //   GET    /v1/installations/:installation/rules
 //   PUT    /v1/installations/:installation/rules/:rule     { kind, tripId, serviceDate, line, scheduledDeparture,
 //                                                           origin: { id, name }, destination: { id, name },
@@ -21,6 +21,10 @@
 // installation in `cards_off`, so the minute cycle sends it no push-to-start and follows none of its cards, and takes the
 // token off the cards it follows now (the app ends them at the tap), so their question goes as the notification; `true`
 // takes it out again, and cards start from the next alerted train's window. Left out (older builds), it stays as it is.
+//
+// `restart` on the activities PUT (TT-269): a ride the app followed ended this other train's card (one card at a time) and
+// is over now. The row becomes `restart` with no token, and the minute cycle starts a fresh card while the train has not
+// left, or marks it `ended` when it left during the ride (`followActivity` in `src/monitor.ts`). Never makes a row.
 
 import { gtfsInstant, gtfsSeconds } from './time.ts';
 
@@ -250,6 +254,9 @@ export async function handleRequest(request: Request, db: D1Database, now: numbe
       // The app's automatic-ride watch holds the question's buzz while it decides, or lets it go (TT-242, D120).
       const holds = input.holds;
       if (holds !== undefined && typeof holds !== 'boolean') throw new BadRequest('holds');
+      // A ride the app followed ended this card, and is over: the server starts the card again (TT-269).
+      const restart = input.restart === undefined ? false : input.restart;
+      if (typeof restart !== 'boolean') throw new BadRequest('restart');
       if (!(await touch(db, installation, now))) return json(404, { error: 'unknownInstallation' });
       const key = `${serviceDate}|${tripId}|${originId}|${destinationId}`;
       if (removed) {
@@ -259,6 +266,19 @@ export async function handleRequest(request: Request, db: D1Database, now: numbe
         await db
           .prepare(
             `UPDATE activities SET state = 'removed', token = NULL, version = version + 1
+             WHERE installation_id = ? AND key = ? AND state IN ('started', 'asked', 'holding', 'ended')`,
+          )
+          .bind(installation, key)
+          .run();
+        return noContent();
+      }
+      if (restart && !handedOff) {
+        // The row stays, with no token, so nothing pushes to the ended card; the next cycle forgets it while the train has
+        // not left, and the usual start follows, or ends it when the train left during the ride. A card handed off to a
+        // ride, answered No, removed with its alert or whose question went as a notification stays as it is.
+        await db
+          .prepare(
+            `UPDATE activities SET state = 'restart', token = NULL, version = version + 1
              WHERE installation_id = ? AND key = ? AND state IN ('started', 'asked', 'holding', 'ended')`,
           )
           .bind(installation, key)
@@ -275,13 +295,16 @@ export async function handleRequest(request: Request, db: D1Database, now: numbe
       // switched on again inside its window, TT-240), and it gets the server's updates like the first. A removed card
       // takes what the app reports now: the app started the card again. A hold (TT-242) takes a started card whose question
       // has not gone yet (once it buzzed, a release would send it again), and `asked` a held one; a report with no `holds`
-      // (a token report, the app's own card start) leaves a held card held.
+      // (a token report, the app's own card start) leaves a held card held. A card to start again after a ride (TT-269)
+      // stays so until the app reports its own card (it started it again itself: the start report, then its token); a hold
+      // or a silent question with no card behind it keeps it, or the train would get no card at all.
       await db
         .prepare(
           `INSERT INTO activities (installation_id, key, service_date, token, state) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT (installation_id, key) DO UPDATE SET token = COALESCE(excluded.token, activities.token),
              state = CASE WHEN excluded.state = 'handedOff' THEN 'handedOff'
                WHEN activities.state = 'removed' THEN excluded.state
+               WHEN activities.state = 'restart' THEN CASE WHEN excluded.token IS NOT NULL OR excluded.state = 'started' THEN excluded.state ELSE 'restart' END
                WHEN excluded.state = 'asked' AND activities.state IN ('started', 'holding') THEN 'asked'
                WHEN excluded.state = 'holding' AND activities.state = 'started'
                  AND (activities.shown IS NULL OR substr(activities.shown, -5) <> '|asks') THEN 'holding'

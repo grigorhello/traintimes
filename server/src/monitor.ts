@@ -112,9 +112,10 @@ interface ActivityRow {
    * notification; `removed`: the app ended the card because its alert was gone (TT-240), so nothing follows it;
    * `holding`: the app's automatic-ride watch is deciding whether the rider left with the train (TT-242, D120), so the
    * card is followed as `started` but its question comes silently, and no notification goes, until the app lets go or
-   * `holdEnds`.
+   * `holdEnds`; `restart`: a ride the app followed ended the card (one card at a time) and is over (TT-269), so the cycle
+   * starts a fresh card while the train has not left, and asks nothing about one that left during the ride.
    */
-  state: 'started' | 'ended' | 'handedOff' | 'asked' | 'notified' | 'removed' | 'holding';
+  state: 'started' | 'ended' | 'handedOff' | 'asked' | 'notified' | 'removed' | 'holding' | 'restart';
   shown: string | null;
   version: number;
 }
@@ -122,6 +123,11 @@ interface ActivityRow {
 /** The cards a cycle follows: started by the server or the app, a silent question (TT-231), or held (TT-242). */
 function follows(activity: ActivityRow): boolean {
   return activity.state === 'started' || activity.state === 'asked' || activity.state === 'holding';
+}
+
+/** A card a ride ended, to start again now the ride is over (TT-269): `followActivity` decides, as for a train with no card. */
+function restarts(activity: ActivityRow | null): boolean {
+  return activity?.state === 'restart';
 }
 
 /** A card the sweep may end (TT-240): its row with what a push to it needs. */
@@ -506,8 +512,9 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
   async function sight(trains: (Watch & { status: LiveStatus | null; activity: ActivityRow | null })[]): Promise<Map<string, Sighting>> {
     const found = new Map<string, Sighting>();
     const live = trains.filter((train) => {
-      // `followActivity` does nothing more for these, and a card that asks stays the question wherever the train is.
-      if (train.activity && !follows(train.activity)) return false;
+      // `followActivity` does nothing more for these, and a card that asks stays the question wherever the train is. A card
+      // to start again after a ride (TT-269) is read like a train with no card, so its start shows the platform.
+      if (train.activity && !follows(train.activity) && !restarts(train.activity)) return false;
       if (asksIn(train.activity?.shown ?? null) && now >= leaves(departureOf(train, train.status)) - DEPART_LEAD_MS) return false;
       // The window is the clock's and the live status's alone: no position opens or closes it.
       const phase = phaseAt(departureOf(train, train.status), now);
@@ -579,12 +586,13 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
    * The watched train's before-departure Live Activity (TT-178, D74): started once at T−30 with a push-to-start, updated
    * when what it shows changes, turned into the question once the train has left, with an alert (TT-231), and ended 10 min
    * later or at the rider's stop (at once when it is cancelled or skips a stop). With no card to reach, the question goes as
-   * a notification. Nothing once the app's ride took it over or the rider said No. Boarding and the moment it has left
+   * a notification. Nothing once the app's ride took it over or the rider said No; started again when another train's ride
+   * ended it and is over (TT-269). Boarding and the moment it has left
    * come from where the train is (TT-233, `sight`, `boardingPhase`), the clock when nothing places it.
    */
   async function followActivity(watch: Watch & { key: string }, status: LiveStatus | null, activity: ActivityRow | null, update: TripUpdate | undefined) {
     const { rule, call, key, date } = watch;
-    if (activity && !follows(activity)) return;
+    if (activity && !follows(activity) && !restarts(activity)) return;
     // The Lock Screen card is off (TT-264, D136): no card is reached, as if it had no token (a token reported after the
     // switch, by a card whose push-to-start was already on its way, which the app ends). Its question goes as the
     // notification, and no card starts, since the rule has no push-to-start token.
@@ -604,6 +612,21 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
     // reported after the question): then it counts down again and asks when it leaves, as before TT-233.
     if ((phase === 'countingDown' || phase === 'boarding') && asksIn(activity?.shown ?? null) && now >= leaves(train) - DEPART_LEAD_MS) phase = 'asking';
     if (phase === 'before') return;
+    // A ride the app followed ended this card and is over (TT-269). A train still to leave is a train with no card again:
+    // the row is forgotten, and the start below claims a fresh one (or, with no push-to-start token, the question goes as
+    // the notification once it leaves). One that left while the ride ran asks nothing: the rider was on another train.
+    if (activity && restarts(activity)) {
+      if (phase === 'asking' || phase === 'over') {
+        await setActivity(activity, { state: 'ended' });
+        return;
+      }
+      const forgotten = await db
+        .prepare('DELETE FROM activities WHERE installation_id = ? AND key = ? AND version = ?')
+        .bind(activity.installation_id, activity.key, activity.version)
+        .run();
+      if (forgotten.meta.changes === 0) return;
+      activity = null;
+    }
     const expiration = staleDate(train);
 
     if (!activity) {

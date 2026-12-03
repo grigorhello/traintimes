@@ -93,6 +93,18 @@ final class RideLiveActivity: RideActivityFollowing {
     private var reporter: (any LiveActivityReporting)?
     /// The trains whose departure has had an activity while the app runs: one the rider swiped away does not come back.
     private var departureStarted: Set<Ride> = []
+    /// Other trains' departure cards a ride ended while it ran (TT-269, D137, one card at a time): they come back once no
+    /// ride runs (`restartHeldCards()`). Kept on the device until the server has each, so a relaunch mid-ride or a report
+    /// cut off in the background still brings them back.
+    private var heldByRide: Set<Ride> = [] {
+        didSet {
+            guard heldByRide != oldValue, let defaults else { return }
+            defaults.set(try? JSONEncoder().encode(heldByRide), forKey: Self.heldKey)
+        }
+    }
+    static let heldKey = "liveActivity.heldByRide"
+    /// Where `heldByRide` is kept: nil keeps it in memory (tests).
+    private let defaults: UserDefaults?
     /// The rides reported as the hand-off while the Lock Screen card was off (TT-264): once each.
     private var offHandedOff: Set<Ride> = []
     /// A hand-off the server has not taken yet: sent again on each pass, or the server would end the ride's activity 2 min
@@ -132,7 +144,8 @@ final class RideLiveActivity: RideActivityFollowing {
         formatter: @escaping @MainActor () -> TimeFormatter,
         canStart: @escaping @MainActor () -> Bool,
         backgroundReport: (@Sendable (LiveActivityReport) async -> Bool)? = nil,
-        cardsOff: @escaping @MainActor () -> Bool = { false }
+        cardsOff: @escaping @MainActor () -> Bool = { false },
+        defaults: UserDefaults? = nil
     ) {
         self.app = app
         self.line = line
@@ -141,6 +154,8 @@ final class RideLiveActivity: RideActivityFollowing {
         self.canStart = canStart
         self.backgroundReport = backgroundReport
         self.cardsOff = cardsOff
+        self.defaults = defaults
+        heldByRide = defaults?.data(forKey: Self.heldKey).flatMap { try? JSONDecoder().decode(Set<Ride>.self, from: $0) } ?? []
     }
 
     /// The engine the activity shows: the demo's while it plays, else the app's.
@@ -261,6 +276,7 @@ final class RideLiveActivity: RideActivityFollowing {
             await endRide(engine: engine, ride: ride, plan: plan, state: state, activities: activities)
         }
         await reconcileDeparture(activities.filter { $0.content.state.isDeparture })
+        await restartHeldCards()
     }
 
     /// A ride runs: its activity, which may be the train's departure activity (the hand-off), else a new one.
@@ -268,13 +284,27 @@ final class RideLiveActivity: RideActivityFollowing {
         engine: RideEngine, ride: Ride, plan: RidePlan, state: RideState, activities: [Activity<RideActivityAttributes>]
     ) async {
         // The ride wins over another train's countdown; this train's becomes the ride when its bar has the ride's stops.
+        let hasRideCard = activities.contains { !$0.content.state.isDeparture && $0.attributes.shows(ride) }
         let fits = { (activity: Activity<RideActivityAttributes>) in
-            activity.attributes.shows(ride) && (!activity.content.state.isDeparture || activity.attributes.stopCount == plan.stops.count)
+            Self.fits(
+                shows: activity.attributes.shows(ride), isDeparture: activity.content.state.isDeparture,
+                stopCount: activity.attributes.stopCount, rideStops: plan.stops.count, hasRideCard: hasRideCard
+            )
         }
         for activity in activities where activity.content.state.isDeparture && !fits(activity) {
             await Self.end(activity.id, content: nil, dismissal: nil)
-            // This train's, with another stop count: the ride gets its own activity, and the server leaves this one.
-            if activity.attributes.shows(ride) { await handOff(LiveActivityReport(activity.attributes, handedOff: true)) }
+            if activity.attributes.shows(ride) {
+                // This train's, with another stop count: the ride gets its own activity, and the server leaves this one.
+                await handOff(LiveActivityReport(activity.attributes, handedOff: true))
+            } else {
+                // Another train's (TT-269, D137): not swiped away by the rider, so it may start again once the ride is over.
+                let card = Ride(activity.attributes)
+                if Self.holds(card, riding: ride, warned: wrongHandedOff.contains(card) || wrongDeparture == card) {
+                    heldByRide.insert(card)
+                    departureStarted.remove(card)
+                    askedRides.remove(card)
+                }
+            }
         }
         let deviceNow = Date()
         guard var content = RideActivityAttributes.ContentState(
@@ -406,6 +436,64 @@ final class RideLiveActivity: RideActivityFollowing {
         else { return }
         sentAt = nil
         await Self.end(current.id, content: content, dismissal: nil)
+    }
+
+    /// No ride runs any more (TT-269, D137): the other trains' cards a ride ended come back. Runs after the departure pass,
+    /// which has started Schedule's train's card again itself in front (the ride took it out of `departureStarted`), so
+    /// the server is told only about the rest: `restart` for each, and it starts a fresh card while the train has not left,
+    /// asking nothing about one that left during the ride. Never while a ride runs on either engine (a demo set over a real
+    /// ride, a demo ended by itself). A card that shows again, a train started again meanwhile (answered No, the wrong train
+    /// warning) or one with no alert left is forgotten with no report; one whose report fails is sent again on the next
+    /// pass, under background time so a ride that ends in the pocket gets it out.
+    private func restartHeldCards() async {
+        guard !heldByRide.isEmpty, !Self.isRiding(app), !Self.isRiding(demo) else { return }
+        let showing = Activity<RideActivityAttributes>.activities.filter { Self.isShowing($0.activityState) }.map { Ride($0.attributes) }
+        let pass = Self.restarts(held: heldByRide, started: departureStarted, showing: Set(showing))
+        heldByRide.subtract(pass.forget)
+        guard !pass.restart.isEmpty else { return }
+        let time = SystemBackgroundTime()
+        time.begin()
+        defer { time.end() }
+        for ride in pass.restart {
+            if reporter?.hasAlert(for: ride) == false {
+                heldByRide.remove(ride)
+                continue
+            }
+            let restart = LiveActivityReport(
+                tripId: ride.tripId, serviceDate: String(ride.serviceDate), originId: ride.originId,
+                destinationId: ride.destinationId, restart: true
+            )
+            if await report(restart) { heldByRide.remove(ride) }
+        }
+    }
+
+    /// The card that shows the ride: its own, or this train's departure card with the ride's stops, which becomes the ride
+    /// (the hand-off). Once the ride has its own card, a departure card of the same train fits no more (TT-269, D137): the
+    /// server can start one in the minute after a restart, and it is ended and reported as handed off, so it asks nothing.
+    static func fits(shows: Bool, isDeparture: Bool, stopCount: Int, rideStops: Int, hasRideCard: Bool) -> Bool {
+        shows && (!isDeparture || (!hasRideCard && stopCount == rideStops))
+    }
+
+    /// A ride ends another card as it runs (TT-269, D137): kept to come back after it unless it is the ride's own train
+    /// between other stations (the rider is on it) or carries the wrong train warning (handed off, it never comes back).
+    static func holds(_ card: Ride, riding: Ride, warned: Bool) -> Bool {
+        !warned && !(card.tripId == riding.tripId && card.serviceDate == riding.serviceDate)
+    }
+
+    /// What a pass with no ride does with the cards a ride ended (TT-269, D137): `forget` the ones whose card shows again
+    /// (the app's own start, the server's) or that count as started again; `restart` the rest, in a fixed order.
+    static func restarts(held: Set<Ride>, started: Set<Ride>, showing: Set<Ride>) -> (restart: [Ride], forget: Set<Ride>) {
+        let forget = held.intersection(started.union(showing))
+        let restart = held.subtracting(forget).sorted {
+            ($0.serviceDate, $0.tripId, $0.originId, $0.destinationId) < ($1.serviceDate, $1.tripId, $1.originId, $1.destinationId)
+        }
+        return (restart, forget)
+    }
+
+    /// A ride runs on this engine: one awaiting its plan counts, an ended one does not.
+    static func isRiding(_ engine: RideEngine?) -> Bool {
+        guard let engine, engine.ride != nil else { return false }
+        return engine.state?.phase != .ended
     }
 
     /// The arrival wish at your stop once it is due (TT-229, D108); until then a pass each second looks again, as nothing
@@ -848,7 +936,8 @@ extension RideLiveActivity {
                     return false
                 }
             },
-            cardsOff: { [weak lockCard] in lockCard?.isOff ?? false }
+            cardsOff: { [weak lockCard] in lockCard?.isOff ?? false },
+            defaults: .standard
         )
     }
 }

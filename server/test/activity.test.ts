@@ -703,9 +703,18 @@ describe('a card a ride ended (TT-269)', () => {
     await report({ restart: true });
     await report({ holds: true });
     await report({ asked: true });
-    await report({});
     assert.deepEqual(await activity(), { token: null, state: 'restart' });
     assert.equal((await cycle('6:51:00'))[0].event, 'start');
+  });
+
+  test("the app's own start takes the row back before its token arrives, so no second card starts", async () => {
+    await cardUp();
+    await report({ restart: true });
+    await report({});
+    assert.deepEqual(await activity(), { token: null, state: 'started' });
+    assert.deepEqual(await cycle('6:51:00'), []);
+    await report({ holds: true });
+    assert.deepEqual(await activity(), { token: null, state: 'holding' });
   });
 
   test('a card APNs already refused starts again too', async () => {

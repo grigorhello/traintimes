@@ -540,6 +540,20 @@ final class DepartureActivityTests: XCTestCase {
         XCTAssertFalse(RideLiveActivity.holds(ride("LW-1256"), riding: riding, warned: true), "Handed off with its warning")
     }
 
+    func testADepartureCardOfTheRiddenTrainFitsOnlyUntilTheRideHasItsOwnCard() {
+        XCTAssertTrue(
+            RideLiveActivity.fits(shows: true, isDeparture: true, stopCount: 5, rideStops: 5, hasRideCard: false),
+            "The hand-off: this train's departure card with the ride's stops becomes the ride"
+        )
+        XCTAssertFalse(
+            RideLiveActivity.fits(shows: true, isDeparture: true, stopCount: 5, rideStops: 5, hasRideCard: true),
+            "A card the server started after a restart, once the ride has its own: ended and handed off"
+        )
+        XCTAssertFalse(RideLiveActivity.fits(shows: true, isDeparture: true, stopCount: 4, rideStops: 5, hasRideCard: false))
+        XCTAssertTrue(RideLiveActivity.fits(shows: true, isDeparture: false, stopCount: 5, rideStops: 5, hasRideCard: true))
+        XCTAssertFalse(RideLiveActivity.fits(shows: false, isDeparture: true, stopCount: 5, rideStops: 5, hasRideCard: false))
+    }
+
     func testTheCardsARideEndedComeBackOnceItIsOverUnlessTheyShowOrWereStartedAgain() {
         let first = ride("LW-1256")
         let second = ride("LE-0905", "UN", "OS")

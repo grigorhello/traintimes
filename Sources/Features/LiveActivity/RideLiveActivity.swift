@@ -284,8 +284,12 @@ final class RideLiveActivity: RideActivityFollowing {
         engine: RideEngine, ride: Ride, plan: RidePlan, state: RideState, activities: [Activity<RideActivityAttributes>]
     ) async {
         // The ride wins over another train's countdown; this train's becomes the ride when its bar has the ride's stops.
+        let hasRideCard = activities.contains { !$0.content.state.isDeparture && $0.attributes.shows(ride) }
         let fits = { (activity: Activity<RideActivityAttributes>) in
-            activity.attributes.shows(ride) && (!activity.content.state.isDeparture || activity.attributes.stopCount == plan.stops.count)
+            Self.fits(
+                shows: activity.attributes.shows(ride), isDeparture: activity.content.state.isDeparture,
+                stopCount: activity.attributes.stopCount, rideStops: plan.stops.count, hasRideCard: hasRideCard
+            )
         }
         for activity in activities where activity.content.state.isDeparture && !fits(activity) {
             await Self.end(activity.id, content: nil, dismissal: nil)
@@ -461,6 +465,13 @@ final class RideLiveActivity: RideActivityFollowing {
             )
             if await report(restart) { heldByRide.remove(ride) }
         }
+    }
+
+    /// The card that shows the ride: its own, or this train's departure card with the ride's stops, which becomes the ride
+    /// (the hand-off). Once the ride has its own card, a departure card of the same train fits no more (TT-269, D137): the
+    /// server can start one in the minute after a restart, and it is ended and reported as handed off, so it asks nothing.
+    static func fits(shows: Bool, isDeparture: Bool, stopCount: Int, rideStops: Int, hasRideCard: Bool) -> Bool {
+        shows && (!isDeparture || (!hasRideCard && stopCount == rideStops))
     }
 
     /// A ride ends another card as it runs (TT-269, D137): kept to come back after it unless it is the ride's own train

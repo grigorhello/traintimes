@@ -93,27 +93,28 @@ extension RideActivityAttributes.ContentState {
 
 extension RideActivityAttributes.ContentState {
     /// The alerted train's activity at `now` on its clock (Mock time, or the demo departure's own), the countdown anchored on
-    /// the device clock as the ride's is: "5:13 PM departs in" over the minutes to the expected departure, "Platform" and the
-    /// pill at the right; "5:16 PM boarding now" while the train stands at the rider's station (TT-233, D114: the phases are
+    /// the device clock as the ride's is: "5:13 PM from Clarkson" over the minutes to the expected departure, "Platform" and
+    /// the pill at the right (TT-272, D140: `origin` is the station's name, said short, "Union" for Union Station GO); while
+    /// the train stands at the rider's station the same line with "Boarding" over the pill (TT-233, D114: the phases are
     /// `LiveDeparture`'s, which follows `BoardingRule`; the last 2 min with no position to go by), and past its time, while
     /// it still stands there, "Departing" in the minutes' place; once it has left, "5:16 PM departed" over "On board?" with
     /// Yes and No (TT-231, D110), nothing at the right. `server/src/activity.ts` writes the same words for the same train,
     /// so the alert server's activity and the app's look alike, the platform too: both read GO's station board (D104), the
     /// server from the window's start (TT-245, D122), Union's as a pair ("7/8").
-    init(departure live: LiveDeparture, now: Date, deviceNow: Date, formatter: some TimeFormatting) {
+    init(departure live: LiveDeparture, from origin: String, now: Date, deviceNow: Date, formatter: some TimeFormatting) {
         let leaves = formatter.time(live.leaves)
         let asks = live.phase == .departed
+        let station = StationNames.short(origin)
         phase = switch live.phase {
         case .countingDown: .countingDown
         case .boarding: .boarding
         case .departed: .departed
         }
         self.asks = asks
-        title = switch live.phase {
-        case .countingDown: String(format: String(localized: "depart.line"), leaves)
-        case .boarding: String(format: String(localized: "depart.boardingLine"), leaves)
-        case .departed: String(format: String(localized: "depart.ask.line"), leaves)
-        }
+        title = asks
+            ? String(format: String(localized: "depart.ask.line"), leaves)
+            : String(format: String(localized: "depart.fromLine"), leaves, station)
+        self.station = asks ? nil : station
         let isLate = !asks && live.delayMinutes != nil
         countdownEnd = asks ? nil : deviceNow.addingTimeInterval(live.leaves.timeIntervalSince(now))
         // The departure hero's and the timeline's minutes ("in 12 min"); the alert server writes the same each minute. Once
@@ -124,7 +125,8 @@ extension RideActivityAttributes.ContentState {
             : TimeFormatter.duration(minutes: live.minutes(at: now))
         minutes = asks ? nil : number
         self.now = ""
-        label = asks ? "" : String(localized: "depart.platformLabel")
+        label = asks ? ""
+            : live.phase == .boarding ? String(localized: "depart.boardingLabel") : String(localized: "depart.platformLabel")
         value = nil
         delay = isLate
             ? live.delayMinutes.map { String(format: String(localized: "onboard.late"), TimeFormatter.duration(minutes: $0)) } : nil

@@ -74,7 +74,10 @@ final class DepartureQuestionTests: XCTestCase {
     func testTheAskingCard() throws {
         let live = try XCTUnwrap(live(at: DepartureRig.time(17, 16, 30)))
         let deviceNow = DepartureRig.time(17, 16, 30).addingTimeInterval(86_400)
-        let state = RideActivityAttributes.ContentState(departure: live, now: DepartureRig.time(17, 16, 30), deviceNow: deviceNow, formatter: formatter)
+        let state = RideActivityAttributes.ContentState(
+            departure: live, from: "Union Station GO", now: DepartureRig.time(17, 16, 30), deviceNow: deviceNow,
+            formatter: formatter
+        )
         XCTAssertEqual(state.phase, .departed)
         XCTAssertTrue(state.asks)
         XCTAssertTrue(state.isAsking)

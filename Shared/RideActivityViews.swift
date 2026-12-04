@@ -25,15 +25,23 @@ struct RideActivityStyle {
     /// D127): it wins over the arriving green and over Not on it.
     static let wrongGround = Color(red: 146 / 255, green: 64 / 255, blue: 14 / 255)
 
-    /// The platform pill (TT-199): the number in white on a white tint, the dash in grey on a grey one.
+    /// The platform pill (TT-199): the number in white on a white tint; until it is posted the dash in white at 50 % in an
+    /// outline, white at 22 %, with no fill (TT-272, D140, the Live view canvas's boards 61 and 62).
     static let platform = PlatformBadge.Palette(
-        numberInk: .white, numberFill: .white.opacity(0.16), dashInk: .white.opacity(0.62), dashFill: .white.opacity(0.16)
+        numberInk: .white, numberFill: .white.opacity(0.16), dashInk: .white.opacity(0.5), dashFill: .clear,
+        dashEdge: .white.opacity(0.22)
     )
-    /// The pill while the train is boarding (TT-233, D114, board 5): the number in mint, as "boarding now" is; the rest as
-    /// it was.
+    /// The pill while the train is boarding (TT-233, D114; TT-272, D140): filled mint with the dark number, under "Boarding"
+    /// in mint; the dash as before boarding.
     static let boardingPlatform = PlatformBadge.Palette(
-        numberInk: RideActivityStyle.mint, numberFill: .white.opacity(0.16), dashInk: .white.opacity(0.62),
-        dashFill: .white.opacity(0.16)
+        numberInk: RideActivityStyle.askYesInk, numberFill: RideActivityStyle.mint, dashInk: .white.opacity(0.5),
+        dashFill: .clear, dashEdge: .white.opacity(0.22)
+    )
+    /// The departure card's pill grown to the number's row (TT-272, D140): 44 pt tall, at least 56 pt wide, 14 pt at the
+    /// sides, 13 pt corners, the number at 30 pt bold; Union's pair "12/13" in the same pill, wider.
+    static let pillSize: CGFloat = 30
+    static let pillMetrics = PlatformBadge.Metrics(
+        height: 44, minWidth: 56, padding: 14, radius: 13, tracking: -0.8, dash: CGSize(width: 16, height: 3)
     )
 
     /// The card is brand green (on the Lock Screen, arriving and at your stop); the island stays black and its text goes
@@ -76,8 +84,8 @@ struct RideActivityStyle {
     var label: Color { .white.opacity(isGreen ? 0.82 : 0.72) }
     /// The value under it, "5:43 PM": white, amber when late.
     var value: Color { isStale ? grey : isLate ? Self.amber : .white }
-    /// The platform pill before departure: its number mint while the train is boarding, on the Lock Screen and in the
-    /// island alike (TT-233); white before that and once stale, as the line's words are.
+    /// The platform pill before departure: filled mint while the train is boarding, on the Lock Screen and in the island
+    /// alike (TT-233, TT-272); white before that and once stale, as the line's words are.
     var pill: PlatformBadge.Palette { isClose && !isStale ? Self.boardingPlatform : Self.platform }
     /// The stop line's done part, the train and the pin.
     var tint: Color { isStale ? grey : isGreen ? .white : Self.mint }
@@ -359,8 +367,10 @@ extension RideActivityAttributes.ContentState {
 /// The one card (TT-205, D93) on the Lock Screen and in the expanded island: the line's tile and the one line with the
 /// label at the right; the number at 40 pt with the value under the label ("Platform" over the pill before departure,
 /// "Arrives" over "5:43 PM" during the ride); during the ride the stop line under both. Arriving and at your stop the right
-/// side is empty, and 5 s after your stop the ride's wish takes "Now"'s place (TT-229, D108). Sizes 40, 32, 26 and 15 pt;
-/// under 160 pt tall with the Lock Screen's padding.
+/// side is empty, and 5 s after your stop the ride's wish takes "Now"'s place (TT-229, D108). Before departure (TT-272,
+/// D140; the Live view canvas's boards 61 and 62) the line is "**8:22 AM** from **Clarkson**" and the pill grows to the
+/// number's row, its number at 30 pt; while the train boards "Boarding" in mint over the filled pill. Sizes 40, 32, 30, 26
+/// and 15 pt; under 160 pt tall with the Lock Screen's padding.
 struct RideActivityCard: View {
     let attributes: RideActivityAttributes
     let state: RideActivityAttributes.ContentState
@@ -464,10 +474,12 @@ struct RideActivityCard: View {
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 8)
                 if !state.label.isEmpty, !showsNotOnIt {
+                    // A long station name in the line shrinks, then is cut, and never pushes the label (TT-272).
                     Text(state.label)
-                        .font(.system(size: 15))
-                        .foregroundStyle(style.label)
+                        .font(.system(size: 15, weight: labelBoards ? .semibold : .regular))
+                        .foregroundStyle(labelBoards ? RideActivityStyle.mint : style.label)
                         .lineLimit(1)
+                        .fixedSize()
                 }
             }
             HStack(alignment: .center, spacing: 8) {
@@ -484,12 +496,13 @@ struct RideActivityCard: View {
                     RideActivityCountdown(state: state, color: style.number, fontSize: 40, width: 118)
                         .transition(.push(from: .bottom))
                     if let delay = state.delay, !style.isStale {
+                        // Never cut (TT-272): beside the grown pill, "Departing" shrinks rather than "3 min late".
                         Text(delay)
                             .font(.system(size: 15, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(RideActivityStyle.amber)
                             .lineLimit(1)
-                            .layoutPriority(-1)
+                            .fixedSize()
                     }
                 }
                 Spacer(minLength: 0)
@@ -507,22 +520,29 @@ struct RideActivityCard: View {
         }
     }
 
+    /// "Boarding" over the pill while the train boards (TT-272, D140): mint and semibold; grey once stale.
+    private var labelBoards: Bool { state.isDeparture && state.isClose && !style.isStale }
+
     /// "Not on it" in the right fact's place for a ride's first 10 min after it started by itself (TT-243, D120; board 41's
     /// `.undo`); not on a stale card, as the question's buttons, and not at your stop, where the ride screen shows Done and
     /// the wish needs the whole row (TT-249, D126).
     private var showsNotOnIt: Bool { state.undoable && !state.isDeparture && !style.isStale && state.phase != .atYourStop }
 
-    /// The pill before departure (the number, mint while the train is boarding, TT-233, or the dash while it is not posted:
-    /// still, since an activity does not animate); the arrival during the ride, or Not on it, a glass pill like No, which ends
-    /// the ride in the background (`NotOnTrainIntent`).
+    /// The pill before departure, as tall as the minutes (TT-272, D140: the number, filled mint while the train is boarding,
+    /// TT-233, or the outlined dash while it is not posted: still, since an activity does not animate); the arrival during
+    /// the ride, or Not on it, a glass pill like No, which ends the ride in the background (`NotOnTrainIntent`).
     @ViewBuilder private var trailing: some View {
         if showsNotOnIt {
             Button(intent: NotOnTrainIntent(attributes)) {
                 RideActivityAnswer(title: "onboard.notOnIt", ink: .white, fill: .white.opacity(0.16), minWidth: 108)
             }
             .buttonStyle(.plain)
-        } else if state.isDeparture {
-            PlatformBadge(number: state.platformNumber, size: 16, palette: style.pill)
+        } else if state.isDeparture, state.phase != .departed {
+            // Not once the train has left: a stale question, or the last look as it ends, has nothing at the right.
+            PlatformBadge(
+                number: state.platformNumber, size: RideActivityStyle.pillSize, palette: style.pill,
+                metrics: RideActivityStyle.pillMetrics
+            )
         } else if let value = state.value {
             Text(value)
                 .font(.system(size: 26, weight: .bold))
@@ -534,17 +554,21 @@ struct RideActivityCard: View {
         }
     }
 
-    /// The line at 15 pt; before departure its clock time white and semibold (amber when late); "Updated 5:31 PM" once
-    /// stale.
+    /// The line at 15 pt; before departure its clock time white and semibold (amber when late) and the station white and
+    /// semibold, the rest in the label's grey, boarding or not (TT-272, D140); "Updated 5:31 PM" once stale.
     private var line: AttributedString {
         var text = AttributedString(style.isStale ? state.updated : state.title)
         text.font = .system(size: 15, weight: .medium)
-        text.foregroundColor = style.line
+        text.foregroundColor = state.isDeparture ? style.label : style.line
         text.tracking = -0.2
-        if !style.isStale, state.isDeparture, let time = RideActivityAttributes.ContentState.leadingTime(state.title),
-           let range = text.range(of: time) {
+        guard !style.isStale, state.isDeparture else { return text }
+        if let time = RideActivityAttributes.ContentState.leadingTime(state.title), let range = text.range(of: time) {
             text[range].font = .system(size: 15, weight: .semibold)
             text[range].foregroundColor = style.time
+        }
+        if let station = state.station, !station.isEmpty, let range = text.range(of: station, options: .backwards) {
+            text[range].font = .system(size: 15, weight: .semibold)
+            text[range].foregroundColor = Color.white
         }
         return text
     }

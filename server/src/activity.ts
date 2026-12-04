@@ -7,8 +7,8 @@
 // after the train left, or at the rider's stop if sooner, unless the app's ride took it over (the same activity becomes
 // the ride) or the rider said No, and at once when its alert is removed, switched off or needs review (TT-240, D118: the
 // minute cycle's sweep). Every word is the app's (`RideActivityAttributes.ContentState` in `Shared/`), so an activity the
-// app updates later looks the same: one card for every moment (TT-205, D93), "7:13 AM departs in" over the minutes,
-// "Platform" and the pill.
+// app updates later looks the same: one card for every moment (TT-205, D93), "7:13 AM from Oakville" over the minutes,
+// "Platform" and the pill, "Boarding" over it while the train boards (TT-272, D140).
 //
 // Boarding at the platform (TT-233, D114): "boarding now" and the moment the train has left follow `boardingPhase`, the
 // port of the app's `BoardingRule` (`Sources/Core/Schedule/BoardingRule.swift`; change both together). The minute cycle
@@ -118,6 +118,8 @@ export interface ContentState {
   /** The card asks "On board?" with Yes and No (TT-231). */
   asks?: boolean;
   title: string;
+  /** The station inside the line, "Oakville", set white and semibold there (TT-272, D140); left out once the train has left. */
+  station?: string;
   countdownEnd?: number;
   /**
    * The big number in whole minutes, "12 min" (TT-219): sent again each minute, since iOS has no live "12 min" text.
@@ -138,6 +140,18 @@ export interface ContentState {
 /** "Clarkson GO" reads "Clarkson" (the app's `RideDetails.shortName`). */
 export function shortName(name: string): string {
   return name.endsWith(' GO') ? name.slice(0, -3) : name;
+}
+
+/**
+ * The name the card's line has room for, as the app's `StationNames.short`: "Oakville GO" is "Oakville", "Union Station GO"
+ * is "Union" (TT-272, D140).
+ */
+export function cardName(name: string): string {
+  let short = name;
+  for (const suffix of [' GO', ' Station']) {
+    if (short.endsWith(suffix) && short.length > suffix.length) short = short.slice(0, -suffix.length);
+  }
+  return short;
 }
 
 function isRunning(status: LiveStatus | null): status is Extract<LiveStatus, { kind: 'running' }> {
@@ -226,8 +240,9 @@ export function phaseAt(departure: Departure, now: number): Exclude<Phase, 'depa
 
 /**
  * The activity at `now` in `phase`, as the app writes it (`ContentState(departure:…)`): the expected departure's clock time
- * in the line and the countdown to it, "3 min late" beside it while late; "Departing" in the minutes' place once its time
- * has come and it has not left, and the posted platform in the pill when the cycle read it (TT-233, TT-245).
+ * and the station in the line, "7:13 AM from Oakville" (TT-272, D140), and the countdown to it, "3 min late" beside it while
+ * late; "Boarding" over the pill while boarding, "Departing" in the minutes' place once its time has come and it has not
+ * left, and the posted platform in the pill when the cycle read it (TT-233, TT-245).
  */
 export function contentState(departure: Departure, phase: Phase, now: number, timeFormat: TimeFormat): ContentState {
   const time = (ms: number) => formatTime(ms, timeFormat);
@@ -236,25 +251,25 @@ export function contentState(departure: Departure, phase: Phase, now: number, ti
   const delay = isRunning(status) && status.delayMin >= DELAY_MIN ? status.delayMin : null;
   const left = phase === 'asking' || phase === 'departed';
   const late = !left && delay !== null;
+  const station = cardName(departure.origin);
   const title =
-    phase === 'boarding'
-      ? format(strings['depart.boardingLine'], time(leavesAt))
-      : phase === 'asking'
-        ? format(strings['depart.ask.line'], time(leavesAt))
-        : phase === 'departed'
-          ? format(strings['depart.departed'], time(leavesAt))
-          : format(strings['depart.line'], time(leavesAt));
+    phase === 'asking'
+      ? format(strings['depart.ask.line'], time(leavesAt))
+      : phase === 'departed'
+        ? format(strings['depart.departed'], time(leavesAt))
+        : format(strings['depart.fromLine'], time(leavesAt), station);
   const state: ContentState = {
     phase: phase === 'asking' ? 'departed' : phase,
     title,
     now: '',
-    label: phase === 'asking' ? '' : strings['depart.platformLabel'],
+    label: phase === 'asking' ? '' : phase === 'boarding' ? strings['depart.boardingLabel'] : strings['depart.platformLabel'],
     late,
     position: 0,
     isClose: phase === 'boarding',
     updated: format(strings['live.updated'], time(now)),
   };
   if (phase === 'asking') state.asks = true;
+  if (!left) state.station = station;
   if (late) state.delay = format(strings['onboard.late'], duration(delay));
   if (!left) {
     state.countdownEnd = Math.round(leavesAt / 1000);

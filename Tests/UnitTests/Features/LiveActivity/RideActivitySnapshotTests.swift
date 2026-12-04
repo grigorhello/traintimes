@@ -27,14 +27,18 @@ final class RideActivitySnapshotTests: XCTestCase {
     @MainActor func testDepartureLockScreenDark() throws { snap(try departureLockScreen(), .dark) }
     @MainActor func testDepartureIslandLight() throws { snap(try departureIsland(), .light) }
     @MainActor func testDepartureIslandDark() throws { snap(try departureIsland(), .dark) }
-    // Boarding at the platform (TT-233, D114, board 5 of the Boarding boards): "boarding now" while the train stands at
-    // the station, "Departing" past its time, the Platform number mint.
+    // Boarding at the platform (TT-233, D114, board 5 of the Boarding boards): "Boarding" in mint over the filled pill
+    // while the train stands at the station (TT-272, D140), "Departing" past its time.
     @MainActor func testBoardingLockScreenLight() throws { snap(try boardingLockScreen(), .light) }
     @MainActor func testBoardingLockScreenDark() throws { snap(try boardingLockScreen(), .dark) }
     // Union's paired platforms (TT-245, D122): counting down late, boarding past its time and late (the widest row), the
     // expanded island (the narrowest).
     @MainActor func testUnionPairLockScreenLight() throws { snap(try unionPairLockScreen(), .light) }
     @MainActor func testUnionPairLockScreenDark() throws { snap(try unionPairLockScreen(), .dark) }
+    // The longest station name in 12-hour time (TT-272, D140, board 62): the line shrinks, then is cut, and never pushes
+    // "Platform", "Boarding" or the pill; counting down, boarding, and boarding in the expanded island, the narrowest.
+    @MainActor func testLongNameLockScreenLight() throws { snap(try longNameLockScreen(), .light) }
+    @MainActor func testLongNameLockScreenDark() throws { snap(try longNameLockScreen(), .dark) }
     // The arrival wish (TT-229, D108, board 23 on the Live Activity).
     @MainActor func testArrivalWishLight() async throws { snap(try await arrivalWish(), .light) }
     @MainActor func testArrivalWishDark() async throws { snap(try await arrivalWish(), .dark) }
@@ -91,7 +95,8 @@ final class RideActivitySnapshotTests: XCTestCase {
         let session = DemoDeparture.Session(day: day, clock: TestClock(now: time))
         let live = try XCTUnwrap(session.departure(at: time).flatMap { LiveDeparture($0, now: time) })
         let state = RideActivityAttributes.ContentState(
-            departure: live, now: time, deviceNow: Self.deviceNow, formatter: TimeFormatter(format: .twelveHour)
+            departure: live, from: session.route.from.name, now: time, deviceNow: Self.deviceNow,
+            formatter: TimeFormatter(format: .twelveHour)
         )
         let attributes = RideActivityAttributes(ride: DemoRide.ride(on: day), plan: DemoRide.plan(on: day), line: DemoRide.line)
         return Moment(attributes: attributes, state: state)
@@ -99,9 +104,11 @@ final class RideActivitySnapshotTests: XCTestCase {
 
     /// The 5:13 PM train standing at its platform at `time` (TT-233, D114): GO's train feed places it 150 m from the
     /// station 10 s ago, Platform 7 posted, `delay` min late. Boarding, also past its time. With `stands` false no feed
-    /// places it: it counts down.
+    /// places it: it counts down. `origin` is the station the line names (TT-272).
     @MainActor
-    private func standing(_ time: Date, delay: Int = 0, platform: String = "7", stands: Bool = true) throws -> Moment {
+    private func standing(
+        _ time: Date, delay: Int = 0, platform: String = "7", stands: Bool = true, from origin: String = DemoRide.route.from.name
+    ) throws -> Moment {
         let day = DepartureRig.day
         let scheduled = DepartureRig.time(17, 13)
         let expected = scheduled.addingTimeInterval(TimeInterval(delay * 60))
@@ -117,7 +124,7 @@ final class RideActivitySnapshotTests: XCTestCase {
         )
         let live = try XCTUnwrap(LiveDeparture(train, now: time))
         let state = RideActivityAttributes.ContentState(
-            departure: live, now: time, deviceNow: Self.deviceNow, formatter: TimeFormatter(format: .twelveHour)
+            departure: live, from: origin, now: time, deviceNow: Self.deviceNow, formatter: TimeFormatter(format: .twelveHour)
         )
         let attributes = RideActivityAttributes(ride: DemoRide.ride(on: day), plan: DemoRide.plan(on: day), line: DemoRide.line)
         return Moment(attributes: attributes, state: state)
@@ -215,6 +222,25 @@ final class RideActivitySnapshotTests: XCTestCase {
             lockCard(counting, isStale: false)
             lockCard(late, isStale: false)
             expanded(late)
+            Spacer()
+        }
+        .padding(.top, 60)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Wallpaper())
+    }
+
+    /// "5:13 PM from Allandale Waterfront" (TT-272, D140): counting down 18 min before with no feed, standing at Platform 1,
+    /// and the same in the expanded island.
+    @MainActor
+    private func longNameLockScreen() throws -> some View {
+        let origin = "Allandale Waterfront GO"
+        let counting = try standing(DepartureRig.time(16, 55, 10), platform: "1", stands: false, from: origin)
+        let boarding = try standing(DepartureRig.time(17, 6, 10), platform: "1", from: origin)
+        return VStack(spacing: 14) {
+            lockCard(counting, isStale: false)
+            lockCard(boarding, isStale: false)
+            expanded(boarding)
             Spacer()
         }
         .padding(.top, 60)

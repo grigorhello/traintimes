@@ -158,7 +158,9 @@ describe('the rule, case for case with the app’s BoardingRuleTests', () => {
   test('the activity’s words: "Departing" once its time has come, the platform in its pill, and old signatures still match', () => {
     const standing = train({ metres: 150, seen: '17:59', platform: '3' });
     const past = contentState(standing, 'boarding', at('17:59:10'), '12h');
-    assert.equal(past.title, '5:58 PM boarding now');
+    assert.equal(past.title, '5:58 PM from Union', 'TT-272: the station said short, the same line while boarding');
+    assert.equal(past.station, 'Union');
+    assert.equal(past.label, 'Boarding');
     assert.equal(past.minutes, 'Departing', 'never "1 min" for a train past its time');
     assert.equal(past.countdownEnd, at('17:58') / 1000);
     assert.equal(past.platformNumber, '3');
@@ -169,7 +171,7 @@ describe('the rule, case for case with the app’s BoardingRuleTests', () => {
     // A posted platform is a new look; without one the signature is the one stored before TT-233.
     const plain = contentState({ ...standing, platform: null }, 'boarding', at('17:59:10'), '12h');
     assert.equal(plain.platformNumber, undefined, 'the dash');
-    assert.equal(signature(plain), `boarding|5:58 PM boarding now||${Math.round(at('17:58') / 30_000)}|Departing|`);
+    assert.equal(signature(plain), `boarding|5:58 PM from Union||${Math.round(at('17:58') / 30_000)}|Departing|`);
     assert.equal(signature(past), `${signature(plain)}|platform 3`);
     // The question and the last look carry no platform and no minutes.
     const asking = contentState(standing, 'asking', at('18:00'), '12h');
@@ -269,12 +271,13 @@ describe('the minute cycle', () => {
     assert.equal(update.event, 'update');
     assert.deepEqual(update['content-state'], {
       phase: 'boarding',
-      title: '7:13 AM boarding now',
+      title: '7:13 AM from OA',
+      station: 'OA',
       countdownEnd: at('7:13') / 1000,
       minutes: '14 min',
       platformNumber: '3',
       now: '',
-      label: 'Platform',
+      label: 'Boarding',
       late: false,
       position: 0,
       isClose: true,
@@ -325,7 +328,7 @@ describe('the minute cycle', () => {
     await cycle('7:12:30', standing('7:12:20'));
     const [past] = await cycle('7:13:30', standing('7:13:20'));
     assert.equal(past['content-state'].phase, 'boarding');
-    assert.equal(past['content-state'].title, '7:13 AM boarding now');
+    assert.equal(past['content-state'].title, '7:13 AM from OA');
     assert.equal(past['content-state'].minutes, 'Departing');
     assert.equal(past['content-state'].countdownEnd, at('7:13') / 1000);
     assert.equal(past['content-state'].isClose, true);
@@ -606,7 +609,7 @@ describe('the minute cycle', () => {
     const [asking] = await cycle('7:13:00', { feed: listed('7:12:50', 0) });
     assert.equal(asking['content-state'].asks, true);
     const [again] = await cycle('7:14:00', { feed: listed('7:13:50', 240) });
-    assert.equal(again['content-state'].title, '7:17 AM departs in', 'Not "7:17 AM departed" three minutes before 7:17');
+    assert.equal(again['content-state'].title, '7:17 AM from OA', 'Not "7:17 AM departed" three minutes before 7:17');
     assert.equal(again['content-state'].phase, 'countingDown');
     assert.equal(again.alert, undefined);
     const [asked] = await cycle('7:17:00', { feed: listed('7:16:50', 240) });
@@ -696,7 +699,7 @@ describe('the Worker’s cron run', () => {
     for (const aps of oakville) {
       assert.equal(aps.event, 'start');
       assert.equal(aps['content-state'].phase, 'boarding');
-      assert.equal(aps['content-state'].title, '7:13 AM boarding now');
+      assert.equal(aps['content-state'].title, '7:13 AM from OA');
       assert.equal(aps['content-state'].platformNumber, '2');
     }
 

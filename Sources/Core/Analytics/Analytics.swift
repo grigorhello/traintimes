@@ -340,6 +340,11 @@ extension AnalyticsEvent {
         ])
     }
 
+    /// A tap on the ride screen's folded stop card opened every stop or folded them again (TT-271, D139).
+    static func rideStopsToggled(open: Bool, stops: Int) -> Self {
+        Self("ride_stops_toggled", ["open": .bool(open), "stops": .int(stops)])
+    }
+
     static let directionsOpened = Self("directions_opened")
 
     /// A tap on a widget opened the app (TT-183; the Lock Screen sizes, TT-184): which widget, what it opened (`trip` Trip

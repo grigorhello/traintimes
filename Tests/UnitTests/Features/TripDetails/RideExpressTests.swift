@@ -198,8 +198,8 @@ final class RideExpressTests: XCTestCase {
         XCTAssertEqual(RideDetails.rows(twelve, at: 5.4).map(\.id), ["S0", "fold.S0", "S5", "S6", "S7", "fold.S7", "S11"])
         XCTAssertEqual(RideDetails.rows(twelve, at: nil).map(\.id), ["S0", "fold.S0", "S10", "S11"], "At your stop")
         XCTAssertTrue(RideDetails.rows(twelve, at: 9.9).contains { $0.id == "S11" })
-        // A train that stops everywhere folds as before, however short.
-        XCTAssertEqual(RideDetails.rows(stations(6, skipped: []), passed: 3).map(\.id), ["S0", "fold.S0", "S3", "S4", "S5"])
+        // A train that stops everywhere shows every row too while there are seven at most (TT-271, D139).
+        XCTAssertEqual(RideDetails.rows(stations(6, skipped: []), passed: 3).map(\.id), ["S0", "S1", "S2", "S3", "S4", "S5"])
     }
 
     // MARK: The train's place

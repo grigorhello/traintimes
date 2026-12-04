@@ -104,6 +104,13 @@ final class RideScreen {
         }
     }
 
+    /// The rider tapped the folded stop card (TT-271, D139): a Tick at once, and `ride_stops_toggled`. `open`: the tap
+    /// opened the rail; `stops`: how many rows the fold hides.
+    func stopsTapped(open: Bool, stops: Int) {
+        haptics.play(.tick)
+        Analytics.track(.rideStopsToggled(open: open, stops: stops))
+    }
+
     private func close(now: Date) {
         pending?.cancel()
         pending = nil

@@ -16,6 +16,8 @@ struct RideContent: View {
     /// The wrong train warning's "Trains from …" and "I’m fine" (TT-250, D127).
     var onWrongTrains: () -> Void = {}
     var onWrongFine: () -> Void = {}
+    /// A long ride's stop card drawn open, as a tap leaves it (TT-271, D139): snapshots only.
+    var stopsOpen = false
 
     @Environment(\.playsRideMotion) private var playsMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -49,7 +51,7 @@ struct RideContent: View {
             }
             .animation(playsMotion ? TTMotion.card : nil, value: ride.wrongTrain != nil)
             .modifier(RideRise(order: 0, hasRisen: settled))
-            RideStopList(ride: ride)
+            RideStopList(ride: ride, screen: screen, startsOpen: stopsOpen)
                 .opacity(ride.wrongTrain == nil ? 1 : 0.4)
                 .allowsHitTesting(ride.wrongTrain == nil)
                 .animation(playsMotion ? .easeOut(duration: 0.25) : nil, value: ride.wrongTrain != nil)
@@ -417,14 +419,29 @@ struct RideRail {
 /// A station the train passes without stopping is a disabled row (TT-232, D111, boards 36 to 39): a hollow ring, a grey
 /// name, no time; the train travels through it and its ring turns to the accent, with no pop. On an express the bolt
 /// rides left of the train, and the rail sits 10 pt further in to give it room.
+///
+/// Seven rows or fewer never fold (TT-271, D139). A longer rail is a button: a tap opens every row and a second tap folds
+/// it again, with a Tick (`RideScreen.stopsTapped`), the train card's 0.98 press and the rows gliding on `RideMotion.glide`.
+/// It stays open while the sheet is open.
 struct RideStopList: View {
     let ride: RideDetails
+    /// The ride screen's feels and `ride_stops_toggled`; nil in previews and snapshots.
+    var screen: RideScreen?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.playsRideMotion) private var playsMotion
     /// The furthest the train was drawn on this stretch: it never goes back (`RideDetails.forward`).
     @State private var held: Double?
+    /// The rider tapped the folded rail open (TT-271, D139).
+    @State private var isOpen: Bool
+    @State private var isPressed = false
+
+    init(ride: RideDetails, screen: RideScreen? = nil, startsOpen: Bool = false) {
+        self.ride = ride
+        self.screen = screen
+        _isOpen = State(initialValue: startsOpen)
+    }
 
     static let row = RideRail.row
     static let fold = RideRail.fold
@@ -438,10 +455,35 @@ struct RideStopList: View {
 
     var body: some View {
         let position = RideDetails.forward(ride.trainPosition, from: held, stretch: ride.stretch)
-        let rows = ride.rows(at: position)
+        let rows = ride.rows(at: position, open: isOpen)
+        Group {
+            if ride.folds {
+                Button { toggle(at: position) } label: { card(rows: rows, position: position) }
+                    .buttonStyle(CardPressStyle(isPressed: $isPressed))
+                    .cardPress(isPressed, reduceMotion: reduceMotion)
+                    .accessibilityIdentifier("trip.ride.stops")
+            } else {
+                card(rows: rows, position: position)
+                    .tracksInterest("ride.stops")
+            }
+        }
+        .animation(trainAnimation(position), value: position)
+        .animation(reduceMotion ? nil : RideMotion.glide, value: rows)
+        .onChange(of: position) { _, new in held = new }
+    }
+
+    /// Open or fold the long rail: Tick and `ride_stops_toggled` first, then the rows glide.
+    private func toggle(at position: Double?) {
+        let opens = !isOpen
+        screen?.stopsTapped(open: opens, stops: ride.foldedCount(at: position))
+        isOpen = opens
+    }
+
+    /// The card: the rows on the rail, your stop's tint, the glint and the train.
+    private func card(rows: [RideDetails.Row], position: Double?) -> some View {
         let geometry = RideRail(rows: rows, stopCount: ride.stops.count)
         let trainY = geometry.trainY(position)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             ForEach(Array(zip(rows.indices, rows)), id: \.1.id) { index, row in
                 switch row {
                 case .stop(let stop):
@@ -464,15 +506,13 @@ struct RideStopList: View {
             }
         }
         .overlay(alignment: .topLeading) { train(trainY: trainY, position: position) }
-        .contentShape(Rectangle())
-        .tracksInterest("ride.stops")
         .padding(.leading, TTSpace.s4 + inset)
         .padding(.trailing, TTSpace.s4)
         .padding(.vertical, TTSpace.s2)
+        // Ink for anything without a colour of its own: a button would draw it in the accent.
+        .foregroundStyle(TTColor.ink)
         .ttSheetCard()
-        .animation(trainAnimation(position), value: position)
-        .animation(reduceMotion ? nil : RideMotion.glide, value: rows)
-        .onChange(of: position) { _, new in held = new }
+        .contentShape(Rectangle())
     }
 
     private var inset: CGFloat { ride.isExpress ? Self.expressInset : 0 }

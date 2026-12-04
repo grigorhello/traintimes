@@ -6,7 +6,8 @@ import XCTest
 /// On board against the canvas's Live-Ride-Lean (TT-204) and the Live view canvas's boards (TT-205, D93), light and dark:
 /// the demo ride riding (5:32 PM), with your stop next (5:38), arriving (5:42) and stopped at Clarkson (5:43); Trip details
 /// with "I'm on board" (the hero card over the folded trip); a ride that started by itself, with Not on it; the location sheet;
-/// the one-line ride strip; the wrong train warning in the hero's place, the stops faded (TT-250, D127, boards 54 and 55).
+/// the one-line ride strip; the wrong train warning in the hero's place, the stops faded (TT-250, D127, boards 54 and 55);
+/// a long ride's stop card folded and tapped open (TT-271, D139). Since TT-271 the demo ride's six stations never fold.
 /// Glass is drawn as its solid fallback, and the motion is off
 /// (rows settled, ripples still).
 final class RideSnapshotTests: XCTestCase {
@@ -30,6 +31,12 @@ final class RideSnapshotTests: XCTestCase {
     /// TT-204: 5 min late, "5 min late" under the minutes and the times ahead in the delay ink.
     @MainActor func testLateLight() { snap(late, .light) }
     @MainActor func testLateDark() { snap(late, .dark) }
+    /// TT-271, D139: a ride too long to show whole, Union to Bronte at 5:22 PM. Folded (Port Credit to Oakville behind the
+    /// dots), then opened by a tap: every stop, the ones ahead with their times.
+    @MainActor func testLongFoldedLight() { snap(long(open: false), .light) }
+    @MainActor func testLongFoldedDark() { snap(long(open: false), .dark) }
+    @MainActor func testLongOpenLight() { snap(long(open: true), .light) }
+    @MainActor func testLongOpenDark() { snap(long(open: true), .dark) }
     @MainActor func testEntryLight() async throws { snap(TripDetailsView(viewModel: try await .onBoardFixture(hasAlert: true)), .light) }
     @MainActor func testEntryDark() async throws { snap(TripDetailsView(viewModel: try await .onBoardFixture(hasAlert: true)), .dark) }
     /// The location sheet. Its line is three sentences since TT-234 (D116), on three rows in a sheet one row taller.
@@ -79,8 +86,36 @@ final class RideSnapshotTests: XCTestCase {
         let ride = RideDetails(
             plan: plan, state: state, now: DemoRideRig.time(17, 32), formatter: TimeFormatter(format: .twelveHour)
         )
-        return VStack {
-            if let ride { RideContent(ride: ride) }
+        return alone(ride)
+    }
+
+    /// Union to Bronte, eight stops, at 5:22 PM between Exhibition and Mimico, the stop card `open` or folded.
+    @MainActor
+    private func long(open: Bool) -> some View {
+        let names = [
+            ("UN", "Union Station GO", 13), ("EX", "Exhibition GO", 20), ("MI", "Mimico GO", 25), ("LO", "Long Branch GO", 30),
+            ("PO", "Port Credit GO", 36), ("CL", "Clarkson GO", 43), ("OA", "Oakville GO", 49), ("BO", "Bronte GO", 54),
+        ]
+        let stops = names.map { id, name, minute -> RidePlan.Stop in
+            let time = DemoRideRig.time(17, minute)
+            return RidePlan.Stop(station: Station(id: id, name: name), arrival: time, departure: time)
+        }
+        let plan = RidePlan(stops: stops, track: nil)
+        let state = RideState(
+            phase: .riding, currentStop: nil, nextStop: stops[2].station, stopsLeft: 6, minutesToYourStop: 32,
+            expectedArrival: stops[7].arrival, source: .trainFeed, lastUpdate: DemoRideRig.time(17, 21)
+        )
+        let ride = RideDetails(
+            plan: plan, state: state, now: DemoRideRig.time(17, 22), formatter: TimeFormatter(format: .twelveHour)
+        )
+        return alone(ride, stopsOpen: open)
+    }
+
+    /// The ride content alone, where the sheet puts it under its header.
+    @MainActor
+    private func alone(_ ride: RideDetails?, stopsOpen: Bool = false) -> some View {
+        VStack {
+            if let ride { RideContent(ride: ride, stopsOpen: stopsOpen) }
             Spacer()
         }
         .padding(.horizontal, TTSpace.s5)

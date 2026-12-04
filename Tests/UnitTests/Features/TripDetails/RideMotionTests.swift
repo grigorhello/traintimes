@@ -25,15 +25,15 @@ final class RideMotionTests: XCTestCase {
         let rig = await DemoRideRig.started()
         let ride = try details(rig)
         let rail = RideRail(rows: ride.rows, stopCount: ride.stops.count)
-        // Rows: Union, fold, Long Branch, Port Credit, Clarkson.
-        XCTAssertEqual(rail.tops, [0, 50, 76, 126, 176])
-        XCTAssertEqual(rail.centre(ofStop: 3), 101)
-        XCTAssertEqual(rail.centre(ofStop: 4), 151)
-        XCTAssertNil(rail.centre(ofStop: 1), "Folded away")
-        XCTAssertEqual(rail.trainY(3), 101, "On Long Branch's dot")
-        XCTAssertEqual(rail.trainY(3.25), 113.5)
-        XCTAssertEqual(rail.trainY(nil), 201, "At your stop: on the pin")
-        XCTAssertEqual(rail.nextY(3.25), 151, "The glint runs to Port Credit")
+        // Rows: the six stations, nothing folded (TT-271, D139).
+        XCTAssertEqual(rail.tops, [0, 50, 100, 150, 200, 250])
+        XCTAssertEqual(rail.centre(ofStop: 1), 75, "Exhibition shows")
+        XCTAssertEqual(rail.centre(ofStop: 3), 175)
+        XCTAssertEqual(rail.centre(ofStop: 4), 225)
+        XCTAssertEqual(rail.trainY(3), 175, "On Long Branch's dot")
+        XCTAssertEqual(rail.trainY(3.25), 187.5)
+        XCTAssertEqual(rail.trainY(nil), 275, "At your stop: on the pin")
+        XCTAssertEqual(rail.nextY(3.25), 225, "The glint runs to Port Credit")
     }
 
     func testOnTheLastStretchTheTrainStays24PointsShortOfYourPin() async throws {
@@ -41,10 +41,10 @@ final class RideMotionTests: XCTestCase {
         let ride = try details(rig)
         let rail = RideRail(rows: ride.rows, stopCount: ride.stops.count)
         let pin = try XCTUnwrap(rail.centre(ofStop: 5))
-        XCTAssertEqual(rail.trainY(4.46), 151 + 26 * 0.5, accuracy: 0.001, "Half way along the shortened stretch")
+        XCTAssertEqual(rail.trainY(4.46), 225 + 26 * 0.5, accuracy: 0.001, "Half way along the shortened stretch")
         XCTAssertEqual(rail.trainY(4.92), pin - 24, accuracy: 0.001, "At the clock's furthest: 24 pt short of the pin's centre")
         XCTAssertLessThan(rail.trainY(4.8), pin - 24, "Still moving before that")
-        XCTAssertEqual(rail.trainY(4), 151, "At Port Credit: on its dot")
+        XCTAssertEqual(rail.trainY(4), 225, "At Port Credit: on its dot")
     }
 
     func testAFoldedStretchIsCrossedAsOne() {
@@ -155,6 +155,21 @@ final class RideMotionTests: XCTestCase {
         watch.watching(true, at: start.addingTimeInterval(60))
         XCTAssertEqual(watch.seconds(at: start.addingTimeInterval(72.9)), 32)
         XCTAssertEqual(watch.opens, 2)
+    }
+
+    /// TT-271, D139: a tap on a long ride's folded stop card ticks at once and says whether it opened, and how many rows the
+    /// fold hides.
+    func testTappingTheFoldedStopsTicksAndIsCounted() async throws {
+        let recorder = RecordingAnalytics.install()
+        defer { Analytics.tracker = nil }
+        let (screen, haptics) = screen()
+        screen.stopsTapped(open: true, stops: 8)
+        screen.stopsTapped(open: false, stops: 8)
+        XCTAssertEqual(haptics.played, [.tick, .tick])
+        XCTAssertEqual(recorder.events, [
+            AnalyticsEvent("ride_stops_toggled", ["open": .bool(true), "stops": .int(8)]),
+            AnalyticsEvent("ride_stops_toggled", ["open": .bool(false), "stops": .int(8)]),
+        ])
     }
 
     func testRideEndedCarriesWatchedSecondsAndOpens() async throws {

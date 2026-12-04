@@ -28,8 +28,9 @@ final class RideDetailsTests: XCTestCase {
         // The list ends at your stop; passed stops have no time; no " GO" on the names.
         XCTAssertEqual(ride.stops.map(\.id), ["UN", "EX", "MI", "LO", "PO", "CL"])
         XCTAssertEqual(ride.stops.last?.name, "Clarkson")
-        // Exhibition and Mimico fold; the last stop passed, the ones ahead and yours show.
-        XCTAssertEqual(ride.rows.map(\.id), ["UN", "fold.UN", "LO", "PO", "CL"])
+        // Six stations fit: every one shows, nothing folds (TT-271, D139).
+        XCTAssertEqual(ride.rows.map(\.id), ["UN", "EX", "MI", "LO", "PO", "CL"])
+        XCTAssertFalse(ride.folds)
         XCTAssertEqual(ride.stops.map(\.time), [nil, nil, nil, nil, "5:36 PM", "5:43 PM"])
         XCTAssertEqual(ride.stops.map(\.isDone), [true, true, true, true, false, false])
         XCTAssertEqual(ride.stops.map(\.isNext), [false, false, false, false, true, false])
@@ -99,7 +100,7 @@ final class RideDetailsTests: XCTestCase {
         XCTAssertEqual(ride.countdown, "Now")
         XCTAssertNil(ride.late)
         XCTAssertNil(ride.trainPosition, "The tick takes the train's place")
-        XCTAssertEqual(ride.rows.map(\.id), ["UN", "fold.UN", "PO", "CL"], "Port Credit stays drawn: no row moves at arrival")
+        XCTAssertEqual(ride.rows.map(\.id), ["UN", "EX", "MI", "LO", "PO", "CL"], "No row moves at arrival")
         XCTAssertNil(ride.loop)
         XCTAssertFalse(ride.softensLastStretch)
         XCTAssertEqual(ride.railFill, 5)
@@ -250,8 +251,58 @@ final class RideDetailsTests: XCTestCase {
     }
 
     func testAFoldNeverHidesASingleStop() {
-        XCTAssertEqual(RideDetails.rows(stops(4), passed: 2).map(\.id), ["S0", "S1", "S2", "S3"])
+        // Eight stops, two passed: Stop 1 alone between the boarding stop and the last one passed shows.
+        XCTAssertEqual(RideDetails.rows(stops(8), passed: 2).map(\.id), ["S0", "S1", "S2", "S3", "S4", "fold.S4", "S7"])
         XCTAssertEqual(RideDetails.rows(stops(2), passed: 0).map(\.id), ["S0", "S1"])
+    }
+
+    // MARK: Every stop, and the fold that opens (TT-271, D139)
+
+    func testSevenRowsOrFewerNeverFold() {
+        for count in 2...7 {
+            for passed in 0..<count {
+                XCTAssertEqual(RideDetails.rows(stops(count), passed: passed).map(\.id), stops(count).map(\.id))
+            }
+        }
+        // Grigor's ride, Clarkson to Union: six stations, just left Clarkson.
+        XCTAssertEqual(RideDetails.rows(stops(6), passed: 0).count, 6)
+    }
+
+    func testATapOpensEveryRowOfALongRideAndFoldsItAgain() throws {
+        let long = try longRide(stops: 12)
+        XCTAssertTrue(long.folds)
+        XCTAssertTrue(long.rows(at: 0.4).contains { $0.id.hasPrefix("fold.") }, "Folded as before")
+        XCTAssertEqual(long.rows(at: 0.4, open: true).map(\.id), long.stops.map(\.id), "Open: every stop, no fold")
+        XCTAssertEqual(long.rows(at: 0.4, open: false), long.rows(at: 0.4), "A second tap folds it again")
+        // The fold hides Stop 3 to Stop 10 just after the boarding stop: eight stops.
+        XCTAssertEqual(long.foldedCount(at: 0.4), 8)
+        // Open, the times ahead show on every stop, the passed one has none.
+        let open = long.rows(at: 0.4, open: true).compactMap { row -> RideDetails.Stop? in
+            if case .stop(let stop) = row { return stop }
+            return nil
+        }
+        XCTAssertNil(open[0].time)
+        XCTAssertTrue(open.dropFirst().allSatisfy { $0.time != nil })
+
+        let short = try longRide(stops: 6)
+        XCTAssertFalse(short.folds, "Nothing to open: the card is no button")
+        XCTAssertEqual(short.rows(at: 0.4, open: true), short.rows(at: 0.4))
+        XCTAssertEqual(short.foldedCount(at: 0.4), 0)
+    }
+
+    /// A ride of `count` stops a few minutes apart, 2 min after it left its first one.
+    private func longRide(stops count: Int) throws -> RideDetails {
+        let start = t(17, 0)
+        let stops = (0..<count).map { index -> RidePlan.Stop in
+            let time = start.addingTimeInterval(TimeInterval(index * 4 * 60))
+            return RidePlan.Stop(station: Station(id: "S\(index)", name: "Stop \(index) GO"), arrival: time, departure: time)
+        }
+        let plan = RidePlan(stops: stops, track: nil)
+        let state = RideState(
+            phase: .riding, currentStop: nil, nextStop: stops[1].station, stopsLeft: count - 1, minutesToYourStop: 0,
+            expectedArrival: stops[count - 1].arrival, source: .timetable, lastUpdate: t(17, 2)
+        )
+        return try XCTUnwrap(RideDetails(plan: plan, state: state, now: t(17, 2), formatter: formatter))
     }
 
     // MARK: The ride strip

@@ -71,9 +71,10 @@ struct RideDetails: Equatable {
     let stops: [Stop]
     /// The Schedule card's express tag: the bolt rides beside the train, and the rail sits 10 pt further in for it.
     let isExpress: Bool
-    /// The rail as drawn: the boarding stop, the stops passed before the last one folded into one short dotted row, the
-    /// last stop passed, the next two, the ones between them and your stop folded, and your stop. Your stop's row always
-    /// fits on the screen, however long the trip (review of TT-204).
+    /// The rail as drawn: every row while there are seven at most (TT-271, D139); longer, the boarding stop, the stops
+    /// passed before the last one folded into one short dotted row, the last stop passed, the next two, the ones between
+    /// them and your stop folded, and your stop. Your stop's row always fits on the screen, however long the trip (review
+    /// of TT-204), until the rider taps the rail open (`rows(at:open:)`).
     let rows: [Row]
     /// Where the train is on `stops`: on a stop's index while it stands there; while it moves, that far to the next stop by
     /// the clock (`RideTimes.fraction(from:at:)`, the timetable moved by the ride's measured delay, TT-224, D106), through
@@ -284,22 +285,32 @@ extension RideDetails {
         rows(stops, passed: position.map { Int($0.rounded(.down)) } ?? max(0, stops.count - 2))
     }
 
-    /// The rows as the view draws them, with the train where it holds it (`forward`).
-    func rows(at position: Double?) -> [Row] {
-        Self.rows(stops, at: position)
+    /// The rows as the view draws them, with the train where it holds it (`forward`). `open`: the rider tapped the folded
+    /// rail open (TT-271, D139), so every row shows.
+    func rows(at position: Double?, open: Bool = false) -> [Row] {
+        open && folds ? stops.map(Row.stop) : Self.rows(stops, at: position)
     }
 
-    /// The boarding stop, the last stop passed and your stop always show. Stops passed before the last one fold; stops
-    /// ahead all show while there are four at most, else the next two, then a fold, then yours. A fold never hides a single
-    /// stop: it shows instead. At most seven stop rows and two folds, so your stop stays on screen.
+    /// The rail is too long to show whole, so it folds and a tap on the stop card opens it (TT-271, D139). A ride that
+    /// folds always has a fold somewhere, wherever the train is.
+    var folds: Bool { stops.count > Self.maxRows }
+
+    /// How many rows the fold hides with the train at `position`: `ride_stops_toggled`'s `stops`.
+    func foldedCount(at position: Double?) -> Int {
+        stops.count - Self.rows(stops, at: position).filter { $0.stopIndex != nil }.count
+    }
+
+    /// Every row shows while there are seven at most (TT-271, D139; D111's rule for every ride since Grigor's Clarkson to
+    /// Union ride hid two of its six stations with half a screen free). Longer, the boarding stop, the last stop passed and
+    /// your stop always show. Stops passed before the last one fold; stops ahead all show while there are four at most,
+    /// else the next two, then a fold, then yours. A fold never hides a single stop: it shows instead. At most seven stop
+    /// rows and two folds, so your stop stays on screen.
     ///
-    /// A station the train does not stop at counts as a row (TT-232, D111), and `passed` is the row behind the train. A ride
-    /// that passes stations shows every row while they fit (seven: Union to Clarkson on an express is its six stations),
-    /// and folds like any other when longer.
+    /// A station the train does not stop at counts as a row (TT-232, D111), and `passed` is the row behind the train.
     static func rows(_ stops: [Stop], passed: Int) -> [Row] {
         let last = stops.count - 1
         guard last >= 0 else { return [] }
-        if stops.count <= maxRows, stops.contains(where: \.isSkipped) { return stops.map { .stop($0) } }
+        if stops.count <= maxRows { return stops.map { .stop($0) } }
         let passed = min(max(passed, 0), last)
         var shown: Set<Int> = [0, passed, last]
         let ahead = last - passed

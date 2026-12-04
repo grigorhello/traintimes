@@ -34,9 +34,12 @@ struct RideActivityAttributes: ActivityAttributes, Sendable {
         }
 
         var phase: Phase
-        /// The one line: "5:13 PM departs in", "5:16 PM boarding now", "5:16 PM departed"; during the ride "Clarkson in",
-        /// "Clarkson is next", "Arriving at Clarkson", "This is Clarkson".
+        /// The one line: "5:13 PM from Clarkson" before departure, also while boarding (TT-272, D140), "5:16 PM departed"
+        /// once it has left; during the ride "Clarkson in", "Clarkson is next", "Arriving at Clarkson", "This is Clarkson".
         var title: String
+        /// The departure's station inside the line, "Clarkson", set white and semibold there (TT-272, D140). Nil during the
+        /// ride, in the question, and in a push from an alert server before TT-272.
+        var station: String? = nil
         /// The big number runs on the device to this time (timer text, no updates needed): the expected departure, or the
         /// expected arrival at your stop. Nil shows `now` instead.
         var countdownEnd: Date?
@@ -45,8 +48,8 @@ struct RideActivityAttributes: ActivityAttributes, Sendable {
         var minutes: String?
         /// "Now" at your stop; empty once the train has left before a ride.
         var now: String
-        /// The label at the right: "Platform" before departure, "Arrives" during the ride; empty when the card shows
-        /// nothing there (arriving, at your stop).
+        /// The label at the right: "Platform" before departure, "Boarding" in mint while the train boards (TT-272, D140),
+        /// "Arrives" during the ride; empty when the card shows nothing there (arriving, at your stop, the question).
         var label: String
         /// The value under it during the ride, "5:43 PM"; nil before departure, where the platform pill is the value.
         var value: String?
@@ -123,7 +126,7 @@ struct RideActivityAttributes: ActivityAttributes, Sendable {
 extension RideActivityAttributes.ContentState {
     enum CodingKeys: String, CodingKey {
         case phase, title, countdownEnd, minutes, now, label, value, delay, platformNumber, late, position, isClose, updated, wish
-        case stations, skipped, express
+        case station, stations, skipped, express
         case asks, undoable
         case wrong
         /// Written by the alert server before TT-205: the label's fallback, "Check the board".
@@ -138,6 +141,7 @@ extension RideActivityAttributes.ContentState {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         phase = try container.decode(Phase.self, forKey: .phase)
         title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        station = try container.decodeIfPresent(String.self, forKey: .station)
         countdownEnd = try container.decodeIfPresent(Double.self, forKey: .countdownEnd).map(Date.init(timeIntervalSince1970:))
         minutes = try container.decodeIfPresent(String.self, forKey: .minutes)
         now = try container.decodeIfPresent(String.self, forKey: .now) ?? ""
@@ -163,6 +167,7 @@ extension RideActivityAttributes.ContentState {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(phase, forKey: .phase)
         try container.encode(title, forKey: .title)
+        try container.encodeIfPresent(station, forKey: .station)
         try container.encodeIfPresent(countdownEnd?.timeIntervalSince1970, forKey: .countdownEnd)
         try container.encodeIfPresent(minutes, forKey: .minutes)
         try container.encode(now, forKey: .now)

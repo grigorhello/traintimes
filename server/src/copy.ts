@@ -24,10 +24,11 @@ export const strings = {
   'depart.ask.notif': 'On the %@ train?',
   // Time to board, three buzzes (TT-247, D124).
   'depart.board.notif': 'Time to board the %@ train',
-  'depart.line': '%@ departs in',
-  'depart.boardingLine': '%@ boarding now',
+  // The card's line names the station, also while boarding, and "Boarding" stands over the pill then (TT-272, D140).
+  'depart.fromLine': '%1$@ from %2$@',
   'depart.departed': 'Departed %@',
   'depart.platformLabel': 'Platform',
+  'depart.boardingLabel': 'Boarding',
   // In the minutes' place once the train's time has come and it still stands at the station (TT-233).
   'schedule.departing': 'Departing',
   'onboard.late': '%@ late',

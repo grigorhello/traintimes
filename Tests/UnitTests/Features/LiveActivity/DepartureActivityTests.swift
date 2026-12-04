@@ -16,7 +16,9 @@ final class DepartureActivityTests: XCTestCase {
         let session = DemoDeparture.Session(day: DepartureRig.day, clock: TestClock(now: time))
         let departure = try XCTUnwrap(session.departure(at: time))
         let live = try XCTUnwrap(LiveDeparture(departure, now: time))
-        return RideActivityAttributes.ContentState(departure: live, now: time, deviceNow: deviceNow, formatter: formatter)
+        return RideActivityAttributes.ContentState(
+            departure: live, from: session.route.from.name, now: time, deviceNow: deviceNow, formatter: formatter
+        )
     }
 
     private func secondsLeft(_ content: RideActivityAttributes.ContentState) throws -> TimeInterval {
@@ -31,7 +33,8 @@ final class DepartureActivityTests: XCTestCase {
         XCTAssertTrue(content.isDeparture)
         XCTAssertFalse(content.isAlert)
         XCTAssertFalse(content.isGreen)
-        XCTAssertEqual(content.title, "5:13 PM departs in")
+        XCTAssertEqual(content.title, "5:13 PM from Union", "TT-272: the station said short, Union Station GO as Union")
+        XCTAssertEqual(content.station, "Union", "Set white and semibold in the line")
         XCTAssertEqual(content.label, "Platform")
         XCTAssertNil(content.platformNumber, "The dash pill while it is not posted")
         XCTAssertNil(content.value)
@@ -54,7 +57,7 @@ final class DepartureActivityTests: XCTestCase {
     func testALateTrainCountsDownToItsExpectedDepartureAndShowsThatTime() throws {
         let content = try content(at: DepartureRig.time(17, 5))
         XCTAssertEqual(content.phase, .countingDown)
-        XCTAssertEqual(content.title, "5:16 PM departs in", "The expected time, in amber")
+        XCTAssertEqual(content.title, "5:16 PM from Union", "The expected time, in amber")
         XCTAssertEqual(content.delay, "3 min late")
         XCTAssertTrue(content.late)
         XCTAssertEqual(try secondsLeft(content), 11 * 60, accuracy: 1, "To 5:16")
@@ -64,7 +67,8 @@ final class DepartureActivityTests: XCTestCase {
     func testBoardingNowInTheLastTwoMinutes() throws {
         let content = try content(at: DepartureRig.time(17, 14, 30))
         XCTAssertEqual(content.phase, .boarding)
-        XCTAssertEqual(content.title, "5:16 PM boarding now")
+        XCTAssertEqual(content.title, "5:16 PM from Union", "TT-272: the same line while boarding")
+        XCTAssertEqual(content.label, "Boarding", "In mint over the filled pill")
         XCTAssertTrue(content.isClose, "The number turns mint")
         XCTAssertEqual(try secondsLeft(content), 90, accuracy: 1)
         XCTAssertEqual(content.minutes, "1 min")
@@ -75,6 +79,8 @@ final class DepartureActivityTests: XCTestCase {
         XCTAssertEqual(content.phase, .departed)
         XCTAssertTrue(content.isAsking, "TT-231: On board? in the Departed card's place")
         XCTAssertEqual(content.title, "5:16 PM departed")
+        XCTAssertNil(content.station, "The question's line names no station")
+        XCTAssertEqual(content.label, "")
         XCTAssertNil(content.countdownEnd)
         XCTAssertNil(content.minutes)
         XCTAssertNil(content.delay)
@@ -83,7 +89,7 @@ final class DepartureActivityTests: XCTestCase {
 
     func testTwentyFourHourTimes() throws {
         let content = try content(at: DepartureRig.time(17, 1), formatter: TimeFormatter(format: .twentyFourHour))
-        XCTAssertEqual(content.title, "17:13 departs in")
+        XCTAssertEqual(content.title, "17:13 from Union")
     }
 
     func testTheActivityEndsTenMinutesAfterTheTrainLeftOnTheDeviceClock() throws {
@@ -132,7 +138,9 @@ final class DepartureActivityTests: XCTestCase {
 
     private func content(of train: Departure, at time: Date) throws -> RideActivityAttributes.ContentState {
         let live = try XCTUnwrap(LiveDeparture(train, now: time))
-        return RideActivityAttributes.ContentState(departure: live, now: time, deviceNow: deviceNow, formatter: formatter)
+        return RideActivityAttributes.ContentState(
+            departure: live, from: "Clarkson GO", now: time, deviceNow: deviceNow, formatter: formatter
+        )
     }
 
     private func asksSilently(_ train: Departure, at time: Date) throws -> Bool {
@@ -143,10 +151,11 @@ final class DepartureActivityTests: XCTestCase {
     func testATrainAtItsPlatformIsBoardingNowLongBeforeItsTime() throws {
         let content = try content(of: train(metres: 150, seen: DepartureRig.time(16, 58)), at: DepartureRig.time(16, 58, 10))
         XCTAssertEqual(content.phase, .boarding, "15 min before, standing at its platform")
-        XCTAssertEqual(content.title, "5:13 PM boarding now")
+        XCTAssertEqual(content.title, "5:13 PM from Clarkson")
+        XCTAssertEqual(content.station, "Clarkson")
         XCTAssertEqual(content.minutes, "14 min", "Still the minutes to its time")
-        XCTAssertTrue(content.isClose, "Mint: the number, the line's words and the platform's number")
-        XCTAssertEqual(content.label, "Platform")
+        XCTAssertTrue(content.isClose, "Mint: the number, the Boarding label and the filled pill")
+        XCTAssertEqual(content.label, "Boarding", "TT-272: Boarding over the pill")
         XCTAssertEqual(content.platformNumber, "7")
         XCTAssertFalse(content.asks)
         XCTAssertEqual(try secondsLeft(content), 14 * 60 + 50, accuracy: 1)
@@ -158,11 +167,11 @@ final class DepartureActivityTests: XCTestCase {
 
         let departing = try content(of: train(metres: 150, seen: DepartureRig.time(17, 14)), at: DepartureRig.time(17, 14, 10))
         XCTAssertEqual(departing.phase, .boarding, "No Departed until it moves")
-        XCTAssertEqual(departing.title, "5:13 PM boarding now")
+        XCTAssertEqual(departing.title, "5:13 PM from Clarkson")
         XCTAssertEqual(departing.minutes, "Departing", "Never \"1 min\" for a train past its time")
         XCTAssertTrue(departing.isClose)
         XCTAssertFalse(departing.asks)
-        XCTAssertEqual(departing.label, "Platform")
+        XCTAssertEqual(departing.label, "Boarding")
         XCTAssertEqual(departing.platformNumber, "7")
         XCTAssertEqual(try secondsLeft(departing), -70, accuracy: 1, "The countdown's end is kept: its time, now past")
 
@@ -295,13 +304,14 @@ final class DepartureActivityTests: XCTestCase {
     /// The `content-state` of the alert server's start (server/test/activity.test.ts, the 7:13 AM Oakville to Union train).
     func testTheAlertServersStateDecodes() throws {
         let json = """
-        {"phase":"countingDown","title":"7:13 AM departs in","now":"","label":"Platform","late":false,"position":0,
-         "isClose":false,"updated":"Updated 6:43 AM","countdownEnd":1762427580,"minutes":"30 min"}
+        {"phase":"countingDown","title":"7:13 AM from Oakville","station":"Oakville","now":"","label":"Platform",
+         "late":false,"position":0,"isClose":false,"updated":"Updated 6:43 AM","countdownEnd":1762427580,"minutes":"30 min"}
         """
         let state = try JSONDecoder().decode(RideActivityAttributes.ContentState.self, from: Data(json.utf8))
         XCTAssertEqual(state.phase, .countingDown)
         XCTAssertTrue(state.isDeparture)
-        XCTAssertEqual(state.title, "7:13 AM departs in")
+        XCTAssertEqual(state.title, "7:13 AM from Oakville")
+        XCTAssertEqual(state.station, "Oakville", "TT-272")
         XCTAssertEqual(state.countdownEnd, Date(timeIntervalSince1970: 1_762_427_580))
         XCTAssertEqual(state.minutes, "30 min")
         XCTAssertEqual(state.label, "Platform")
@@ -312,6 +322,7 @@ final class DepartureActivityTests: XCTestCase {
         XCTAssertEqual(departed.phase, .departed)
         XCTAssertNil(departed.countdownEnd, "A missing key reads as empty rather than failing the activity")
         XCTAssertEqual(departed.title, "")
+        XCTAssertNil(departed.station, "A push from an alert server before TT-272")
         XCTAssertFalse(departed.late)
 
         let attributes = """

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { contentState, ECHO_MS, phaseAt, signature, type Departure } from '../src/activity.ts';
+import { cardName, contentState, ECHO_MS, phaseAt, signature, type Departure } from '../src/activity.ts';
 import { handleRequest } from '../src/api.ts';
 import { ApnsClient } from '../src/apns.ts';
 import { MAX_SENDS, monitor } from '../src/monitor.ts';
@@ -98,7 +98,8 @@ describe('the activity, at the right times', () => {
     assert.deepEqual(start.alert, { title: '7:13 AM departs in 30 min', body: '', sound: 'default' });
     assert.deepEqual(start['content-state'], {
       phase: 'countingDown',
-      title: '7:13 AM departs in',
+      title: '7:13 AM from Oakville',
+      station: 'Oakville',
       countdownEnd: at('7:13') / 1000,
       minutes: '30 min',
       now: '',
@@ -121,7 +122,7 @@ describe('the activity, at the right times', () => {
     const [delayed] = await cycle('6:51:00', delayFeed('6:51', 4));
     assert.equal(delayed.event, 'update');
     assert.equal(apns.activityPushes.at(-1)!.token, ACTIVITY_TOKEN);
-    assert.equal(delayed['content-state'].title, '7:17 AM departs in', 'The expected time');
+    assert.equal(delayed['content-state'].title, '7:17 AM from Oakville', 'The expected time');
     assert.equal(delayed['content-state'].delay, '4 min late');
     assert.equal(delayed['content-state'].late, true);
     assert.equal(delayed['content-state'].countdownEnd, at('7:17') / 1000);
@@ -135,7 +136,8 @@ describe('the activity, at the right times', () => {
 
     const [boarding] = await cycle('7:15:30', delayFeed('7:15', 4));
     assert.equal(boarding['content-state'].phase, 'boarding');
-    assert.equal(boarding['content-state'].title, '7:17 AM boarding now');
+    assert.equal(boarding['content-state'].title, '7:17 AM from Oakville', 'TT-272: the same line while boarding');
+    assert.equal(boarding['content-state'].label, 'Boarding');
     assert.equal(boarding['content-state'].isClose, true);
     assert.equal(boarding['content-state'].delay, '4 min late');
     assert.equal(boarding['content-state'].minutes, '1 min');
@@ -328,7 +330,7 @@ describe('the activity, at the right times', () => {
     await setUp(INSTALLATION, START_TOKEN, '24h');
     const [start] = await cycle('6:43:00');
     assert.equal(start.alert.title, '07:13 departs in 30 min');
-    assert.equal(start['content-state'].title, '07:13 departs in');
+    assert.equal(start['content-state'].title, '07:13 from Oakville');
   });
 });
 
@@ -445,7 +447,7 @@ describe('a card whose alert is gone (TT-240)', () => {
     assert.equal(apns.activityPushes.at(-1)!.token, ACTIVITY_TOKEN);
     assert.equal(end['dismissal-date'], at('6:45') / 1000, 'It leaves the Lock Screen now');
     assert.equal(end['content-state'].phase, 'departed');
-    assert.equal(end['content-state'].title, '7:13 AM departs in', 'The line it last showed');
+    assert.equal(end['content-state'].title, '7:13 AM from Oakville', 'The line it last showed');
     assert.equal(await rows(), 0);
     assert.deepEqual(await cycle('6:46:00'), [], 'Ended once');
     assert.equal(apns.pushes.length, 0, 'No notification');
@@ -994,10 +996,28 @@ describe('the rules', () => {
     assert.equal(phaseAt({ ...train, status: { kind: 'skipped', stop: 'destination', reportedAt: at('7:00') } }, at('7:00')), 'over');
   });
 
+  test('the line names the station as the app does (TT-272, D140): said short, the same while boarding, gone once it left', () => {
+    assert.equal(cardName('Union Station GO'), 'Union', 'StationNames.short');
+    assert.equal(cardName('Allandale Waterfront GO'), 'Allandale Waterfront');
+    assert.equal(cardName('Station'), 'Station', 'Never empty');
+    const union = { ...train, origin: 'Union Station GO' };
+    const counting = contentState(union, 'countingDown', at('7:00'), '24h');
+    assert.equal(counting.title, '07:13 from Union');
+    assert.equal(counting.station, 'Union');
+    assert.equal(counting.label, 'Platform');
+    const boarding = contentState(union, 'boarding', at('7:12'), '24h');
+    assert.equal(boarding.title, '07:13 from Union');
+    assert.equal(boarding.label, 'Boarding', 'Over the filled pill');
+    const asking = contentState(union, 'asking', at('7:14'), '24h');
+    assert.equal(asking.title, '07:13 departed');
+    assert.equal(asking.station, undefined);
+    assert.equal(asking.label, '');
+  });
+
   test('on time with live data, a small lateness, the minutes, and the update time does not count as a change', () => {
     const onTime = { ...train, status: { kind: 'running' as const, delayMin: 1, expected: at('7:14'), reportedAt: at('7:00') } };
     const state = contentState(onTime, 'countingDown', at('7:00'), '12h');
-    assert.equal(state.title, '7:14 AM departs in', 'The expected time, not late under 3 min');
+    assert.equal(state.title, '7:14 AM from Oakville', 'The expected time, not late under 3 min');
     assert.equal(state.delay, undefined);
     assert.equal(state.late, false);
     assert.equal(state.countdownEnd, at('7:14') / 1000);

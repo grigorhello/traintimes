@@ -98,6 +98,8 @@
 "depart.platformLabel" = "Platform";
 "depart.line" = "%@ departs in";
 "depart.boardingLine" = "%@ boarding now";
+"depart.fromLine" = "%1$@ from %2$@";
+"depart.boardingLabel" = "Boarding";
 "depart.atLine" = "Departs at";
 "depart.atLine.tomorrow" = "Departs tomorrow at";
 "depart.atLine.day" = "Departs %@ at";

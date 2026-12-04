@@ -554,7 +554,7 @@ final class RideLiveActivity: RideActivityFollowing {
         guard let source else { return }
         let ride = source.ride
         let content = RideActivityAttributes.ContentState(
-            departure: source.live, now: source.now, deviceNow: deviceNow, formatter: formatter()
+            departure: source.live, from: source.route.from.name, now: source.now, deviceNow: deviceNow, formatter: formatter()
         )
         let staleDate = Self.departureStaleDate(source.live, now: source.now, deviceNow: deviceNow)
         await tellSilentlyIfNeeded(source)

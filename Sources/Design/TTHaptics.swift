@@ -258,16 +258,34 @@ extension Button {
     /// from an animation. Pass nil only when the action plays a feel of its own (the bell, a day, Swap, Remove, a feature's
     /// Turn on), so one tap never plays two. `scripts/check-button-haptics.sh` fails CI on a `Button` in `Sources/` made
     /// any other way.
-    /// `action` is a plain `() -> Void`, as the views store theirs: a `@MainActor` function type here is implicitly
-    /// `@Sendable` in Swift 6, which a view's stored closure is not (SwiftUI's own init is `@preconcurrency`).
+    ///
+    /// `action` is a plain `() -> Void`, as the views store theirs (a `@MainActor` function type is implicitly `@Sendable`
+    /// in Swift 6, which a stored closure is not; SwiftUI's own init is `@preconcurrency`). The tap's closure holds it
+    /// through `ButtonTap`, a main-actor object, so it captures nothing that is not `Sendable`.
+    @MainActor
     init(
         feel moment: HapticMoment?, role: ButtonRole? = nil, action: @escaping () -> Void,
         @ViewBuilder label: () -> Label
     ) {
-        self.init(role: role, action: {
-            if let moment { TTHaptics.shared.play(moment) }
-            action()
-        }, label: label)
+        let tap = ButtonTap(moment: moment, action: action)
+        self.init(role: role, action: { tap.run() }, label: label)
+    }
+}
+
+/// A button's action with its feel (`Button(feel:)`): plays the feel, then runs the action, on the main actor.
+@MainActor
+private final class ButtonTap {
+    private let moment: HapticMoment?
+    private let action: () -> Void
+
+    init(moment: HapticMoment?, action: @escaping () -> Void) {
+        self.moment = moment
+        self.action = action
+    }
+
+    func run() {
+        if let moment { TTHaptics.shared.play(moment) }
+        action()
     }
 }
 

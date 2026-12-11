@@ -442,6 +442,8 @@ struct DepartureCardView: View {
     /// The time row keeps the bell's width (less the trailing padding it bleeds into) plus the 8 pt gap free.
     private static let bellRoom = bellTarget - padding.trailing + TTSpace.s2
     private static let timeMinimumScale: CGFloat = 0.85
+    /// Beside a struck time (TT-273, D141): a four-digit time with "AM" or "PM" on the next train fits at about 0.8.
+    private static let lateTimeMinimumScale: CGFloat = 0.75
     /// The fourth row (TT-253, D129): 10 pt down from the status row (its 4 pt gap and 6 more), a hairline, 8 pt, the 32 pt
     /// row; the card's bottom padding is 4 pt less with it, so the card is 165 pt.
     private static let footerTop: CGFloat = 6
@@ -511,7 +513,7 @@ struct DepartureCardView: View {
                 HStack(spacing: TTSpace.s2) {
                     status
                         .animation(boardingFade, value: card.isBoarding)
-                        .animation(onBoardFade, value: card.isOnBoard)
+                        .animation(crossFade, value: card.isOnBoard)
                         .cardInterest("schedule.card.status") { interestFrames[$0] = $1 }
                     Spacer(minLength: 0)
                     arrival
@@ -588,37 +590,57 @@ struct DepartureCardView: View {
         return reduceMotion ? TTMotion.fade : TTMotion.cross
     }
 
-    /// The cross-fade into and out of "You’re on board" (TT-256, D130), on the same springs; none when Schedule's motion is
-    /// off.
-    private var onBoardFade: Animation? {
+    /// The cross-fade into and out of "You’re on board" (TT-256, D130) and of a late train's struck time (TT-273, D141), on
+    /// the same springs; none when Schedule's motion is off.
+    private var crossFade: Animation? {
         guard playsMotion else { return nil }
         return reduceMotion ? TTMotion.fade : TTMotion.cross
     }
 
-    /// The departure time (34 pt on the next train, 32 pt otherwise) and the Express bolt 8 pt after it.
+    /// The departure time (34 pt on the next train, 32 pt otherwise), a late train's scheduled time struck 8 pt after it on
+    /// its baseline (TT-273, D141), and the Express bolt 8 pt after them.
     private var timeRow: some View {
-        HStack(spacing: TTSpace.s2) {
-            Text(card.time)
-                .font(card.isNext ? TTFont.timeLead : TTFont.timeRow)
-                .monospacedDigit()
-                .strikethrough(card.isCancelled)
-                .foregroundStyle(card.isQuiet ? TTColor.inkTertiary : timeInk)
-                .animation(TTMotion.fade, value: card.isQuiet)
-                .lineLimit(1)
-                // "12:47 PM" may shrink a little across, never to fit the 38 pt row: a 34 pt line is taller than the row.
-                .minimumScaleFactor(Self.timeMinimumScale)
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { timeWidth = $0 }
-                .scaleEffect(look.timeScale, anchor: .leading)
-                .cardInterest("schedule.card.time") { interestFrames[$0] = $1 }
+        // What follows the time keeps its place beside it while the time changes size in a departure's play (D86); a
+        // padding, so at rest the layout is exactly as before.
+        let follows = timeWidth * (look.timeScale - 1)
+        return HStack(spacing: TTSpace.s2) {
+            HStack(alignment: .firstTextBaseline, spacing: TTSpace.s2) {
+                Text(card.time)
+                    .font(card.isNext ? TTFont.timeLead : TTFont.timeRow)
+                    .monospacedDigit()
+                    .strikethrough(card.isCancelled)
+                    .foregroundStyle(card.isQuiet ? TTColor.inkTertiary : timeInk)
+                    .animation(TTMotion.fade, value: card.isQuiet)
+                    .lineLimit(1)
+                    // "12:47 PM" may shrink a little across, never to fit the 38 pt row: a 34 pt line is taller than the
+                    // row. Beside a struck "12:32 PM" it gives way first and further, so the struck time and the bell keep
+                    // their room (TT-273: "12:41 PM" on the next train needs about 0.8 there and was cut at 0.85).
+                    .minimumScaleFactor(card.scheduledTime == nil ? Self.timeMinimumScale : Self.lateTimeMinimumScale)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { timeWidth = $0 }
+                    .scaleEffect(look.timeScale, anchor: .leading)
+                    .cardInterest("schedule.card.time") { interestFrames[$0] = $1 }
+                if let scheduled = card.scheduledTime {
+                    Text(scheduled)
+                        .font(TTFont.footnote.weight(.medium))
+                        .monospacedDigit()
+                        .strikethrough(true, color: TTColor.inkTertiary)
+                        .foregroundStyle(TTColor.inkTertiary)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .cardInterest("schedule.card.scheduled") { interestFrames[$0] = $1 }
+                        .padding(.leading, follows)
+                        .transition(.opacity)
+                }
+            }
             if !card.isCancelled {
-                // The bolt keeps its place beside the time while the time changes size in a departure's play (D86); a
-                // padding, so at rest the layout is exactly as before.
                 ExpressBolt(isExpress: card.isExpress)
-                    .padding(.leading, timeWidth * (look.timeScale - 1))
+                    .padding(.leading, card.scheduledTime == nil ? follows : 0)
             }
             Spacer(minLength: card.isCancelled && !keepsBell ? 0 : Self.bellRoom)
         }
+        // The struck time comes and goes with the status row's cross-fade as a poll makes the train late or brings it back.
+        .animation(crossFade, value: card.scheduledTime)
         .frame(height: Self.timeRowHeight)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(cardSpace)).midY } action: {
             anchor = $0
@@ -754,6 +776,7 @@ struct DepartureCardView: View {
 
 /// The card's own coordinate space, where its time line's centre is the layout anchor.
 private let cardSpace = "departureCard"
+
 
 private extension View {
     /// Reports this element's frame on the card, where the card's tap counts it as interest (TT-209).

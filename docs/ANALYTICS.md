@@ -96,6 +96,7 @@ was tapped.
 | Element | What was tapped |
 |---|---|
 | `schedule.card.time` | A Schedule card's departure time |
+| `schedule.card.scheduled` | A late train's scheduled time, struck after its departure time (TT-273, D141) |
 | `schedule.card.status` | A card's status line (On time, 5 min late, Departed, Cancelled) |
 | `schedule.card.platform` | A card's "Platform" and pill |
 | `schedule.freshness` | The freshness line under the day strip (Live, Offline, updated …) |

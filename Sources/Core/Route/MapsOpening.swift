@@ -1,17 +1,22 @@
 import MapKit
+import UIKit
 
-/// Hands a trip off to Apple Maps (TT-188, D64): directions to a station, behind a protocol so tests check the tap
-/// without leaving the app.
+/// Hands a trip off to a maps app (TT-188, D64; Google Maps and Waze since TT-276, D144): directions to a station, behind
+/// a protocol so tests check the tap without leaving the app.
 @MainActor
 protocol MapsOpening {
-    /// Apple Maps with directions to the place, named `name`, in the travel type the rider set in Maps. No location
-    /// permission: Maps starts from where the rider is.
-    func openDirections(to name: String, at place: GeoPoint)
+    /// Directions to the place, named `name`, in `app`, in the travel type the rider set there. No location permission:
+    /// the maps app starts from where the rider is.
+    func openDirections(to name: String, at place: GeoPoint, in app: MapsApp)
 }
 
 @MainActor
 struct SystemMapsOpener: MapsOpening {
-    func openDirections(to name: String, at place: GeoPoint) {
+    func openDirections(to name: String, at place: GeoPoint, in app: MapsApp) {
+        if let url = app.directionsURL(to: place) {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            return
+        }
         let item: MKMapItem
         if #available(iOS 26, *) {
             item = MKMapItem(location: CLLocation(latitude: place.latitude, longitude: place.longitude), address: nil)

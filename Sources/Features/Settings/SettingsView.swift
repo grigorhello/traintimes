@@ -51,6 +51,7 @@ struct SettingsView: View {
             guard scenePhase == .active else { return }
             await viewModel.refreshPermission()
             await viewModel.refreshPlacedWidgets()
+            viewModel.refreshMaps()
         }
         // The film plays one round each time the tab shows; back from a feature's page it rests on that feature.
         .onChange(of: visibleTab) { _, tab in
@@ -129,6 +130,10 @@ struct SettingsMainPage: View {
 
                 SettingsCard {
                     notificationsRow
+                    if viewModel.showsMapsApp {
+                        SettingsHairline()
+                        mapsAppRow
+                    }
                     SettingsHairline()
                     feedbackRow
                 }
@@ -191,6 +196,30 @@ struct SettingsMainPage: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("settings.notifications")
+    }
+
+    /// The maps app Directions opens (TT-276, D144; Trip details canvas board 12): its name, or "Not chosen". A tap asks
+    /// "Open directions in" again.
+    private var mapsAppRow: some View {
+        Button { viewModel.mapsAppTapped() } label: {
+            SettingsRow(title: "settings.maps_app") {
+                SettingsValue(text: Text(verbatim: viewModel.mapsAppValue))
+                    .contentTransition(.opacity)
+                    .animation(TTMotion.cross, value: viewModel.mapsAppValue)
+                SettingsChevron()
+            }
+        }
+        .buttonStyle(SettingsRowButtonStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("settings.mapsApp")
+        .confirmationDialog(
+            Text("maps.question.title"),
+            isPresented: Binding(get: { viewModel.asksMaps }, set: { viewModel.asksMaps = $0 }),
+            titleVisibility: .visible
+        ) {
+            MapsAppButtons(apps: viewModel.mapsApps) { viewModel.chooseMaps($0) }
+        }
     }
 
     /// The feedback sheet (TT-202, D85); its "Email us instead" is the way to mail.

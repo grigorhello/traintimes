@@ -17,6 +17,11 @@
 "button.done" = "Done";
 "button.close" = "Close";
 "button.directions" = "Directions";
+"maps.question.title" = "Open directions in";
+"maps.question.message" = "We’ll use it next time. Change it in Settings.";
+"maps.app.apple" = "Apple Maps";
+"maps.app.google" = "Google Maps";
+"maps.app.waze" = "Waze";
 "button.try_again" = "Try again";
 "button.undo" = "Undo";
 
@@ -357,6 +362,8 @@
 "settings.notifications.status_off" = "Notifications are off";
 "settings.notifications.turn_on_ios" = "Turn on in iOS Settings";
 "settings.support.feedback" = "Send feedback";
+"settings.maps_app" = "Maps app";
+"settings.maps_app.not_chosen" = "Not chosen";
 "feedback.title" = "Send feedback";
 "feedback.subtitle" = "Tell us what works, what doesn’t, or ask anything. We read every message.";
 "feedback.kind.feedback" = "Feedback";
@@ -483,6 +490,8 @@
 "haptics.moment.introDone.detail" = "Tap";
 "haptics.moment.introGotIt" = "Got it on a feature page";
 "haptics.moment.introGotIt.detail" = "Tap";
+"haptics.moment.mapsChosen" = "Maps app chosen";
+"haptics.moment.mapsChosen.detail" = "Tick";
 "haptics.bell" = "Bell on";
 "haptics.bell.fast" = "Fast save";
 "haptics.bell.slow" = "Slow save";

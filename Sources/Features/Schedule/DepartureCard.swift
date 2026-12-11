@@ -8,6 +8,10 @@ struct DepartureCard: Hashable, Identifiable {
     let isNext: Bool
     /// "7:32 AM": the expected departure, else the scheduled one.
     let time: String
+    /// A late train's scheduled departure, struck after `time` (TT-273, D141): "7:32 AM" while the expected departure is
+    /// 1 min or more after it, a departed train too; nil on time, cancelled or stop skipped, and with no expected time
+    /// (offline, stale, another day).
+    let scheduledTime: String?
     /// The estimated arrival when the feed gives one, else the scheduled one; always labelled "Arrival" on the card. On the
     /// train you ride, the ride's own arrival at your stop (TT-256, D130).
     let arrivalTime: String
@@ -109,7 +113,10 @@ struct DepartureCard: Hashable, Identifiable {
         isExpress = departure.trip.tags.contains(.express)
         isCancelled = !departure.isUsable
         note = isCancelled && nextUsableBelow ? String(localized: "schedule.next_usable_below") : nil
-        trainName = formatter.time(departure.trip.scheduledDeparture)
+        let scheduled = formatter.time(departure.trip.scheduledDeparture)
+        trainName = scheduled
+        let lateBy = departure.expectedDeparture.map { $0.timeIntervalSince(departure.trip.scheduledDeparture) } ?? 0
+        scheduledTime = !isCancelled && lateBy >= 60 && scheduled != time ? scheduled : nil
     }
 }
 

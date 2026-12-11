@@ -33,6 +33,11 @@ final class DepartureCardSnapshotTests: XCTestCase {
     /// 24-hour, and boarding before it leaves (the filled pill stays).
     @MainActor func testOnBoardLight() { snap(Self.onBoard, .light) }
     @MainActor func testOnBoardDark() { snap(Self.onBoard, .dark) }
+    /// TT-273 (D141), Trip details canvas board 13: a late train names its scheduled time, struck, after the expected one.
+    /// The widest row first ("12:41 PM" over "12:32 PM" on the next train with the bolt and the bell on), a later train 15
+    /// min late, 2 min late (On time, D12, the time in ink), late and departed, and 24-hour.
+    @MainActor func testLateLight() { snap(Self.late, .light) }
+    @MainActor func testLateDark() { snap(Self.late, .dark) }
 
     private struct Sample {
         let card: DepartureCard
@@ -108,6 +113,19 @@ final class DepartureCardSnapshotTests: XCTestCase {
                    formatter: TimeFormatter(format: .twentyFourHour), ride: (29, true)),
             sample(16, 29, minutes: 25, platform: .published("7"), express: true, isNext: true, nowBefore: 3 * 60,
                    isBoarding: true, ride: (25, false)),
+        ]
+    }
+
+    private static var late: [Sample] {
+        [
+            sample(12, 32, minutes: 72, platform: .published("26"), express: true,
+                   status: .delayed(minutes: 9, reportedAt: reported), delay: 9, isNext: true, nowBefore: 14 * 60, bell: .on),
+            sample(12, 32, minutes: 72, express: true, status: .delayed(minutes: 15, reportedAt: reported), delay: 15, bell: .on),
+            sample(7, 32, platform: .published("2"), delay: 2, isNext: true, nowBefore: 20 * 60),
+            sample(7, 32, platform: .published("2"), status: .delayed(minutes: 9, reportedAt: reported), delay: 9,
+                   nowBefore: -5 * 60, isDeparted: true, bell: .on),
+            sample(17, 10, platform: .published("4"), express: true, status: .delayed(minutes: 6, reportedAt: reported), delay: 6,
+                   isNext: true, formatter: TimeFormatter(format: .twentyFourHour)),
         ]
     }
 

@@ -86,4 +86,55 @@ final class DepartureCardTests: XCTestCase {
         XCTAssertTrue(card(tags: [.express]).isExpress)
         XCTAssertFalse(card().isExpress)
     }
+
+    /// The 7:32 AM train `seconds` late by the feed (nil: no expected time), with the status it resolved to.
+    private func late(
+        _ seconds: TimeInterval?, status: TrainStatus = .onTime, isDeparted: Bool = false,
+        formatter: TimeFormatter = TimeFormatter(format: .twelveHour)
+    ) -> DepartureCard {
+        let scheduled = day.date(hour: 7, minute: 32)
+        let trip = Trip(
+            key: TripKey(serviceDay: day, tripId: "LW-0732"), scheduledDeparture: scheduled,
+            scheduledArrival: scheduled.addingTimeInterval(40 * 60), platform: .published("2"), tags: []
+        )
+        let expected = seconds.map { scheduled.addingTimeInterval($0) }
+        let resolved = Departure(
+            trip: trip, status: status, expectedDeparture: expected,
+            expectedArrival: expected?.addingTimeInterval(40 * 60)
+        )
+        return DepartureCard(
+            resolved, isNext: !isDeparted, isDeparted: isDeparted, now: scheduled.addingTimeInterval(isDeparted ? 20 * 60 : -10 * 60),
+            formatter: formatter
+        )
+    }
+
+    /// TT-273 (D141): a train 1 min or more late names its scheduled time, struck after the expected one; on time, offline,
+    /// stale and cancelled cards are as before.
+    func testALateTrainNamesItsScheduledTime() {
+        let reported = day.date(hour: 7, minute: 20)
+        let delayed = late(9 * 60, status: .delayed(minutes: 9, reportedAt: reported))
+        XCTAssertEqual(delayed.time, "7:41 AM")
+        XCTAssertEqual(delayed.scheduledTime, "7:32 AM")
+        XCTAssertEqual(late(60).scheduledTime, "7:32 AM", "From 1 min, before the status reads Delayed (D12)")
+        XCTAssertNil(late(59).scheduledTime, "59 s late is still the 7:32 AM on the card")
+        XCTAssertNil(late(0).scheduledTime, "On time")
+        XCTAssertNil(late(-60).scheduledTime, "Early is not late")
+        XCTAssertNil(late(nil, status: .scheduled).scheduledTime, "No expected time: offline, stale, another day")
+        XCTAssertNil(late(nil, status: .offline).scheduledTime)
+        XCTAssertNil(late(9 * 60, status: .cancelled(reportedAt: reported)).scheduledTime, "A cancelled card keeps its one struck time")
+        XCTAssertNil(late(9 * 60, status: .stopSkipped).scheduledTime)
+    }
+
+    func testADepartedLateTrainKeepsItsScheduledTime() {
+        let card = late(9 * 60, status: .delayed(minutes: 9, reportedAt: day.date(hour: 7, minute: 20)), isDeparted: true)
+        XCTAssertTrue(card.looksDeparted)
+        XCTAssertEqual(card.scheduledTime, "7:32 AM")
+    }
+
+    func testTheScheduledTimeFollowsTheTimeFormat() {
+        let card = late(9 * 60, status: .delayed(minutes: 9, reportedAt: day.date(hour: 7, minute: 20)),
+                        formatter: TimeFormatter(format: .twentyFourHour))
+        XCTAssertEqual(card.time, "07:41")
+        XCTAssertEqual(card.scheduledTime, "07:32")
+    }
 }

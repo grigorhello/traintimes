@@ -30,7 +30,8 @@ struct SettingsFilm: View {
         _ = stillCount
         return TimelineView(.animation(paused: !moving)) { context in
             let position = round.position(at: context.date, resting: restingIndex)
-            Button {
+            // The page that opens taps (`HapticMoment.introOpen`).
+            Button(feel: nil) {
                 if let draggedAt, Date().timeIntervalSince(draggedAt) < 0.4 { return }
                 onOpen(features[position.slide])
             } label: {

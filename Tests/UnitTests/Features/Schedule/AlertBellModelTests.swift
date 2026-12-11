@@ -221,24 +221,27 @@ final class AlertBellModelTests: XCTestCase {
         XCTAssertEqual(rules.rules.first?.kind, .repeating)
     }
 
-    /// Each tile saves by itself; lighting one plays the selection haptic; none lit makes it the one-day alert again.
+    /// Each tile saves by itself; each tap ticks, lighting a day or clearing it (TT-279, D147); none lit makes it the
+    /// one-day alert again.
     func testEachTileSavesByItselfAndNoDayLitMakesItAOneDayAlert() async throws {
         let rules = AlertFixtures.rules(FakeAlertServer())
-        let bells = AlertBellModel(rules: rules)
+        let haptics = FakeHaptics()
+        let bells = AlertBellModel(rules: rules, haptics: haptics)
         await bells.tap(saturday, on: route)
         let id = try XCTUnwrap(rules.rules.first?.id)
         bells.repeatTapped()
         await eventually { rules.rules.first?.weekdays == [6] }
+        let before = haptics.played.filter { $0 == .tick }.count
 
         bells.toggleDay(7)
         XCTAssertEqual(bells.capsule?.panelDays, [6, 7])
-        XCTAssertEqual(bells.dayOnCount, 1)
+        XCTAssertEqual(haptics.played.filter { $0 == .tick }.count, before + 1)
         await eventually { rules.rules.first?.weekdays == [6, 7] }
 
         bells.toggleDay(6)
         bells.toggleDay(7)
         XCTAssertEqual(bells.capsule?.panelDays, [])
-        XCTAssertEqual(bells.dayOnCount, 1, "turning a day off plays no haptic")
+        XCTAssertEqual(haptics.played.filter { $0 == .tick }.count, before + 3, "turning a day off ticks too")
         await eventually { rules.rules.first?.kind == .thisTrip }
         XCTAssertEqual(rules.rules.map(\.id), [id])
         XCTAssertEqual(rules.rules.first?.trip, saturday.key)

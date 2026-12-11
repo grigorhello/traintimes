@@ -91,7 +91,7 @@ struct LineNoticeSheet: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            Button {
+            Button(feel: .press) {
                 viewModel.dismissNotice(row.id)
             } label: {
                 Image(systemName: "xmark")

@@ -15,7 +15,7 @@ struct TripAlertCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             changedTop
-            Button(action: onPickNewTrain) {
+            Button(feel: .press, action: onPickNewTrain) {
                 Text("alerts.pick_new_train")
                     .frame(maxWidth: .infinity, minHeight: Self.buttonHeight)
             }
@@ -57,7 +57,8 @@ struct TripAlertCardView: View {
     }
 
     private var removeButton: some View {
-        Button(action: onRemove) {
+        // Remove plays the model's Drop.
+        Button(feel: nil, action: onRemove) {
             Text("trip.my_train.remove")
                 .font(TTFont.badgeLarge)
                 .tracking(-0.2)

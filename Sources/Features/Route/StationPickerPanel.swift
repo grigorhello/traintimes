@@ -253,7 +253,8 @@ struct StationPickerPanel: View {
     /// Full name in `headline`, line context in `footnote`. A greyed row is disabled, so VoiceOver reads it as dimmed with its
     /// reason.
     private func stationRow(_ row: RouteFormViewModel.StationRow, id: String, glyph: Glyph) -> some View {
-        Button {
+        // The picker's selection tick plays on each pick (`picks`).
+        Button(feel: nil) {
             commit(id) { onPick(row.station) }
         } label: {
             HStack(spacing: TTSpace.s3) {
@@ -284,7 +285,7 @@ struct StationPickerPanel: View {
     /// shows that route.
     private func routeRow(_ route: Route) -> some View {
         let id = "route.recent.\(route.from.id)-\(route.to.id)"
-        return Button {
+        return Button(feel: nil) {
             commit(id) { onPickRoute(route) }
         } label: {
             HStack(alignment: .top, spacing: TTSpace.s3) {

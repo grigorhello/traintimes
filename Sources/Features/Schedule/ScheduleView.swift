@@ -126,8 +126,6 @@ struct ScheduleView: View {
             .onChange(of: isPicking || weatherSheet != nil || feedbackOpen || isPanelOpen || isIntroUp, initial: true) { _, busy in
                 rideOpening?.scheduleBusy = busy
             }
-            // The selection haptic when a day tile lights (TT-191). The bell's own feels play from `AlertBellModel` (TT-214).
-            .sensoryFeedback(.selection, trigger: bells?.dayOnCount ?? 0)
             .onDisappear { bells?.closePanel() }
             .toolbar(.hidden, for: .navigationBar)
             .task { await viewModel.loadIfNeeded() }
@@ -244,7 +242,8 @@ struct ScheduleView: View {
             words: capsule.words,
             nameLine: AlertCapsuleView.NameLine(before: line.before, name: line.name, after: line.after),
             action: capsule.actionKey.map { key in
-                AlertCapsuleView.Action(title: LocalizedStringKey(key)) {
+                // Undo and Switch play the look's own feels (Tap, the swap's Tap).
+                AlertCapsuleView.Action(title: LocalizedStringKey(key), feel: nil) {
                     Task {
                         if case .turned = capsule.kind { await look.undo() } else { await look.switchRoute() }
                     }
@@ -656,7 +655,7 @@ struct ScheduleView: View {
     /// Feedback pill, both are glyphs in 30 pt circles, so the longest line name ("Lakeshore West") is never cut (TT-266,
     /// D138); alone, the word fits beside every GO line's name.
     private func noticeChip(compact: Bool) -> some View {
-        Button(action: onOpenLineNotice) {
+        Button(feel: .press, action: onOpenLineNotice) {
             HStack(spacing: 5) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: TTSize.iconSM + 1, weight: .semibold))
@@ -969,7 +968,7 @@ struct ScheduleView: View {
             glyph: Self.glyph(capsule.kind),
             words: capsule.words(formatter, today: viewModel.today),
             action: capsule.actionKey.map { key in
-                AlertCapsuleView.Action(title: LocalizedStringKey(key)) { act(on: capsule, bells: bells) }
+                AlertCapsuleView.Action(title: LocalizedStringKey(key), feel: capsule.actionFeel) { act(on: capsule, bells: bells) }
             },
             panel: capsule.panelDays.map { days in
                 AlertCapsuleView.Panel(
@@ -1024,7 +1023,9 @@ struct ScheduleView: View {
                 systemImage: "calendar",
                 title: Text(verbatim: title),
                 message: Text(verbatim: message),
-                actionTitle: showDay.map { Text(verbatim: $0) }
+                actionTitle: showDay.map { Text(verbatim: $0) },
+                // "Show Monday" ticks as a day tap (`dayTapped(_:)`).
+                feel: nil
             ) {
                 Task { await viewModel.showNextDayWithTrains() }
             }

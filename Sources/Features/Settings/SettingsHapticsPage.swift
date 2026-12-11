@@ -47,7 +47,8 @@ struct SettingsHapticsPage: View {
         SettingsCard {
             ForEach(Array(HapticFeel.listed.enumerated()), id: \.element) { index, feel in
                 if index > 0 { SettingsHairline() }
-                Button { haptics.play(feel) } label: {
+                // The row plays the feel it names, and nothing else.
+                Button(feel: nil) { haptics.play(feel) } label: {
                     SettingsRow(title: LocalizedStringKey(feel.titleKey)) {
                         SettingsValue(text: Text(LocalizedStringKey(feel.detailKey)))
                     }
@@ -65,7 +66,7 @@ struct SettingsHapticsPage: View {
         SettingsCard {
             ForEach(Array(HapticMoment.allCases.enumerated()), id: \.element) { index, moment in
                 if index > 0 { SettingsHairline() }
-                Button { haptics.play(moment) } label: {
+                Button(feel: nil) { haptics.play(moment) } label: {
                     SettingsRow(title: LocalizedStringKey(moment.titleKey)) {
                         SettingsValue(text: Text(LocalizedStringKey(moment.detailKey)))
                     }

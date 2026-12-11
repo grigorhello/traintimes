@@ -154,6 +154,9 @@ struct MyTrainControl: Hashable {
     /// A one-day train's day in the circles' place: "Today", "Tomorrow", "Friday".
     let dayWord: String?
 
+    /// The tap's feel (TT-279, D147): Add plays the bell's feels as it saves; In My trains only opens the sheet, so it taps.
+    var tapFeel: HapticMoment? { state == .add ? nil : .press }
+
     /// `trip.myTrains`' value: `saved`, `add` or `off`.
     var value: String {
         switch state {
@@ -790,9 +793,9 @@ final class TripDetailsViewModel {
         resolve()
     }
 
-    /// End ride, or Done at your stop.
+    /// End ride, or Done at your stop: Tap either way, also Done after the ride ended by itself (TT-279, D147).
     func endRide() {
-        if onBoard?.isRunning(key) == true { haptics.play(.undo) }
+        haptics.play(onBoard?.isRunning(key) == true ? .undo : .press)
         onBoard?.end()
     }
 

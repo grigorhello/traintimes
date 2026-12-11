@@ -108,11 +108,16 @@ enum HapticMoment: String, CaseIterable, Sendable {
     case introGotIt
     /// A maps app chosen in "Open directions in", from Directions or Settings › Maps app (TT-276, D144).
     case mapsChosen
+    /// A button with no feel of its own: it opens, closes, shows or links (a train card, Close, Back, Directions, Done, a
+    /// Settings row). TT-279, D147: every button answers the finger.
+    case press
+    /// An option picked in a set, with no feel of its own (a quick Mock time on Settings › Testing). TT-279, D147.
+    case choice
 
     var feel: HapticFeel {
         switch self {
-        case .tab, .day, .filmSwipe, .introStep, .mapsChosen: .tick
-        case .swap, .undo, .introOpen, .featureOff, .introDone, .introGotIt: .tap
+        case .tab, .day, .filmSwipe, .introStep, .mapsChosen, .choice: .tick
+        case .swap, .undo, .introOpen, .featureOff, .introDone, .introGotIt, .press: .tap
         case .remove: .drop
         case .confirmed: .done
         case .late, .featureRefused: .warning
@@ -245,6 +250,42 @@ final class TTHaptics: HapticPlaying {
         } catch {
             engine = nil
         }
+    }
+}
+
+extension Button {
+    /// Every button answers the finger (TT-279, D147): `moment`'s feel plays as the action runs, timed from the tap, never
+    /// from an animation. Pass nil only when the action plays a feel of its own (the bell, a day, Swap, Remove, a feature's
+    /// Turn on), so one tap never plays two. `scripts/check-button-haptics.sh` fails CI on a `Button` in `Sources/` made
+    /// any other way.
+    ///
+    /// `action` is a plain `() -> Void`, as the views store theirs (a `@MainActor` function type is implicitly `@Sendable`
+    /// in Swift 6, which a stored closure is not; SwiftUI's own init is `@preconcurrency`). The tap's closure holds it
+    /// through `ButtonTap`, a main-actor object, so it captures nothing that is not `Sendable`.
+    @MainActor
+    init(
+        feel moment: HapticMoment?, role: ButtonRole? = nil, action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label
+    ) {
+        let tap = ButtonTap(moment: moment, action: action)
+        self.init(role: role, action: { tap.run() }, label: label)
+    }
+}
+
+/// A button's action with its feel (`Button(feel:)`): plays the feel, then runs the action, on the main actor.
+@MainActor
+private final class ButtonTap {
+    private let moment: HapticMoment?
+    private let action: () -> Void
+
+    init(moment: HapticMoment?, action: @escaping () -> Void) {
+        self.moment = moment
+        self.action = action
+    }
+
+    func run() {
+        if let moment { TTHaptics.shared.play(moment) }
+        action()
     }
 }
 

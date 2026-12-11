@@ -142,7 +142,8 @@ struct AlertsView: View {
 
     /// The 32 pt pill: the Schedule tab's glyph and "See trains", accent on the neutral fill; a 44 pt target.
     private func seeTrains(_ item: AlertsViewModel.Item) -> some View {
-        AlertCardPill(title: "alerts.see_trains", systemImage: "tram.fill", isFilled: false) {
+        // `seeTrains` ticks as a tab change.
+        AlertCardPill(title: "alerts.see_trains", systemImage: "tram.fill", isFilled: false, feel: nil) {
             if let jump = viewModel.seeTrains(item.id) { onShowInSchedule(jump) }
         }
         .accessibilityIdentifier("alerts.seeTrains")
@@ -179,7 +180,8 @@ struct AlertsView: View {
                 }
             } else {
                 SettingsCard {
-                    Button(action: onSeeTrains) {
+                    // A tab change ticks, as the tab bar does.
+                    Button(feel: .tab, action: onSeeTrains) {
                         HStack {
                             Text("alerts.see_trains").font(TTFont.subhead.weight(.semibold)).foregroundStyle(TTColor.ink)
                             Spacer(minLength: TTSpace.s3)
@@ -208,7 +210,7 @@ struct AlertsView: View {
         }
         let accessory: AnyView? = train.alert.map { alert in
             AnyView(
-                AlertCardPill(title: "alerts.see_trains", systemImage: "tram.fill", isFilled: false) {
+                AlertCardPill(title: "alerts.see_trains", systemImage: "tram.fill", isFilled: false, feel: nil) {
                     if let jump = viewModel.seeTrains(alert.id) { onShowInSchedule(jump) }
                 }
                 .accessibilityIdentifier("alerts.seeTrains")
@@ -267,8 +269,9 @@ struct AlertsView: View {
         switch capsule {
         case .own(let own):
             let action: AlertCapsuleView.Action? = switch own.kind {
-            case .removed: AlertCapsuleView.Action(title: "button.undo") { Task { await viewModel.undo() } }
-            case .failed: AlertCapsuleView.Action(title: "button.try_again") { Task { await viewModel.tryAgain() } }
+            // The tab's Undo and Try again play their own Tap (TT-215).
+            case .removed: AlertCapsuleView.Action(title: "button.undo", feel: nil) { Task { await viewModel.undo() } }
+            case .failed: AlertCapsuleView.Action(title: "button.try_again", feel: nil) { Task { await viewModel.tryAgain() } }
             case .notificationsOn: nil
             }
             return AlertCapsuleView(glyph: own.glyph, words: own.words, action: action)
@@ -277,7 +280,7 @@ struct AlertsView: View {
             // On the Alerts tab the new alert already has its card: no Repeat.
             let action: AlertCapsuleView.Action? = switch bell.kind {
             case .failed:
-                AlertCapsuleView.Action(title: "button.try_again") { Task { await bells?.tryAgain() } }
+                AlertCapsuleView.Action(title: "button.try_again", feel: nil) { Task { await bells?.tryAgain() } }
             case .notificationsOff:
                 AlertCapsuleView.Action(title: "capsule.turn_on") {
                     bells?.turnOnInSettings()
@@ -391,10 +394,12 @@ struct AlertCardPill: View {
     let title: LocalizedStringKey
     let systemImage: String?
     let isFilled: Bool
+    /// The tap's feel (TT-279, D147): Pick a new train taps; See trains ticks in its model.
+    var feel: HapticMoment? = .press
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button(feel: feel, action: action) {
             HStack(spacing: 6) {
                 if let systemImage {
                     Image(systemName: systemImage)
@@ -472,7 +477,10 @@ private struct AlertPlainCard: View {
             .padding(EdgeInsets(top: 14, leading: 16, bottom: 10, trailing: 10))
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
+        .onTapGesture {
+            TTHaptics.shared.play(.press)
+            onOpen()
+        }
         .overlay(alignment: .topTrailing) {
             if let bell {
                 AlertBellButton(

@@ -44,12 +44,13 @@ struct DirectionStripCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
             HStack(spacing: 10) {
-                Button(action: onOK) {
+                // Both answers tap in `AutoRideStrip` (`ok()`, `turnOff()`).
+                Button(feel: nil, action: onOK) {
                     Text("direction.strip.ok").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(QuestionButtonStyle(isPrimary: true))
                 .accessibilityIdentifier(id + ".ok")
-                Button(action: onTurnOff) {
+                Button(feel: nil, action: onTurnOff) {
                     // The canvas's 20 pt each side, less the style's 16.
                     Text("direction.strip.off").padding(.horizontal, TTSpace.s5 - TTSpace.s4)
                 }

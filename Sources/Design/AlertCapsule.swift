@@ -46,6 +46,9 @@ enum CapsuleGlyph: Equatable {
 struct AlertCapsuleView: View {
     struct Action {
         let title: LocalizedStringKey
+        /// The tap's feel (TT-279, D147): Repeat, Turn on and Cancel tap; nil where the action plays its own (Undo and
+        /// Try again play the bell's or the tab's feels, Switch the swap's).
+        var feel: HapticMoment? = .press
         let perform: () -> Void
     }
 
@@ -202,7 +205,7 @@ struct AlertCapsuleView: View {
 
     /// The canvas's `.apill`: 44 pt, 16 pt sides, the capsule's pill fill and accent words.
     private func pill(_ action: Action) -> some View {
-        Button(action: action.perform) {
+        Button(feel: action.feel, action: action.perform) {
             Text(action.title)
                 .font(Self.font)
                 .tracking(-0.2)
@@ -220,7 +223,7 @@ struct AlertCapsuleView: View {
 
     /// The tick: a 36 pt accent circle 16 pt from the panel's top and 12 pt from its trailing edge, in a 44 pt target.
     private var doneButton: some View {
-        Button { panel?.onDone() } label: {
+        Button(feel: .press) { panel?.onDone() } label: {
             Image(systemName: "checkmark")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(TTColor.onAccent)
@@ -309,7 +312,8 @@ struct DayTile: View {
     @State private var presses = 0
 
     var body: some View {
-        Button(action: action) {
+        // The panel's model ticks each day, on or off (`AlertBellModel.toggleDay(_:)`).
+        Button(feel: nil, action: action) {
             Text(verbatim: AlertDays.shortName(day))
                 .font(.system(size: 13, weight: isOn ? .semibold : .regular))
                 .tracking(-0.1)

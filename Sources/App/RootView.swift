@@ -595,7 +595,7 @@ struct RootView: View {
         onBoard.screen.opensByItself(onBoard.engine)
         let details = TripDetailsViewModel(
             route: route, key: ride.tripKey, repository: repository, clock: clock, onBoard: onBoard, alerts: alerts,
-            bells: bells.sibling(), boardingShown: BoardingShown(), ridesInPlace: !risesIn
+            bells: bells.sibling(), boardingShown: BoardingShown(), ridesInPlace: !risesIn, lockCard: lockCard
         )
         followAlertCard(of: details)
         tripDetails = details
@@ -722,7 +722,7 @@ struct RootView: View {
         // capsule shows in the sheet, never on Schedule under it.
         let details = TripDetailsViewModel(
             route: route, key: key, repository: repository, clock: clock, onBoard: onBoard, alerts: alerts,
-            bells: bells.sibling(), boardingShown: BoardingShown(), alertID: alertID
+            bells: bells.sibling(), boardingShown: BoardingShown(), alertID: alertID, lockCard: lockCard
         )
         followAlertCard(of: details)
         tripDetails = details

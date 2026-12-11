@@ -16,8 +16,6 @@
 "button.cancel" = "Cancel";
 "button.done" = "Done";
 "button.close" = "Close";
-"button.alert_me" = "Alert me";
-"button.alert_on" = "Alert on";
 "button.directions" = "Directions";
 "button.try_again" = "Try again";
 "button.undo" = "Undo";
@@ -72,13 +70,23 @@
 /* Trip details */
 "trip.title" = "%@ train";
 "trip.departed" = "Departed";
-"trip.stops_count" = "%d stops";
-"trip.stops_one" = "1 stop";
-"trip.stops_expected" = "Expected";
-"trip.stops_scheduled" = "Scheduled";
-"trip.footnote_live" = "Arrival times are estimates from the live feed. Scheduled arrival %@.";
-"trip.footnote_scheduled" = "Arrival times are scheduled.";
-"trip.footnote_cancelled" = "This train is cancelled. Times are the timetable's.";
+/* Trip details since TT-274 (D142): the top card's status line under a cancelled train and while boarding, the fact lines, the stops card, and My trains at the foot with the My train sheet. trip.my_train.subtitle: the train's time, its station, then its stop's short name. depart.atLine.after follows a struck scheduled time: "1:02 PM departs at". */
+"trip.boarding_now" = "Boarding now";
+"trip.next_train" = "Next train %@";
+"trip.accessible_coach" = "Accessible coach: 5th from the locomotive";
+"trip.skips" = "Skips %d stations";
+"trip.skips_one" = "Skips 1 station";
+"trip.more_stops" = "%d more stops";
+"trip.hide_stops" = "Hide stops";
+"trip.my_trains.add" = "Add to My trains";
+"trip.my_trains.in" = "In My trains";
+"trip.my_train.title" = "My train";
+"trip.my_train.subtitle" = "%1$@ · %2$@ to %3$@";
+"trip.my_train.lock_screen" = "Lock Screen countdown from 30 min before";
+"trip.my_train.heads_up" = "A heads-up if it is late or cancelled";
+"trip.my_train.buzz" = "A buzz when it is time to board";
+"trip.my_train.turn_on" = "Turn on";
+"trip.my_train.remove" = "Remove from My trains";
 
 /* On board (TT-172): Trip details while riding, the ride strip on Schedule, the location sheet. %@ is a station or a time from the one formatter. */
 "onboard.button" = "I’m on board";
@@ -97,10 +105,10 @@
 "live.updated" = "Updated %@";
 "depart.platformLabel" = "Platform";
 "depart.line" = "%@ departs in";
-"depart.boardingLine" = "%@ boarding now";
 "depart.fromLine" = "%1$@ from %2$@";
 "depart.boardingLabel" = "Boarding";
 "depart.atLine" = "Departs at";
+"depart.atLine.after" = "departs at";
 "depart.atLine.tomorrow" = "Departs tomorrow at";
 "depart.atLine.day" = "Departs %@ at";
 "depart.arrivesLabel" = "Arrives";
@@ -175,7 +183,7 @@
 "settings.auto_ride.turned_off" = "Turned off after two “Not on it”.";
 "settings.lock_card" = "Lock Screen card";
 "autoride.strip.title" = "Ride starts by itself is on";
-"autoride.strip.body" = "On a train with an alert, once you leave with it.";
+"autoride.strip.body" = "On a train in My trains, once you leave with it.";
 
 /* Status badges */
 "status.on_time" = "On time";
@@ -234,18 +242,18 @@
 "alert.days.pair" = "%1$@ and %2$@";
 "alert.days.tomorrow_only" = "Tomorrow only";
 "alert.days.date_only" = "%1$@ %2$d only";
-"capsule.on" = "Alert on · %@";
+"capsule.on" = "In My trains · %@";
 "capsule.day_time" = "%1$@ %2$@";
-"capsule.on_repeating" = "Alert on · %1$@, %2$@";
-"capsule.off" = "Alert off · %@";
-"capsule.off_all_days" = "Alert off · %@, all days";
-"capsule.failed_on" = "Couldn’t turn alert on";
+"capsule.on_repeating" = "In My trains · %1$@, %2$@";
+"capsule.off" = "Removed · %@";
+"capsule.off_all_days" = "Removed · %@, all days";
+"capsule.failed_on" = "Couldn’t add the train";
 "capsule.failed_days" = "Couldn’t change days";
-"capsule.failed_off" = "Couldn’t turn alert off";
+"capsule.failed_off" = "Couldn’t remove the train";
 "capsule.notifications_off" = "Notifications are off";
 "capsule.turn_on" = "Turn on";
 "capsule.panel" = "%1$@ · %2$@";
-"capsule.removed" = "Alert removed";
+"capsule.removed" = "Removed from My trains";
 "capsule.new_train" = "Tap the bell of your new train";
 "alerts.time_changed" = "Time changed";
 "alerts.no_train" = "No train today";
@@ -259,14 +267,9 @@
 "alerts.days.every" = "Every %@";
 "alerts.days.count" = "%d days";
 "alerts.pick_new_train" = "Pick a new train";
-"alerts.remove" = "Remove alert";
-"trip.alert.title" = "Alert";
-"trip.alert.once_today" = "Once, today";
-"trip.alert.once_tomorrow" = "Once, tomorrow";
-"trip.alert.once_date" = "Once, %1$@ %2$d";
 "trip.alert.changed" = "%@ is no longer in the timetable.";
-"alerts.off.line" = "1 alert can’t reach you.";
-"alerts.off.line_plural" = "%d alerts can’t reach you.";
+"alerts.off.line" = "1 train can’t notify you.";
+"alerts.off.line_plural" = "%d trains can’t notify you.";
 
 /* Notifications (title / body). Every change carries the time it was reported. */
 "notif.delay.title" = "%1$@ train delayed %2$@";

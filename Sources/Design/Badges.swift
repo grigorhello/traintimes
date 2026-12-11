@@ -98,8 +98,14 @@ struct StatusBadge: View {
 /// live information, a ring for Scheduled, Last reported and Offline. No pill, no icon. Boarding's dot pings (TT-233).
 struct StatusLine: View {
     let status: TripStatus
+    /// Words of the caller's own in the status's ink ("Boarding now" on Trip details' top card, TT-274); the status's text
+    /// when nil.
+    var text: String? = nil
+    /// The timeline card's 15 pt; Trip details' top card passes 17 pt (TT-274, D142).
+    var font: Font = TTFont.badgeLarge
+    /// The dot's size: 10 pt on the card, 9 pt on Trip details' top card.
+    var dot: CGFloat = 10
 
-    private static let dot: CGFloat = 10
     private static let ringWidth: CGFloat = 2
     private static let minimumScale: CGFloat = 0.85
 
@@ -112,17 +118,17 @@ struct StatusLine: View {
                     Circle().strokeBorder(status.ink, lineWidth: Self.ringWidth)
                 }
             }
-            .frame(width: Self.dot, height: Self.dot)
+            .frame(width: dot, height: dot)
             .background {
-                if status == .boarding { BoardingPing(colour: status.ink, dot: Self.dot) }
+                if status == .boarding { BoardingPing(colour: status.ink, dot: dot) }
             }
             .accessibilityHidden(true)
-            Text(status.text)
+            Text(text ?? status.text)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(Self.minimumScale)
         }
-        .font(TTFont.badgeLarge)
+        .font(font)
         .foregroundStyle(status.ink)
     }
 }

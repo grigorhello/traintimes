@@ -91,6 +91,9 @@ enum TTFont {
     static let wrongTitle = Font.system(size: 26, weight: .bold)                              // "Wrong train?" on the ride screen (TT-250, D127)
     static let stripMinutes = Font.system(size: 22, weight: .bold)                            // the minutes on Schedule's ride strip (TT-205)
     static let departLine = Font.system(size: 22, weight: .semibold)                          // "5:13 PM departs in" over the minutes (TT-205)
+    static let tripDisplay = Font.system(size: 56, weight: .bold)                             // Trip details' top card: "11 min", "1:02 PM" (TT-274, D142)
+    static let caption = Font.system(size: 13, weight: .medium)                               // Trip details' fact lines, "26 min ride", "Platform"
+    static let dayMark = Font.system(size: 10, weight: .bold)                                 // the 19 pt day circles on the My trains button
     static let lineCodeTiny = Font.system(size: 9, weight: .bold)                             // the code in the Next train widget's 20 pt tile (TT-183)
     // The Home Screen widgets (TT-183; Departures as two rows, TT-257, D131).
     static let widgetTime = Font.system(size: 28, weight: .bold)                              // Departures: the departure time

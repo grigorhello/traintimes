@@ -106,6 +106,16 @@ enum AlertRemoveSource: String, Sendable {
     case tripDetails = "trip_details"
 }
 
+/// Where the My train sheet opened from (TT-274, D142): Add saved the train first, or the train was already in My trains.
+enum MyTrainSheetSource: String, Sendable {
+    case add, saved
+}
+
+/// The My trains control that opened the sheet: the round bell beside "I’m on board", or the wide bottom button.
+enum MyTrainForm: String, Sendable {
+    case bell, button
+}
+
 extension AnalyticsEvent {
     /// A route shown on Schedule: the first one (first use) or a change from the station picker or Recent. `restored` is
     /// the route saved before this install sent any route, counted once at launch (TT-217, `RouteCount`).
@@ -343,6 +353,19 @@ extension AnalyticsEvent {
     /// A tap on the ride screen's folded stop card opened every stop or folded them again (TT-271, D139).
     static func rideStopsToggled(open: Bool, stops: Int) -> Self {
         Self("ride_stops_toggled", ["open": .bool(open), "stops": .int(stops)])
+    }
+
+    /// The My train sheet opened on Trip details (TT-274, D142): after Add, or from the green bell or "In My trains";
+    /// `repeats` says whether the train repeats on days as it opens.
+    static func myTrainSheetOpened(source: MyTrainSheetSource, form: MyTrainForm, repeats: Bool) -> Self {
+        Self("my_train_sheet_opened", [
+            "source": .string(source.rawValue), "form": .string(form.rawValue), "repeats": .bool(repeats)
+        ])
+    }
+
+    /// Trip details' stops card opened or folded (TT-274): `stops`, the stations on the trip.
+    static func tripStopsToggled(open: Bool, stops: Int) -> Self {
+        Self("trip_stops_toggled", ["open": .bool(open), "stops": .int(stops)])
     }
 
     static let directionsOpened = Self("directions_opened")

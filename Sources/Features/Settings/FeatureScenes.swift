@@ -377,7 +377,7 @@ struct RideStartsScene: View {
             .padding(.trailing, 14)
             .frame(width: 290, height: 84)
             .modifier(SceneCard())
-            SceneCapsule(words: String(localized: "button.alert_on"), action: "button.repeat")
+            SceneCapsule(words: String(localized: "trip.my_trains.in"), action: "button.repeat")
                 .offset(y: 12 * (1 - capsule))
                 .opacity(capsule)
         }

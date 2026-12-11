@@ -1,9 +1,10 @@
 import Foundation
 import Observation
 
-/// What the Trip details sheet shows (TT-118, TT-163), every time already formatted by the one formatter (D17).
+/// What the Trip details sheet shows (TT-118, TT-163; the stops card and the fact lines since TT-274, D142), every time
+/// already formatted by the one formatter (D17).
 struct TripDetails: Hashable {
-    /// One time on the journey card. A time that runs late is the expected one in delay-ink with `scheduled` struck under it.
+    /// One time. A time that runs a minute or more late is the expected one in delay-ink with `scheduled` struck under it.
     struct Time: Hashable {
         let value: String
         var scheduled: String?
@@ -13,12 +14,40 @@ struct TripDetails: Hashable {
     struct Stop: Hashable, Identifiable {
         let id: String
         let name: String
-        let time: String
-        /// Origin and destination: headline name and time, ring and pin markers.
+        let time: Time
+        /// Origin and destination: semibold name and time, the ring and the pin.
         let isEnd: Bool
-        /// A cross marker and a struck time.
+        /// The live feed says the train does not stop here: a cross on the rail and a struck time.
         let isSkipped: Bool
     }
+
+    /// A stretch the train runs through without stopping (D35's express, TT-274): one 36 pt row with the bolt on the rail
+    /// after the stop at `after` (an index into `stops`), "Skips 4 stations".
+    struct Skip: Hashable {
+        let after: Int
+        let words: String
+    }
+
+    /// One row of the stops card, top to bottom.
+    enum Row: Hashable, Identifiable {
+        case stop(Stop, index: Int)
+        case skip(Skip)
+        /// "3 more stops" (folded) or "Hide stops" (open); `hasSkip`: a skipped stretch lies inside the fold, so its bolt
+        /// sits on this row.
+        case fold(words: String, isOpen: Bool, hasSkip: Bool)
+
+        var id: String {
+            switch self {
+            case .stop(let stop, _): "stop.\(stop.id)"
+            case .skip(let skip): "skip.\(skip.after)"
+            case .fold: "fold"
+            }
+        }
+    }
+
+    /// From this many stations the stops card folds (D142): the first, the next, "N more stops", the one before the last,
+    /// the last. Five or fewer show whole.
+    static let foldFrom = 6
 
     /// "7:32 AM train": the scheduled departure, which stays the train's name (D9). The sheet's accessibility label.
     let title: String
@@ -27,71 +56,131 @@ struct TripDetails: Hashable {
     let destination: String
     let departure: Time
     let arrival: Time
-    /// "in 20 min", or "Departing": only on the next usable train today, as on its card.
-    let countdown: String?
-    /// "Platform 2", or "Platform —" until GO publishes it.
-    let platform: String
-    /// The part of `platform` after "Platform": "2", or the "—" placeholder.
-    let platformValue: String
-    let hasPlatform: Bool
-    /// From the stopping-pattern rule (D35); shown only when true.
+    /// From the stopping-pattern rule (D35): the accent "Express" fact line. Never on a cancelled train.
     let isExpress: Bool
-    /// "40 min": arrival minus departure of the two times shown.
-    let tripLength: String
-    /// What the card shows (D50): Scheduled until live data says more, "Departed" once the train has left.
-    let status: TripStatus
-    /// The status row's right side: how fresh the data is, or the service day for a timetable only.
-    let freshnessText: String?
-    /// Cancelled or stop skipped: struck journey times and no alert button.
+    /// "26 min ride": arrival minus departure of the two times shown.
+    let rideLine: String
+    /// Cancelled or stop skipped: no fact lines.
     let isCancelled: Bool
-    /// Cancelled itself (not only a skipped stop): every stop time is struck and the footnote says so.
+    /// Cancelled itself (not only a skipped stop): every time is struck.
     let isTrainCancelled: Bool
-    /// "5 stops": the stops between the two stations, as the folded trip before departure counts them (TT-268), so a
-    /// cancelled or departed train says the same number as when it runs. "1 stop" for one; nil when there is none.
-    let stopCount: String?
-    /// "Expected" when every stop has a live time, otherwise "Scheduled".
-    let stopsHeader: String
+    /// The train has left (`BoardingRule`): the rows in grey.
+    let hasDeparted: Bool
+    /// Every stop, the two ends included (the route's two stations when the stops are not loaded).
     let stops: [Stop]
-    /// The arrival basis under the stop list.
-    let footnote: String
-    /// "Alert me" or "Alert on" (TT-192); nil once the train has left or when it is cancelled.
-    let alertButton: String?
-    /// The Directions link under the departure station (TT-188, D64).
+    /// The stretches the train runs through, where the line's order is known (`GONetwork.stationsBetween`).
+    let skips: [Skip]
+    /// The Directions button after the origin's name (TT-188, D64; a round icon button since TT-274).
     let showsDirections: Bool
+
+    /// The list folds from six stations, unless the live feed skips a stop (that row stays in view).
+    var folds: Bool { stops.count >= Self.foldFrom && !stops.contains(where: \.isSkipped) }
+
+    /// The stops hidden while folded: all but the first two and the last two.
+    var hidden: ClosedRange<Int>? { folds ? 2...(stops.count - 3) : nil }
+
+    /// The rows of the stops card: folded, the fold row after the second stop stands for the stops in `hidden` and any
+    /// skipped stretch among them (its bolt then sits on the fold row); open, the fold row ("Hide stops") stays in its
+    /// place and every stop and stretch shows.
+    func rows(open: Bool) -> [Row] {
+        var rows: [Row] = []
+        // The stretches that start inside the fold: from the second stop to the last hidden one.
+        let folded = hidden.map { ($0.lowerBound - 1)...$0.upperBound }
+        for (index, stop) in stops.enumerated() {
+            let skip = skips.first { $0.after == index }
+            guard let hidden, let folded else {
+                rows.append(.stop(stop, index: index))
+                if let skip { rows.append(.skip(skip)) }
+                continue
+            }
+            if open || !hidden.contains(index) { rows.append(.stop(stop, index: index)) }
+            if index == folded.lowerBound {
+                let words = open
+                    ? String(localized: "trip.hide_stops")
+                    : String(format: String(localized: "trip.more_stops"), hidden.count)
+                let inside = skips.contains { folded.contains($0.after) }
+                rows.append(.fold(words: words, isOpen: open, hasSkip: !open && inside))
+            }
+            if let skip, open || !folded.contains(index) { rows.append(.skip(skip)) }
+        }
+        return rows
+    }
+
+    /// "Skips 4 stations", "Skips 1 station".
+    static func skipWords(_ count: Int) -> String {
+        count == 1 ? String(localized: "trip.skips_one") : String(format: String(localized: "trip.skips"), count)
+    }
 }
 
-/// Trip details' alert card (TT-254, D129; the Alerts canvas's boards 45 to 50): "Alert" and its switch, the seven day
-/// marks and Remove alert, or for an alert whose usual train left the timetable "Time changed", its sentence and Pick a new
-/// train. Every word already formatted.
+/// The Time changed card (TT-254, D129; TT-274 keeps it as built): an alert whose usual train left the timetable.
 struct TripAlertCard: Hashable {
-    /// A day mark: lit (the alert repeats that day), the ring (a one-day alert's own day) or off.
-    enum Mark: Hashable {
-        case lit
-        case ring
+    let ruleID: AlertRule.ID
+    /// "7:32 AM is no longer in the timetable."
+    let changedLine: String
+}
+
+/// My trains at the foot of Trip details (TT-274, D142; the Trip details canvas's boards 1 to 3): the 56 pt bell beside
+/// "I’m on board", or the one wide button the rest of the time. Every word already formatted.
+struct MyTrainControl: Hashable {
+    enum State: Hashable {
+        /// Not in My trains: the outline bell, "Add to My trains".
+        case add
+        /// In My trains: the accent `bell.fill`, "In My trains" with the repeat days or the day word.
+        case saved
+        /// In My trains but switched off on the My trains tab: the outline bell, "In My trains" and a grey "Off".
         case off
     }
 
-    struct Day: Hashable, Identifiable {
-        /// The ISO weekday, 1 is Monday.
-        let id: Int
-        /// "M".
-        let letter: String
-        /// "Monday".
-        let name: String
-        let mark: Mark
+    let state: State
+    /// The bell's face as the bell model draws it (the hold while iOS asks, the wait while saving).
+    let face: BellFace
+    /// Monday first: a repeating train's days; empty for a one-day train.
+    let days: [MyTrainDay]
+    /// A one-day train's day in the circles' place: "Today", "Tomorrow", "Friday".
+    let dayWord: String?
+
+    /// `trip.myTrains`' value: `saved`, `add` or `off`.
+    var value: String {
+        switch state {
+        case .add: "add"
+        case .saved: "saved"
+        case .off: "off"
+        }
+    }
+}
+
+/// One of the seven day circles, on the wide button (19 pt) and in the sheet (42 pt).
+struct MyTrainDay: Hashable, Identifiable {
+    /// The ISO weekday, 1 is Monday.
+    let id: Int
+    /// "M".
+    let letter: String
+    /// "Monday".
+    let name: String
+    let isOn: Bool
+}
+
+/// The My train sheet (TT-274, D142, board 5): the train and its route, the seven day circles, what the rider gets, Done
+/// (or Turn on while switched off) and Remove from My trains.
+struct MyTrainSheet: Hashable {
+    enum Line: Hashable, CaseIterable {
+        /// "Lock Screen countdown from 30 min before" (the Live Activity, TT-178).
+        case lockScreen
+        /// "A heads-up if it is late or cancelled".
+        case headsUp
+        /// "A buzz when it is time to board" (the card's update, TT-247).
+        case buzz
     }
 
-    let ruleID: AlertRule.ID
-    /// The switch: the value on its way to the server, else the saved one. Off greys the marks, which then take no tap.
-    let isOn: Bool
-    /// "Once, today", "Once, tomorrow" or "Once, Fri 6" under "Alert": a one-day alert only (the marks say the rest).
-    let words: String?
-    /// Monday first.
-    let days: [Day]
-    /// "7:32 AM is no longer in the timetable.": the usual train changed (`reviewNeeded`), so the card is all the sheet shows.
-    let changedLine: String?
-
-    var isChanged: Bool { changedLine != nil }
+    /// "8:21 AM · Clarkson GO to Union".
+    let subtitle: String
+    let days: [MyTrainDay]
+    /// Switched off on the My trains tab: the circles grey and still, the button "Turn on".
+    let isOff: Bool
+    /// The lines with the Lock Screen card on; the heads-up alone while it is off (`LockCardStore`).
+    let lines: [Line]
+    /// iOS notifications are off: `NotificationsOffCard` in the lines' place.
+    let notificationsOff: Bool
 }
 
 /// The Trip details sheet for one trip and service date (TT-118). It loads the trip, its live status and its stops from
@@ -119,8 +208,11 @@ final class TripDetailsViewModel {
     /// on and off through it, and its capsule (a refusal, a failed save, the day panel) shows inside the sheet. Nil keeps the
     /// bar at `hasAlert` and its taps do nothing (previews, most tests).
     let bells: AlertBellModel?
-    /// Remove alert (TT-254, D129): RootView removes it where the sheet was opened (the Alerts tab, or Schedule with
-    /// "Alert removed · Undo") and closes the sheet. Nil in previews and most tests.
+    /// Settings › Lock Screen card (TT-264, D136): with it off the My train sheet leaves out the countdown and the buzz,
+    /// which both come from the card. Nil reads on (previews, most tests).
+    private let lockCard: LockCardStore?
+    /// Remove from My trains (TT-254, D129; TT-274): RootView removes it where the sheet was opened (the My trains tab, or
+    /// Schedule with "Removed from My trains · Undo") and closes the sheet. Nil in previews and most tests.
     @ObservationIgnored var onRemoveAlert: (@MainActor (AlertRule) -> Void)?
     /// Pick a new train on a Time changed card: RootView closes the sheet and starts Schedule's pick (TT-193).
     @ObservationIgnored var onPickNewTrain: (@MainActor (AlertRule) -> Void)?
@@ -163,7 +255,7 @@ final class TripDetailsViewModel {
         onBoard: OnBoard? = nil, alerts: (any WatchedTripsProviding)? = nil, bells: AlertBellModel? = nil,
         boardingShown: BoardingShown = BoardingShown(defaults: nil),
         maps: any MapsOpening = SystemMapsOpener(), haptics: any HapticPlaying = TTHaptics.shared,
-        ridesInPlace: Bool = false, alertID: AlertRule.ID? = nil
+        ridesInPlace: Bool = false, alertID: AlertRule.ID? = nil, lockCard: LockCardStore? = nil
     ) {
         self.haptics = haptics
         self.route = route
@@ -179,6 +271,7 @@ final class TripDetailsViewModel {
         self.ridesInPlace = ridesInPlace
         self.maps = maps
         heldAlertID = alertID
+        self.lockCard = lockCard
         now = clock.now
     }
 
@@ -199,11 +292,11 @@ final class TripDetailsViewModel {
         return stops.allSatisfy { $0.isSkipped || $0.expected != nil }
     }
 
-    /// No alert for a train that has already left today (`BoardingRule`, TT-233: one still standing at its platform past its
-    /// time has not), or that is cancelled.
-    var showsAlertButton: Bool {
+    /// "Add to My trains" is offered while the train runs and has not left (`BoardingRule`, TT-233: one still standing at
+    /// its platform past its time has not; a past day's train has left).
+    var offersMyTrains: Bool {
         guard let departure, departure.isUsable else { return false }
-        return !(isToday && departure.hasLeft(at: now))
+        return !departure.hasLeft(at: now)
     }
 
     /// The departure station while directions to it help (TT-188, D64): the train has not left it yet (`BoardingRule`,
@@ -228,113 +321,206 @@ final class TripDetailsViewModel {
         guard let departure else { return nil }
         let trip = departure.trip
         let isLive = hasLiveStops
-        let isCancelled = !departure.isUsable
         let isTrainCancelled: Bool = if case .cancelled = departure.status { true } else { false }
-        // A late departure carries both times (the spec): each shows its expected value in delay-ink, the scheduled one struck.
+        // A late departure carries both times: each shows its expected value in delay-ink, the scheduled one struck.
         let isDelayed = departure.expectedDeparture.map { $0.timeIntervalSince(trip.scheduledDeparture) >= 60 } ?? false
-        let platformValue: String
-        let hasPlatform: Bool
-        switch trip.platform {
-        case .published(let name):
-            platformValue = name
-            hasPlatform = true
-        case .pending:
-            platformValue = String(localized: "schedule.platform_placeholder")
-            hasPlatform = false
+        let departureTime = Self.time(departure.expectedDeparture, scheduled: trip.scheduledDeparture, formatter)
+        let arrivalTime = Self.time(departure.expectedArrival, scheduled: trip.scheduledArrival, formatter)
+        let arrival = departure.expectedArrival ?? trip.scheduledArrival
+        let last = stops.count - 1
+        var rows: [TripDetails.Stop] = stops.enumerated().map { index, stop in
+            let time: TripDetails.Time = if index == 0 {
+                departureTime
+            } else if index == last {
+                arrivalTime
+            } else {
+                Self.time(isLive ? stop.expected : nil, scheduled: stop.scheduled, formatter)
+            }
+            return TripDetails.Stop(
+                id: stop.id, name: stop.station.name, time: time, isEnd: index == 0 || index == last, isSkipped: stop.isSkipped
+            )
         }
-        // Ring = Scheduled (D50): without live data the status reads Scheduled, as on the card.
-        let resolved = TripStatus(departure.status, formatter: formatter)
-        let status: TripStatus = hasDeparted ? .departed : (resolved.isLive ? resolved : .scheduled)
-        let arrivalTime = departure.expectedArrival ?? trip.scheduledArrival
+        if rows.count < 2 {
+            // The stops did not load: the route's two stations, as the journey card showed them.
+            rows = [
+                TripDetails.Stop(id: route.from.id, name: route.from.name, time: departureTime, isEnd: true, isSkipped: false),
+                TripDetails.Stop(id: route.to.id, name: route.to.name, time: arrivalTime, isEnd: true, isSkipped: false)
+            ]
+        }
+        let isExpress = trip.tags.contains(.express)
         return TripDetails(
             title: String(format: String(localized: "trip.title"), formatter.time(trip.scheduledDeparture)),
-            origin: stops.first?.station.name ?? route.from.name,
-            destination: stops.last?.station.name ?? route.to.name,
-            departure: Self.time(departure.expectedDeparture, scheduled: trip.scheduledDeparture, isDelayed: isDelayed, formatter),
-            arrival: Self.time(departure.expectedArrival, scheduled: trip.scheduledArrival, isDelayed: isDelayed, formatter),
-            countdown: departure.id == nextDepartureId ? formatter.relative(until: departure.departureTime, now: now) : nil,
-            platform: String(format: String(localized: "schedule.platform"), platformValue),
-            platformValue: platformValue,
-            hasPlatform: hasPlatform,
-            isExpress: trip.tags.contains(.express),
-            tripLength: formatter.tripLength(from: departure.departureTime, to: arrivalTime),
-            status: status,
-            freshnessText: freshnessText(formatter),
-            isCancelled: isCancelled,
+            origin: rows.first?.name ?? route.from.name,
+            destination: rows.last?.name ?? route.to.name,
+            departure: isDelayed ? departureTime : TripDetails.Time(value: departureTime.value),
+            arrival: arrivalTime,
+            isExpress: isExpress && !isTrainCancelled,
+            rideLine: formatter.tripLength(from: departure.departureTime, to: arrival),
+            isCancelled: !departure.isUsable,
             isTrainCancelled: isTrainCancelled,
-            stopCount: Self.stopCount(between: stops.count - 2),
-            stopsHeader: isLive ? String(localized: "trip.stops_expected") : String(localized: "trip.stops_scheduled"),
-            stops: stops.enumerated().map { index, stop in
-                TripDetails.Stop(
-                    id: stop.id,
-                    name: stop.station.name,
-                    time: formatter.time(isLive ? (stop.expected ?? stop.scheduled) : stop.scheduled),
-                    isEnd: index == 0 || index == stops.count - 1,
-                    isSkipped: stop.isSkipped
-                )
-            },
-            footnote: footnote(for: departure, isLive: isLive, formatter),
-            alertButton: showsAlertButton
-                ? (isAlertOn ? String(localized: "button.alert_on") : String(localized: "button.alert_me"))
-                : nil,
+            hasDeparted: departure.isUsable && departure.hasLeft(at: now),
+            stops: rows,
+            skips: isTrainCancelled ? [] : skips(of: rows),
             showsDirections: directionsStation != nil
         )
     }
 
-    /// The one count of stops (TT-268): the stops between the two ends, "1 stop" for one, nil for none.
-    static func stopCount(between count: Int) -> String? {
-        guard count > 0 else { return nil }
-        return count == 1 ? String(localized: "trip.stops_one") : String(format: String(localized: "trip.stops_count"), count)
+    /// The stretches between two stops where the train passes stations of its line (`GONetwork.stationsBetween`, as the
+    /// ride's `RidePlan.skipped` reads them before its track sorts out another branch's stations).
+    private func skips(of stops: [TripDetails.Stop]) -> [TripDetails.Skip] {
+        guard let line = route.line?.id,
+              let between = GONetwork.stationsBetween(stops.map(\.id), onLine: line) else { return [] }
+        return between.enumerated().compactMap { index, stations in
+            stations.isEmpty ? nil : TripDetails.Skip(after: index, words: TripDetails.skipWords(stations.count))
+        }
     }
 
-    // MARK: Alert bar (TT-192)
+    // MARK: My trains (TT-274, D142)
 
-    /// The bell's face in the bar and beside "I'm on board": the bell model's, which reads the train's one alert (D70) and
-    /// knows the hold while iOS asks and the wait while saving (D72). The demo departure's train is alerted.
+    /// The bell's face: the bell model's, which reads the train's one alert (D70) and knows the hold while iOS asks and the
+    /// wait while saving (D72). The demo departure's train is in My trains.
     var bell: BellFace {
         if demoDeparture != nil { return .on }
         guard let bells, let trip = departure?.trip else { return fixedHasAlert ? .on : .off }
         return bells.bell(for: trip, on: route)
     }
 
-    /// "Alert on": the alert is on, or saved after the tap that turned it on.
-    var isAlertOn: Bool { bell == .on || bell == .waiting }
-
-    /// Each refusal shakes the bar's bell (D72).
+    /// Each refusal shakes the bell (D72).
     var bellShakes: Int {
         guard let bells, let trip = departure?.trip else { return 0 }
         return bells.shakes(for: trip)
     }
 
-    /// "Alert me" turns the alert on in place, "Alert on" turns it off; the Live bar's bell does the same (TT-192). The
-    /// first tap ever asks iOS (D72). The demo departure's train is made up: its bell sets nothing.
-    func tapAlert() async {
-        guard demoDeparture == nil, let bells, let trip = departure?.trip else { return }
+    /// The control at the foot of the sheet: Add while the train is not in My trains and can still be caught, "In My
+    /// trains" (with its days, or Off) once it is. Nil once a train that is not in My trains has left or is cancelled, for
+    /// a Time changed alert (its card has the rest), and before the trip is in.
+    func myTrainControl(_ formatter: some TimeFormatting) -> MyTrainControl? {
+        guard departure != nil, !alertChanged else { return nil }
+        if demoDeparture != nil {
+            return MyTrainControl(
+                state: .saved, face: .on, days: [], dayWord: String(localized: "alerts.when.today")
+            )
+        }
+        guard let rule = alertRule, !savesFirstAlert else {
+            if bells == nil, fixedHasAlert {
+                return MyTrainControl(state: .saved, face: .on, days: [], dayWord: String(localized: "alerts.when.today"))
+            }
+            return offersMyTrains ? MyTrainControl(state: .add, face: bell, days: [], dayWord: nil) : nil
+        }
+        let isOn = bells?.isSwitchedOn(rule) ?? true
+        let days = shownDays(of: rule)
+        return MyTrainControl(
+            state: isOn ? .saved : .off,
+            face: isOn ? bell : .off,
+            days: days.isEmpty ? [] : Self.week(lit: days),
+            dayWord: days.isEmpty ? AlertsViewModel.dayWord(ownDay(of: rule), today: today, isOneDay: true) : nil
+        )
+    }
+
+    /// The sheet's days: a repeating alert's (the change on its way first), none for a one-day alert.
+    private func shownDays(of rule: AlertRule) -> [Int] {
+        bells?.pendingDays(for: rule.id) ?? (rule.kind == .repeating ? rule.weekdays : [])
+    }
+
+    /// The day a one-day alert is for.
+    private func ownDay(of rule: AlertRule) -> ServiceDay { (rule.trip ?? key).serviceDay }
+
+    private var today: ServiceDay { ServiceDay(containing: now) }
+
+    private static func week(lit: [Int]) -> [MyTrainDay] {
+        AlertDays.week.map { day in
+            MyTrainDay(id: day, letter: AlertDays.letter(day), name: AlertDays.fullName(day), isOn: lit.contains(day))
+        }
+    }
+
+    /// The My train sheet is up (board 4 after Add, board 5 from "In My trains").
+    var isMyTrainSheetOpen = false
+
+    /// The empty bell or "Add to My trains": the train is saved for its day at once through the sheet's own bell model, with
+    /// its permission rule (`mayAlert`: iOS asks on the first ever; a refusal shows the capsule and saves nothing), and
+    /// once the save is kept the My train sheet opens, every time (Grigor, 2026-12-10), so the rider picks the days there.
+    /// The demo departure's train is made up: its control sets nothing.
+    func addToMyTrains(form: MyTrainForm) async {
+        guard demoDeparture == nil, let bells, let trip = departure?.trip, alertRule == nil, offersMyTrains else { return }
         await bells.tap(trip, on: route)
-        if heldAlertID == nil { heldAlertID = bells.rules.alert(for: trip, on: route)?.id }
+        guard let rule = bells.rules.alert(for: trip, on: route), !rule.paused else { return }
+        heldAlertID = rule.id
+        openMyTrain(source: .add, form: form)
     }
 
-    /// The bar shows "Alert me" (TT-192) only while the train has no alert, and stays through the hold and the wait of the
-    /// tap that turns one on; then the alert card takes over and the bar goes (TT-254, D129). Not once the train has left
-    /// or when it is cancelled (`showsAlertButton`).
-    var showsAlertBar: Bool {
-        guard showsAlertButton else { return false }
-        if bells != nil, alertRule != nil, !savesFirstAlert { return false }
-        return true
+    /// The green bell or "In My trains": the My train sheet.
+    func openMyTrain(form: MyTrainForm) {
+        guard demoDeparture == nil, alertRule != nil else { return }
+        openMyTrain(source: .saved, form: form)
     }
 
-    /// The first save of an alert from "Alert me" is on its way (iOS asking, or the bell waiting): the bar holds, and the
-    /// card comes once the alert is on, so a save the server cannot take never shows a card that goes again.
+    private func openMyTrain(source: MyTrainSheetSource, form: MyTrainForm) {
+        guard !isMyTrainSheetOpen else { return }
+        isMyTrainSheetOpen = true
+        let repeats = alertRule.map { !shownDays(of: $0).isEmpty } ?? false
+        Analytics.track(.myTrainSheetOpened(source: source, form: form, repeats: repeats))
+    }
+
+    /// The sheet's content; nil when the train has no alert (the sheet then closes).
+    func myTrainSheet(_ formatter: some TimeFormatting) -> MyTrainSheet? {
+        guard let rule = alertRule, !alertChanged else { return nil }
+        let isOn = bells?.isSwitchedOn(rule) ?? true
+        let days = shownDays(of: rule)
+        let lit = days.isEmpty ? [ownDay(of: rule).isoWeekday] : days
+        let time = departure.map { formatter.time($0.trip.scheduledDeparture) } ?? formatter.time(rule.scheduledDeparture)
+        let lockCardOff = lockCard?.isOff ?? false
+        return MyTrainSheet(
+            subtitle: String(
+                format: String(localized: "trip.my_train.subtitle"), time, route.from.name, StationNames.short(route.to.name)
+            ),
+            days: Self.week(lit: lit),
+            isOff: !isOn,
+            lines: lockCardOff ? [.headsUp] : MyTrainSheet.Line.allCases,
+            notificationsOff: bells?.rules.permission == .off
+        )
+    }
+
+    /// A day circle in the sheet (Tick, `alert_saved`): lit or cleared at once and saved, the last lit day staying lit; on a
+    /// one-day train any other day makes it repeat and keeps its own day (`AlertDays.toggled`), its own day alone changes
+    /// nothing. The circles take no tap while the train is switched off.
+    func tapMyTrainDay(_ day: Int) {
+        guard let bells, let rule = alertRule, !alertChanged, bells.isSwitchedOn(rule), let trip = alertTrip else { return }
+        if shownDays(of: rule).isEmpty, day == ownDay(of: rule).isoWeekday { return }
+        heldAlertID = rule.id
+        bells.tapDay(day, for: rule.id, trip: trip, route: route)
+    }
+
+    /// "Turn on" in the sheet of a train switched off on the My trains tab (Rail joint once it lands). With notifications off
+    /// it nudges, as the crossed bell does (D72).
+    func turnMyTrainOn() async {
+        guard let bells, let rule = alertRule, let trip = alertTrip else { return }
+        heldAlertID = rule.id
+        await bells.setSwitch(true, for: rule.id, trip: trip, route: route, feel: .railJoint)
+    }
+
+    /// The stops card's fold row (Tick, `trip_stops_toggled`); the view keeps whether it is open.
+    func stopsToggled(open: Bool, stops: Int) {
+        haptics.play(.day)
+        Analytics.track(.tripStopsToggled(open: open, stops: stops))
+    }
+
+    /// Done, or the sheet swiped down: the days are already saved.
+    func closeMyTrain() {
+        isMyTrainSheetOpen = false
+    }
+
+    /// The first save of an alert from Add is on its way (iOS asking, or the bell waiting): the control stays Add, so a
+    /// save the server cannot take never shows "In My trains" that goes again.
     private var savesFirstAlert: Bool {
         guard heldAlertID == nil, let bells, let trip = departure?.trip else { return false }
         let face = bells.bell(for: trip, on: route)
         return face == .waiting || face == .asking
     }
 
-    // MARK: Alert card (TT-254, D129)
+    // MARK: Time changed (TT-254, D129)
 
-    /// The alert the card shows: the one held, else the alert that covers this train on its day (D70), switched on or off.
-    /// Nil without the alert rules (previews, most tests) and for the demo departure's made-up train.
+    /// The train's alert: the one held, else the alert that covers this train on its day (D70), switched on or off. Nil
+    /// without the alert rules (previews, most tests) and for the demo departure's made-up train.
     var alertRule: AlertRule? {
         guard demoDeparture == nil, let rules = bells?.rules else { return nil }
         if let heldAlertID, let held = rules.rules.first(where: { $0.id == heldAlertID }) { return held }
@@ -348,59 +534,20 @@ final class TripDetailsViewModel {
         return rules.state(of: rule) == .reviewNeeded
     }
 
-    /// The card on top of the sheet, from every door: switched on or off, one day (its own weekday a ring) or repeating,
-    /// or Time changed. Nil with no alert on the train.
-    func alertCard(_ formatter: some TimeFormatting) -> TripAlertCard? {
-        guard let rule = alertRule, let bells, !savesFirstAlert else { return nil }
-        if alertChanged {
-            return TripAlertCard(
-                ruleID: rule.id, isOn: !rule.paused, words: nil, days: [],
-                changedLine: String(format: String(localized: "trip.alert.changed"), formatter.time(rule.scheduledDeparture))
-            )
-        }
-        let isOn = bells.isSwitchedOn(rule)
-        let pending = bells.pendingDays(for: rule.id)
-        let lit = pending ?? (rule.kind == .repeating ? rule.weekdays : [])
-        let ownDay = (rule.trip ?? key).serviceDay
-        let isOneDay = lit.isEmpty
+    /// The Time changed card, the sheet's only content; nil for any other train.
+    func changedCard(_ formatter: some TimeFormatting) -> TripAlertCard? {
+        guard let rule = alertRule, alertChanged else { return nil }
         return TripAlertCard(
             ruleID: rule.id,
-            isOn: isOn,
-            words: isOneDay ? Self.onceWords(ownDay, today: ServiceDay(containing: now)) : nil,
-            days: AlertDays.week.map { day in
-                let mark: TripAlertCard.Mark = lit.contains(day) ? .lit : (isOneDay && day == ownDay.isoWeekday ? .ring : .off)
-                return TripAlertCard.Day(id: day, letter: AlertDays.letter(day), name: AlertDays.fullName(day), mark: mark)
-            },
-            changedLine: nil
+            changedLine: String(format: String(localized: "trip.alert.changed"), formatter.time(rule.scheduledDeparture))
         )
     }
 
-    /// "Once, today", "Once, tomorrow", else the date: "Once, Fri 6".
-    static func onceWords(_ day: ServiceDay, today: ServiceDay) -> String {
-        if day == today { return String(localized: "trip.alert.once_today") }
-        if day == today.adding(days: 1) { return String(localized: "trip.alert.once_tomorrow") }
-        return String(format: String(localized: "trip.alert.once_date"), day.weekdayShort, day.day)
-    }
-
-    /// The card's switch (Click, `alert_saved`): the same alert switched on or off, a one-day one too. With notifications
-    /// off it nudges instead, as the crossed bell does (D72).
-    func setAlertOn(_ isOn: Bool) async {
-        guard let bells, let rule = alertRule, let trip = alertTrip else { return }
-        heldAlertID = rule.id
-        await bells.setSwitch(isOn, for: rule.id, trip: trip, route: route)
-    }
-
-    /// A day mark (Tick, `alert_saved`): lit or cleared at once and saved, the last lit day staying lit; on a one-day alert
-    /// any day makes it repeat and keeps its own day (`AlertDays.toggled`). The marks take no tap while switched off.
-    func tapAlertDay(_ day: Int) {
-        guard let bells, let rule = alertRule, !alertChanged, bells.isSwitchedOn(rule), let trip = alertTrip else { return }
-        heldAlertID = rule.id
-        bells.tapDay(day, for: rule.id, trip: trip, route: route)
-    }
-
-    /// Remove alert: the sheet closes and the alert goes where it was opened from, with Undo there (`onRemoveAlert`).
+    /// Remove from My trains (the sheet's, and the Time changed card's): the sheets close and the alert goes where Trip
+    /// details was opened from, with Undo there (`onRemoveAlert`).
     func removeAlert() {
         guard let rule = alertRule else { return }
+        isMyTrainSheetOpen = false
         onRemoveAlert?(rule)
     }
 
@@ -431,37 +578,15 @@ final class TripDetailsViewModel {
         return capsule
     }
 
-    /// The expected time when the feed has one, in delay-ink with the scheduled time to strike under it while the train's
-    /// departure runs a minute or more late (the strike is left out when both read the same minute); the scheduled time
-    /// alone otherwise. Never a guess.
-    private static func time(
-        _ expected: Date?, scheduled: Date, isDelayed: Bool, _ formatter: some TimeFormatting
-    ) -> TripDetails.Time {
+    /// The expected time when the feed has one, in delay-ink with the scheduled time struck under it while it runs a minute
+    /// or more late (the strike is left out when both read the same minute); the scheduled time alone otherwise. Never a
+    /// guess.
+    private static func time(_ expected: Date?, scheduled: Date, _ formatter: some TimeFormatting) -> TripDetails.Time {
         guard let expected else { return TripDetails.Time(value: formatter.time(scheduled)) }
         let value = formatter.time(expected)
         let struck = formatter.time(scheduled)
-        return TripDetails.Time(value: value, scheduled: isDelayed && struck != value ? struck : nil, isLate: isDelayed)
-    }
-
-    private func footnote(for departure: Departure, isLive: Bool, _ formatter: some TimeFormatting) -> String {
-        if case .cancelled = departure.status { return String(localized: "trip.footnote_cancelled") }
-        return isLive
-            ? String(format: String(localized: "trip.footnote_live"), formatter.time(departure.trip.scheduledArrival))
-            : String(localized: "trip.footnote_scheduled")
-    }
-
-    /// The status row's right side (D14): "Updated just now", "Last reported 7:29 AM", "Offline · last updated 6:52 AM",
-    /// or the service day for a timetable only (the ring already says Scheduled).
-    private func freshnessText(_ formatter: some TimeFormatting) -> String? {
-        switch freshness {
-        case nil: nil
-        case .live(let updatedAt): formatter.updated(at: updatedAt, now: clock.now)
-        case .scheduledOnly: key.serviceDay.shortLabel
-        case .stale(let lastReported): String(format: String(localized: "status.last_reported"), formatter.time(lastReported))
-        case .offline(let lastUpdated):
-            lastUpdated.map { String(format: String(localized: "freshness.offline"), formatter.time($0)) }
-                ?? String(localized: "schedule.offline")
-        }
+        let isLate = expected.timeIntervalSince(scheduled) >= 60 && struck != value
+        return TripDetails.Time(value: value, scheduled: isLate ? struck : nil, isLate: isLate)
     }
 
     // MARK: On board (TT-172)
@@ -562,17 +687,20 @@ final class TripDetailsViewModel {
         return live?.key == key ? live : nil
     }
 
-    /// The hero card over the folded trip (TT-205, D93) for every train that has not left and runs, while no ride shows
-    /// (TT-207, D96). It counts down on the next train, the alerted one in its window (TT-177) and while "I’m on board"
-    /// shows; any other train says "Departs at" and its expected time. Any of them reads "boarding now" and lights up
-    /// while the train stands at its platform, also past its time (TT-233, D114). Nil once the train has left
-    /// (`BoardingRule`), or when it is cancelled or skips a stop: the sheet shows the trip as before.
+    /// The top card (TT-205, D93) for every train since TT-274 (D142), while no ride shows. It counts down on the next
+    /// train, the alerted one in its window (TT-177) and while "I’m on board" shows; any other train says "Departs at" and
+    /// its expected time. Boarding while the train stands at its platform, also past its time (TT-233, D114); "Departed"
+    /// once it has left (`BoardingRule`); "Cancelled" with the next train today that still runs.
     func departureHero(_ formatter: some TimeFormatting) -> DepartureHero? {
         guard !isRiding, let departure else { return nil }
+        let next = departure.isUsable || !isToday ? nil : departures.first {
+            $0.isUsable && $0.departureTime > departure.departureTime && !$0.hasLeft(at: now)
+        }
         return DepartureHero(
             departure, now: now, showsCountdown: showsCountdown,
-            pillPulses: hasPlatformSource && (freshness?.isLive ?? false),
-            atLine: Self.atLine(key.serviceDay, today: ServiceDay(containing: now)), formatter: formatter
+            pillPulses: hasPlatformSource && (freshness?.isLive ?? false), isToday: isToday,
+            atLine: Self.atLine(key.serviceDay, today: ServiceDay(containing: now)),
+            nextTrain: next.map { formatter.time($0.departureTime) }, formatter: formatter
         )
     }
 
@@ -692,7 +820,7 @@ final class TripDetailsViewModel {
     }
 
     /// Holds the alert the card shows once the trip is in, so editing its days never takes the card away. Not during the
-    /// first save from "Alert me" (`tapAlert()` holds it once that lands).
+    /// first save from Add (`addToMyTrains(form:)` holds it once that lands).
     private func holdAlert() {
         guard heldAlertID == nil, !savesFirstAlert, let bells, let trip = departure?.trip,
               let rule = bells.rules.alert(for: trip, on: route) else { return }

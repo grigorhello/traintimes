@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// The hero card before departure (TT-205, D93, boards 2 and 4): "5:13 PM departs in" at 22 pt (the time in ink, the words in
-/// ink-secondary) over the minutes at 64 pt; "Platform" over the pill at the right (the dash, pulsing while it may be posted
-/// any minute, then the number pressing in with a light tap); "3 min late" in delay-ink under the minutes only when late.
-/// A train that does not count down (TT-207, D96): "Departs at" over the expected clock time at 64 pt, in delay-ink while
-/// late. Express: the bolt beside "Platform".
-/// Boarding at the platform (TT-233, D114, Card states board 5): the card's accent outline and tint, "5:58 PM boarding
-/// now" in the accent and the pill filled, cross-fading in on `TTMotion.cross`. Boarding by the clock alone (the last 2 min
-/// with no position, D69) keeps its look: the number in the accent, nothing else.
+/// The top card of Trip details (TT-205, D93; every train since TT-274, D142, the Trip details canvas's boards 1 to 10):
+/// the kicker at 17 pt ("8:21 AM departs in": the time in ink, the words in ink-secondary; a minute or more late, the
+/// scheduled time struck in ink-tertiary before it and the expected time in delay-ink), the big slot at 56 pt (the minutes,
+/// the expected clock time, "Departing", or a grey "Departed" / red "Cancelled") with the express bolt 8 pt after it,
+/// "Platform" over the pill at the right while the train runs today, and one status line 8 pt under the big slot ("On
+/// time", "9 min late", "Boarding now" with its ping, the grey "Scheduled"; "Next train 8:51 AM" under a cancelled train).
+/// Boarding (TT-233, D114): the pill fills and the status line reads "Boarding now", cross-fading on `TTMotion.cross`; the
+/// accent outline and line left the card with TT-274, as they left Schedule's with TT-248.
 struct DepartureHeroCard: View {
     let hero: DepartureHero
 
@@ -15,48 +15,57 @@ struct DepartureHeroCard: View {
     /// False in the unit test host, so a snapshot draws the card at rest.
     @Environment(\.playsEntranceMotion) private var playsMotion
 
+    private static let bolt: CGFloat = 30
+    private static let statusDot: CGFloat = 9
+
     var body: some View {
         HStack(alignment: .top, spacing: TTSpace.s3) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(line)
-                    .font(TTFont.departLine)
-                    .tracking(-0.4)
+                Text(kicker)
+                    .font(TTFont.headline)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text(hero.number)
-                    .font(TTFont.rideMinutes)
-                    .tracking(-2)
-                    .monospacedDigit()
-                    .foregroundStyle(numberColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .frame(height: 68)
-                    .padding(.leading, -2)
-                    .contentTransition(.numericText(countsDown: true))
-                    .animation(.easeOut(duration: 0.15), value: hero.number)
-                if let late = hero.late {
-                    Text(late)
-                        .font(TTFont.headline)
-                        .tracking(-0.4)
+                    .tracksInterest(hero.struck == nil ? "trip.time" : "trip.scheduled")
+                HStack(alignment: .center, spacing: TTSpace.s2) {
+                    Text(hero.number)
+                        .font(TTFont.tripDisplay)
+                        .tracking(-1.8)
                         .monospacedDigit()
-                        .foregroundStyle(TTColor.delayInk)
+                        .foregroundStyle(numberColor)
                         .lineLimit(1)
-                        .padding(.top, 2)
+                        .minimumScaleFactor(0.6)
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(.easeOut(duration: 0.15), value: hero.number)
+                    if hero.showsBolt {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: Self.bolt, weight: .semibold))
+                            .foregroundStyle(TTColor.accent)
+                            .accessibilityLabel(Text("tag.express"))
+                    }
+                }
+                .frame(height: 60)
+                .padding(.leading, -2)
+                if let status = hero.status {
+                    StatusLine(status: status.look, text: status.text, font: TTFont.headline, dot: Self.statusDot)
+                        .padding(.top, TTSpace.s2)
+                } else if let next = hero.nextTrain {
+                    Text(nextTrainLine(next))
+                        .font(TTFont.headline)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .padding(.top, TTSpace.s2)
                 }
             }
             Spacer(minLength: 0)
-            platform
-                .padding(.top, 2)
+            if hero.showsPlatform {
+                platform
+                    .padding(.top, 2)
+            }
         }
-        .padding(.vertical, TTSpace.s4)
+        .padding(.vertical, 18)
         .padding(.horizontal, TTSpace.s5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Boarding: the accent outline and tint between the content and the card's surface (the timeline card has neither
-        // since TT-248, D125).
-        .background {
-            if hero.isBoarding { BoardingHighlight(cornerRadius: TTRadius.xl) }
-        }
         .ttSheetCard()
         .animation(boardingAnimation, value: hero.isBoarding)
         // One light tap as the platform is posted while the sheet is open (Live-Spec).
@@ -72,24 +81,41 @@ struct DepartureHeroCard: View {
         return reduceMotion ? TTMotion.fade : TTMotion.cross
     }
 
-    /// Boarding by the clock in the accent; a clock time in delay-ink while late; ink otherwise (also at the platform, where
-    /// the line and the card carry the accent).
+    /// Ink while it counts; the late clock time in delay-ink; grey "Departed"; red "Cancelled" and "Stop skipped".
     private var numberColor: Color {
-        if hero.boardsByClock { return TTColor.accent }
-        return !hero.showsCountdown && hero.isLate ? TTColor.delayInk : TTColor.ink
+        switch hero.state {
+        case .departed: TTColor.inkSecondary
+        case .cancelled: TTColor.cancelInk
+        case .running: !hero.showsCountdown && hero.runsLate ? TTColor.delayInk : TTColor.ink
+        }
     }
 
-    /// The clock time in ink (delay-ink while late), the words after it in ink-secondary; "Departs at" all ink-secondary.
-    /// Boarding at the platform: the whole line in the accent, the time still in delay-ink while late.
-    private var line: AttributedString {
-        var text = AttributedString(hero.line)
-        text.foregroundColor = hero.isBoarding ? TTColor.accent : TTColor.inkSecondary
-        guard let range = text.range(of: hero.time) else { return text }
-        if hero.isBoarding {
-            if hero.isLate { text[range].foregroundColor = TTColor.delayInk }
-        } else if hero.showsCountdown {
-            text[range].foregroundColor = hero.isLate ? TTColor.delayInk : TTColor.ink
+    /// The struck scheduled time (ink-tertiary, regular) and 6 pt, then the line: its clock time in ink (delay-ink while
+    /// late), the words in ink-secondary.
+    private var kicker: AttributedString {
+        var text = AttributedString()
+        if let struck = hero.struck {
+            var was = AttributedString(struck)
+            was.foregroundColor = TTColor.inkTertiary
+            was.strikethroughStyle = Text.LineStyle.single
+            was.font = Font.system(size: 17, weight: .regular)
+            text += was
+            if !hero.line.isEmpty { text += AttributedString(" ") }
         }
+        var line = AttributedString(hero.line)
+        line.foregroundColor = TTColor.inkSecondary
+        if let range = line.range(of: hero.time) {
+            line[range].foregroundColor = hero.runsLate ? TTColor.delayInk : TTColor.ink
+        }
+        text += line
+        return text
+    }
+
+    /// "Next train 8:51 AM": the words in ink-secondary, the time in ink.
+    private func nextTrainLine(_ time: String) -> AttributedString {
+        var text = AttributedString(String(format: String(localized: "trip.next_train"), time))
+        text.foregroundColor = TTColor.inkSecondary
+        if let range = text.range(of: time) { text[range].foregroundColor = TTColor.ink }
         return text
     }
 
@@ -97,8 +123,8 @@ struct DepartureHeroCard: View {
     /// pill is filled while the train is boarding at that platform (TT-233).
     private var platform: some View {
         PlatformTag(
-            number: hero.platform, size: 17, pillSize: 20, pulses: hero.pillPulses, isStacked: true, showsExpress: hero.isExpress,
-            isFilled: hero.isBoarding
+            number: hero.platform, size: 13, pillSize: 22, pulses: hero.pillPulses, isStacked: true, isFilled: hero.isBoarding,
+            metrics: Self.pill
         )
             .animation(.easeOut(duration: 0.2), value: hero.platform)
             .keyframeAnimator(initialValue: 1.0, trigger: pressTrigger) { content, scale in
@@ -113,6 +139,11 @@ struct DepartureHeroCard: View {
                 }
             }
     }
+
+    /// The canvas's pill: 40 pt tall, at least 56 pt wide, 12 pt corners.
+    private static let pill = PlatformBadge.Metrics(
+        height: 40, minWidth: 56, padding: 12, radius: 12, tracking: 0, dash: CGSize(width: 18, height: 3)
+    )
 
     /// The platform presses in once as it is posted; not with Reduce Motion.
     private var pressTrigger: String? { reduceMotion ? nil : hero.platform }

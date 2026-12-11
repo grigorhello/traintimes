@@ -123,8 +123,6 @@ export default {
         }
       },
       platforms: (stop) => platformRelay(env).get(stop),
-      // The question's second buzz waits this long after the first (TT-245); the run's wall time, not its CPU.
-      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       now: Date.now() });
     if (sent.length) console.log(`Sent ${sent.length} alerts`);
   },

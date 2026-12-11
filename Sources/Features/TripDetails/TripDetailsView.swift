@@ -42,7 +42,7 @@ struct TripDetailsView: View {
     private static let lineGap: CGFloat = 10
     private static let firstRow: CGFloat = 56
     private static let stopRow: CGFloat = 44
-    /// A row whose time carries the struck scheduled one under it.
+    /// A row whose time carries the struck scheduled one under it, or whose name "No step-free access" (TT-275).
     private static let lateRow: CGFloat = 56
     private static let skipRow: CGFloat = 36
     private static let markerColumn: CGFloat = 20
@@ -237,20 +237,28 @@ struct TripDetailsView: View {
         .animation(reduceMotion ? TTMotion.fade : TTMotion.cross, value: details)
     }
 
-    /// Two grey 13 pt lines between the cards, nothing boxed: the accent bolt and "Express" on an express train, then the
-    /// accessible coach (every GO train; GO's feed marks every trip accessible).
+    /// Two grey 13 pt lines between the cards, nothing boxed: the accent bolt and "Express" on an express train, then GO's
+    /// bikes word (TT-275, D143), 16 pt after it; then the accessible coach (every GO train; GO's feed marks every trip
+    /// accessible). The first line goes when it has neither.
     private func facts(_ details: TripDetails) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if details.isExpress {
-                HStack(spacing: TTSpace.s2) {
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(width: Self.factGlyph, height: Self.factGlyph)
-                        .accessibilityHidden(true)
-                    Text("tag.express")
+            if details.isExpress || details.bikes != nil {
+                HStack(spacing: TTSpace.s4) {
+                    if details.isExpress {
+                        HStack(spacing: TTSpace.s2) {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .frame(width: Self.factGlyph, height: Self.factGlyph)
+                                .accessibilityHidden(true)
+                            Text("tag.express")
+                        }
+                        .foregroundStyle(TTColor.accent)
+                        .tracksInterest("trip.express")
+                    }
+                    if let bikes = details.bikes, let words = details.bikesWords {
+                        bikesFact(bikes, words: words)
+                    }
                 }
-                .foregroundStyle(TTColor.accent)
-                .tracksInterest("trip.express")
             }
             HStack(spacing: TTSpace.s2) {
                 Image(systemName: "figure.roll")
@@ -266,6 +274,31 @@ struct TripDetailsView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.85)
         .accessibilityElement(children: .combine)
+    }
+
+    /// A bicycle and "Bikes allowed", or the bicycle struck through (a 1.5 pt bar at −45°, haloed in the canvas so it cuts
+    /// the glyph) and "No bikes".
+    private func bikesFact(_ bikes: Trip.Bikes, words: String) -> some View {
+        HStack(spacing: TTSpace.s2) {
+            Image(systemName: "bicycle")
+                .resizable()
+                .scaledToFit()
+                .fontWeight(.medium)
+                .frame(width: Self.factGlyph, height: Self.factGlyph)
+                .overlay {
+                    if bikes == .notAllowed {
+                        ZStack {
+                            Capsule().fill(TTColor.canvas).frame(width: Self.factGlyph + 7, height: 4.5)
+                            Capsule().fill(TTColor.inkSecondary).frame(width: Self.factGlyph + 4, height: 1.5)
+                        }
+                        .rotationEffect(.degrees(-45))
+                    }
+                }
+                .accessibilityHidden(true)
+            Text(verbatim: words)
+        }
+        .foregroundStyle(TTColor.inkSecondary)
+        .tracksInterest("trip.bikes")
     }
 
     // MARK: Stops card
@@ -304,26 +337,36 @@ struct TripDetailsView: View {
     private func stopRow(_ stop: TripDetails.Stop, index: Int, details: TripDetails) -> some View {
         let isFirst = index == 0
         let isLast = index == details.stops.count - 1
-        let height = isFirst ? Self.firstRow : (stop.time.scheduled != nil && !details.isTrainCancelled ? Self.lateRow : Self.stopRow)
+        let isTall = stop.lacksStepFree || (stop.time.scheduled != nil && !details.isTrainCancelled)
+        let height = isFirst ? Self.firstRow : (isTall ? Self.lateRow : Self.stopRow)
         return HStack(spacing: TTSpace.s3) {
             stopMarker(stop, isFirst: isFirst, isLast: isLast)
                 .frame(width: Self.markerColumn)
                 .frame(maxHeight: .infinity)
                 .background { rail(top: !isFirst, bottom: !isLast) }
-            if isFirst, details.showsDirections {
-                HStack(spacing: TTSpace.s2) {
+            VStack(alignment: .leading, spacing: 1) {
+                if isFirst, details.showsDirections {
+                    HStack(spacing: TTSpace.s2) {
+                        stationName(stop, details: details)
+                        directionsButton
+                    }
+                } else {
                     stationName(stop, details: details)
-                    directionsButton
                 }
-            } else {
-                stationName(stop, details: details)
+                if stop.lacksStepFree {
+                    Text("trip.no_step_free")
+                        .font(TTFont.caption)
+                        .foregroundStyle(TTColor.inkSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
             }
             Spacer(minLength: TTSpace.s2)
             stopTime(stop, details: details)
         }
         .frame(height: height)
         .contentShape(Rectangle())
-        .tracksInterest(stop.time.scheduled == nil ? "trip.stop" : "trip.scheduled")
+        .tracksInterest(stop.lacksStepFree ? "trip.stepFree" : stop.time.scheduled == nil ? "trip.stop" : "trip.scheduled")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trip.stop.\(stop.id)")
     }

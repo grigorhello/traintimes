@@ -11,6 +11,9 @@ struct Station: Hashable, Sendable, Identifiable {
     var place: GeoPoint?
     /// Metres from Union along each of its lines, by line name (GTFS only, TT-200, D83): the station picker's line order.
     var distanceFromUnion: [String: Double] = [:]
+    /// GTFS `wheelchair_boarding` on a trip's stops (TT-275, D143): false shows "No step-free access" under the name on
+    /// Trip details. Nil where the feed says nothing, and on stations that only name a route.
+    var isStepFree: Bool?
 
     /// One station is one id, whatever name or lines it was loaded with, so a station from the saved route equals the
     /// same station picked in search.
@@ -53,8 +56,15 @@ struct Trip: Hashable, Sendable, Identifiable {
     /// "Platform pending" while offline (`Departure.resolve`).
     var platform: Platform
     let tags: [TrainTag]
+    /// GTFS `bikes_allowed` (TT-275, D143): GO says no bikes on its rush hour trains. Nil where the feed says nothing.
+    var bikes: Bikes?
 
     var id: TripKey { key }
+
+    enum Bikes: Hashable, Sendable {
+        case allowed
+        case notAllowed
+    }
 }
 
 /// Live evidence for one trip, as reported by the feed.

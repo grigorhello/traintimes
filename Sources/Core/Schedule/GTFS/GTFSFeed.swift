@@ -4,6 +4,10 @@ import Foundation
 /// stops and times, and the track each trip runs on (TT-171). Feed types stay inside the GTFS repository; screens read
 /// domain types (`GTFSTimetable`).
 struct GTFSFeed: Codable, Sendable, Equatable {
+    /// The stored form's version: a copy on device older than this is imported again once (`GTFSFeedStore.isDue`), in the
+    /// background while it still shows. 1: bikes per trip and step-free access per station (TT-275, D143).
+    static let currentVersion = 1
+
     struct Stop: Codable, Sendable, Equatable {
         let id: String
         let name: String
@@ -11,6 +15,9 @@ struct GTFSFeed: Codable, Sendable, Equatable {
         /// a copy imported before TT-171 until its refresh.
         var latitude: Double?
         var longitude: Double?
+        /// GTFS `wheelchair_boarding` (TT-275, D143): 1 is true, 2 false; nil when the feed says 0 or nothing, and in a
+        /// copy imported before TT-275.
+        var isStepFree: Bool?
 
         var place: GeoPoint? {
             guard let latitude, let longitude else { return nil }
@@ -42,6 +49,9 @@ struct GTFSFeed: Codable, Sendable, Equatable {
         let departures: [Int]
         /// Index into `shapes`; nil when the feed gives the trip no track (TT-171).
         var shape: Int?
+        /// GTFS `bikes_allowed` (TT-275, D143): 1 is true, 2 false (GO's rush hour trains); nil when the feed says 0 or
+        /// nothing, and in a copy imported before TT-275.
+        var bikesAllowed: Bool?
     }
 
     /// A trip's track (GTFS shapes.txt, TT-171): latitude and longitude pairs in order, simplified on import.
@@ -51,6 +61,8 @@ struct GTFSFeed: Codable, Sendable, Equatable {
         let points: [Double]
     }
 
+    /// `currentVersion` when imported; nil in a copy imported before TT-275.
+    var version: Int?
     var importedAt: Date
     var stops: [Stop]
     var lines: [Line]
@@ -110,6 +122,7 @@ extension GTFSFeed {
         var tripLines: [Int] = []
         var tripServices: [String] = []
         var tripShapes: [String] = []
+        var tripBikes: [Bool?] = []
         var tripIndex: [String: Int] = [:]
         try GTFSCSV.forEach(in: required("trips.txt")) { trip in
             guard let line = lineByRoute[trip["route_id"]], tripIndex[trip["trip_id"]] == nil else { return }
@@ -118,6 +131,7 @@ extension GTFSFeed {
             tripLines.append(line)
             tripServices.append(trip["service_id"])
             tripShapes.append(trip["shape_id"])
+            tripBikes.append(Self.yesNo(trip["bikes_allowed"]))
         }
 
         // Their stop times; stop_times.txt is mostly buses, so other rows are skipped unsplit. A stop with no time is skipped.
@@ -135,9 +149,11 @@ extension GTFSFeed {
         // Stations: a platform with a parent station counts as that station.
         var stopNames: [String: String] = [:]
         var stopPlaces: [String: (latitude: Double, longitude: Double)] = [:]
+        var stepFree: [String: Bool] = [:]
         var parents: [String: String] = [:]
         try GTFSCSV.forEach(in: required("stops.txt")) { stop in
             stopNames[stop["stop_id"]] = stop["stop_name"]
+            stepFree[stop["stop_id"]] = Self.yesNo(stop["wheelchair_boarding"])
             if let latitude = Double(stop["stop_lat"]), let longitude = Double(stop["stop_lon"]) {
                 stopPlaces[stop["stop_id"]] = (latitude, longitude)
             }
@@ -206,7 +222,10 @@ extension GTFSFeed {
                     stopIndex[id] = stops.count
                     let name = stopNames[id] ?? ""
                     let place = stopPlaces[id]
-                    stops.append(Stop(id: id, name: name.isEmpty ? id : name, latitude: place?.latitude, longitude: place?.longitude))
+                    stops.append(Stop(
+                        id: id, name: name.isEmpty ? id : name, latitude: place?.latitude, longitude: place?.longitude,
+                        isStepFree: stepFree[id]
+                    ))
                 }
                 indexes.append(stopIndex[id] ?? 0)
             }
@@ -218,12 +237,25 @@ extension GTFSFeed {
             }
             trips.append(Trip(
                 id: tripIds[index], line: tripLines[index], service: service, stops: indexes,
-                arrivals: ordered.map(\.arrival), departures: ordered.map(\.departure), shape: shapeIndex[shapeId]
+                arrivals: ordered.map(\.arrival), departures: ordered.map(\.departure), shape: shapeIndex[shapeId],
+                bikesAllowed: tripBikes[index]
             ))
         }
         guard !trips.isEmpty else { throw ImportError.noRail }
 
-        self.init(importedAt: importedAt, stops: stops, lines: lines, services: services, trips: trips, shapes: shapes)
+        self.init(
+            version: Self.currentVersion, importedAt: importedAt, stops: stops, lines: lines, services: services, trips: trips,
+            shapes: shapes
+        )
+    }
+
+    /// GTFS's three-way fields (`bikes_allowed`, `wheelchair_boarding`): "1" yes, "2" no, anything else unknown.
+    static func yesNo(_ field: String) -> Bool? {
+        switch field {
+        case "1": true
+        case "2": false
+        default: nil
+        }
     }
 
     /// "25:10:00" as 90,600 seconds; nil when empty or malformed. Hours may pass 24 and may have one digit.

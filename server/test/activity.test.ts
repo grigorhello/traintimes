@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { cardName, contentState, ECHO_MS, phaseAt, signature, type Departure } from '../src/activity.ts';
+import { cardName, contentState, phaseAt, signature, type Departure } from '../src/activity.ts';
 import { handleRequest } from '../src/api.ts';
 import { ApnsClient } from '../src/apns.ts';
 import { MAX_SENDS, monitor } from '../src/monitor.ts';
@@ -144,11 +144,8 @@ describe('the activity, at the right times', () => {
 
     // TT-231: the train has left, so the card asks "On board?", with an alert; no notification as well.
     const asked = await cycle('7:17:30', delayFeed('7:17', 4));
-    const [asking, again] = asked;
-    assert.equal(asked.length, 2, 'Sent twice, for two buzzes (TT-245)');
-    assert.deepEqual(again['content-state'], asking['content-state'], 'The same card');
-    assert.deepEqual(again.alert, asking.alert, 'With its alert again');
-    assert.ok(again.timestamp > asking.timestamp, 'A later timestamp, or iOS skips it');
+    const [asking] = asked;
+    assert.equal(asked.length, 1, 'Sent once: a second copy pops the card up again (TT-278)');
     assert.equal(apns.activityPushes.at(-1)!.token, ACTIVITY_TOKEN);
     assert.equal(asking.event, 'update');
     assert.equal(asking['content-state'].phase, 'departed', 'A phase every app build reads');
@@ -171,20 +168,15 @@ describe('the activity, at the right times', () => {
     assert.deepEqual(await cycle('7:28:00', delayFeed('7:28', 4)), [], 'Ended once');
   });
 
-  test('two buzzes (TT-245): the question goes again ECHO_MS after the cycle’s other pushes; the notification goes once', async () => {
+  test('one pop-up (TT-278): the question goes once to each card; the notification goes once', async () => {
     await setUp();
     await setUp(OTHER);
     await cycle('6:43:00');
     await report({ token: ACTIVITY_TOKEN });
     await report({ token: ACTIVITY_TOKEN }, OTHER);
-    const before = apns.activityPushes.length;
-    const waits: { ms: number; sent: number }[] = [];
-    await monitor({ db, apns, feed: async () => null, now: at('7:13:30'), wait: async (ms) => void waits.push({ ms, sent: apns.activityPushes.length - before }) });
-    assert.deepEqual(waits, [{ ms: ECHO_MS, sent: 2 }], 'One wait, after both riders’ questions');
-    const pushes = apns.activityPushes.slice(before).map((push) => (push.payload as { aps: any }).aps);
-    assert.equal(pushes.length, 4);
+    const pushes = await cycle('7:13:30');
+    assert.equal(pushes.length, 2, 'One per rider');
     assert.ok(pushes.every((aps) => aps['content-state'].asks && aps.alert?.title === 'On the 7:13 AM train?'));
-    assert.equal(pushes[2].timestamp, Math.floor((at('7:13:30') + ECHO_MS) / 1000));
 
     // No card: the notification stands in, once.
     db = memoryD1();
@@ -334,16 +326,8 @@ describe('the activity, at the right times', () => {
   });
 });
 
-describe('time to board, three buzzes (TT-247)', () => {
+describe('time to board, one buzz (TT-247, TT-278)', () => {
   const BOARD_ALERT = { title: 'Time to board the 7:13 AM train', body: '', sound: 'default' };
-
-  /** One cycle at `time` that records its waits; returns the Live Activity pushes sent, as their `aps`. */
-  async function timedCycle(time: string, feed: Feed | null = null) {
-    const before = apns.activityPushes.length;
-    const waits: number[] = [];
-    await monitor({ db, apns, feed: async () => feed, now: at(time), wait: async (ms) => void waits.push(ms) });
-    return { pushes: apns.activityPushes.slice(before).map((push) => (push.payload as { aps: any }).aps), waits };
-  }
 
   /** The 7:13's card started at T−30 by the server, with its update token in. */
   async function started() {
@@ -352,37 +336,30 @@ describe('time to board, three buzzes (TT-247)', () => {
     await report({ token: ACTIVITY_TOKEN });
   }
 
-  test('nothing places the train: at the 5 min mark, three times 1.5 s apart; Boarding now by the clock and the question come as before', async () => {
+  test('nothing places the train: at the 5 min mark, once; Boarding now by the clock and the question come as before', async () => {
     await started();
     const [six] = await cycle('7:06:30');
     assert.equal(six['content-state'].minutes, '6 min');
     assert.equal(six.alert, undefined, 'Not before the card reads 5 min');
 
-    const { pushes, waits } = await timedCycle('7:07:30');
-    assert.equal(pushes.length, 3, 'Three buzzes');
-    assert.deepEqual(waits, [ECHO_MS, ECHO_MS]);
-    for (const aps of pushes) {
-      assert.deepEqual(aps.alert, BOARD_ALERT);
-      assert.equal(aps['content-state'].minutes, '5 min');
-      assert.equal(aps['content-state'].phase, 'countingDown', 'The card itself is as before');
-    }
-    assert.deepEqual(
-      pushes.map((aps) => aps.timestamp),
-      [at('7:07:30'), at('7:07:30') + ECHO_MS, at('7:07:30') + 2 * ECHO_MS].map((ms) => Math.floor(ms / 1000)),
-      'Each later than the one before, or iOS skips it',
-    );
+    const pushes = await cycle('7:07:30');
+    assert.equal(pushes.length, 1, 'Once: a second copy pops the card up again (TT-278)');
+    const [aps] = pushes;
+    assert.deepEqual(aps.alert, BOARD_ALERT);
+    assert.equal(aps['content-state'].minutes, '5 min');
+    assert.equal(aps['content-state'].phase, 'countingDown', 'The card itself is as before');
 
     const [clock] = await cycle('7:11:30');
     assert.equal(clock['content-state'].phase, 'boarding');
     assert.equal(clock.alert, undefined, 'Boarding now by the clock is not a second time to board');
     const question = await cycle('7:13:30');
-    assert.equal(question.length, 2, '"On board?" keeps its two');
+    assert.equal(question.length, 1, '"On board?" goes once too');
     assert.equal(question[0].alert.title, 'On the 7:13 AM train?');
   });
 
   test('once: a delay that moves the train back past 5 min, and its new 5 min mark, send no alert', async () => {
     await started();
-    assert.equal((await cycle('7:07:30')).length, 3);
+    assert.equal((await cycle('7:07:30')).length, 1);
     const later = await cycle('7:08:30', delayFeed('7:08', 10));
     assert.equal(later.length, 1);
     assert.equal(later[0]['content-state'].minutes, '14 min');
@@ -415,11 +392,11 @@ describe('time to board, three buzzes (TT-247)', () => {
     assert.equal((await cycle('7:10:00'))[0].alert, undefined);
   });
 
-  test('a hold on the question (TT-242) leaves time to board its three buzzes; the question stays silent', async () => {
+  test('a hold on the question (TT-242) leaves time to board its buzz; the question stays silent', async () => {
     await started();
     await report({ token: ACTIVITY_TOKEN, holds: true });
     const board = await cycle('7:07:30');
-    assert.equal(board.length, 3);
+    assert.equal(board.length, 1);
     assert.deepEqual(board[0].alert, BOARD_ALERT);
     const question = await cycle('7:13:30');
     assert.equal(question.length, 1);

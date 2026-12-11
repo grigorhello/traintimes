@@ -22,16 +22,13 @@ import {
   type SentKind,
 } from './alerts.ts';
 import {
-  ASK_BUZZES,
   asksIn,
   askTitle,
-  BOARD_BUZZES,
   BOARDED,
   boardedIn,
   BOARDING_RADIUS_M,
   contentState,
   DEPART_LEAD_MS,
-  ECHO_MS,
   endPayload,
   hasSighting,
   holdEnds,
@@ -64,8 +61,8 @@ import type { ApnsEnvironment } from './apns.ts';
  * APNs calls per cycle. The Free plan allows 50 outside requests per run, and the Cache API's calls share that quota
  * with fetch(). Reading something through a relay costs 3 at worst (the cache's match, the call to GO, the cache's
  * put): TripUpdates 3, the train positions 3 and BOARD_STATIONS station boards 3 each (TT-233), Union's 4 with its
- * departures list (TT-245), make 13, which leaves 37 for APNs; 35 keeps 2 spare. The question's second buzz (TT-245)
- * counts here too. The rest are decided again the next minute. On Workers Paid (10,000 per run) this can be raised.
+ * departures list (TT-245), make 13, which leaves 37 for APNs; 35 keeps 2 spare. The rest are decided again the next
+ * minute. On Workers Paid (10,000 per run) this can be raised.
  */
 export const MAX_SENDS = 35;
 
@@ -218,8 +215,6 @@ export interface MonitorDeps {
    * Left out, no train boards by its position and the card's pill is the dash.
    */
   platforms?: (stop: string) => Promise<PlatformBoard | null>;
-  /** Waits before the question's second buzz (TT-245); left out, it goes right after the cycle's other pushes. */
-  wait?: (ms: number) => Promise<void>;
   now: number;
 }
 
@@ -261,15 +256,10 @@ const trainKey = (watch: Watch) => `${watch.date}|${watch.tripId}|${watch.rule.o
 const watchKey = (watch: Watch) => `${watch.date}|${watch.tripId}|${watch.rule.origin_id}|${watch.rule.destination_id}`;
 
 /** Runs one cycle and returns the notifications APNs accepted, for logs and tests. */
-export async function monitor({ db, apns, feed: loadFeed, positions: loadPositions, platforms: loadPlatforms, wait, now }: MonitorDeps): Promise<Push[]> {
+export async function monitor({ db, apns, feed: loadFeed, positions: loadPositions, platforms: loadPlatforms, now }: MonitorDeps): Promise<Push[]> {
   const sent: Push[] = [];
   const gone = new Set<string>();
   let sends = 0;
-  /**
-   * The alerting updates sent this cycle, sent again once the cycle is through (`echo`): the question `ASK_BUZZES` times in
-   * all (TT-245), time to board `BOARD_BUZZES` times (TT-247). `payload` makes the same update with a later timestamp.
-   */
-  const echoes: { push: Omit<LiveActivityPush, 'payload'>; payload: (at: number) => object; buzzes: number }[] = [];
 
   async function deliver(rule: RuleRow, push: Omit<Push, 'token' | 'environment'>): Promise<PushResult> {
     if (gone.has(rule.installation_id)) return 'failed';
@@ -432,29 +422,7 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
       await upsertWatch(db, rule.installation_id, key, date, watch, previous, version + 1);
     }
   }
-  await echo();
   return sent;
-
-  /**
-   * The question's second buzz (TT-245, D122; Grigor wanted "On board?" to vibrate twice) and time to board's second and
-   * third (TT-247, D124): iOS vibrates once for each Live Activity update that carries an alert, and nothing sets its
-   * pattern, so every update that went with its alert this cycle goes again ECHO_MS later, and time to board once more
-   * ECHO_MS after that: the same card with the same alert and a later timestamp (iOS skips an update whose timestamp is
-   * not newer). The cycle's other pushes go first, then one wait for all per round, so the gap is ECHO_MS at least. Never
-   * for a silent question, and not for the notification that stands in for a card. Counted in MAX_SENDS.
-   */
-  async function echo() {
-    for (let round = 1; echoes.some((again) => again.buzzes > round); round++) {
-      await wait?.(ECHO_MS);
-      const at = now + round * ECHO_MS;
-      for (const again of echoes) {
-        if (again.buzzes <= round) continue;
-        if (sends >= MAX_SENDS) return;
-        sends++;
-        await apns.sendLiveActivity({ ...again.push, payload: again.payload(at) }, at);
-      }
-    }
-  }
 
   /**
    * Cards nobody watches (TT-240, D118): a Live Activity the server can reach (it has the card's token, and `shown` says
@@ -723,14 +691,8 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
     const quiet = silent || asksIn(activity.shown);
     const payload = updatePayload(train, state, now, rule.time_format, quiet, boards);
     const result = await apns.sendLiveActivity({ token: activity.token, environment: rule.environment, payload, expiration }, now);
-    // The question with its alert goes twice, for two buzzes (TT-245), and time to board three times (TT-247): the rest
-    // once the cycle is through.
-    if (result === 'sent' && payload.aps.alert !== undefined) {
-      const buzzes = state.asks ? ASK_BUZZES : BOARD_BUZZES;
-      const time = rule.time_format;
-      echoes.push({ push: { token: activity.token, environment: rule.environment, expiration }, payload: (at) => updatePayload(train, state, at, time, quiet, boards), buzzes });
-      if (!state.asks) console.log('Time to board: a card buzzed');
-    }
+    // Each alert goes once (TT-278, D146): a second copy would pop the card up again, not only buzz.
+    if (result === 'sent' && payload.aps.alert !== undefined && !state.asks) console.log('Time to board: a card buzzed');
     if (result === 'unregistered' || result === 'badToken') {
       // The rider swiped it away, or it ended: nothing more to send.
       await setActivity({ ...activity, version: activity.version + 1 }, { state: 'ended' });

@@ -17,12 +17,14 @@
 // min, left at its time. The pill carries the platform the station's board posts, planned or posted, from the window's
 // start (TT-245, D122: before it, only while the train stood there), and the dash while it posts none or was not read.
 //
-// Two buzzes (TT-245, D122): the update that asks with its alert goes twice, ECHO_MS apart (`echo` in `src/monitor.ts`).
+// Time to board (TT-247, D124): the update that first turns the card into "time to board" (`isBoardTime`: boarding, or 5 min
+// or less on its minutes, whichever comes first) carries an alert. Once per train: the stored signature keeps a mark
+// (`BOARDED`, `boardedIn`) once the card has buzzed for it, or was first seen inside it.
 //
-// Three buzzes for time to board (TT-247, D124): the update that first turns the card into "time to board" (`isBoardTime`:
-// boarding, or 5 min or less on its minutes, whichever comes first) carries an alert and goes three times, ECHO_MS apart.
-// Once per train: the stored signature keeps a mark (`BOARDED`, `boardedIn`) once the card has buzzed for it, or was first
-// seen inside it.
+// One pop-up per alert (TT-278, D146): iOS shows the card again (the Lock Screen lights up, the island opens) for every
+// update that carries an alert, and a push cannot pick its own vibration, so time to board and the question each go once,
+// one buzz each. TT-245 sent the question twice and TT-247 time to board three times; Grigor wanted the buzzes, not the
+// pop-ups.
 
 import { DELAY_MIN } from './alerts.ts';
 import { duration, format, strings } from './copy.ts';
@@ -35,12 +37,6 @@ export const WINDOW_MS = 30 * MINUTE;
 export const BOARDING_MS = 2 * MINUTE;
 /** The question after departure stays this long at most, then the activity ends (TT-231, `LiveDeparture.askFor`). */
 export const ASK_MS = 10 * MINUTE;
-/** The question's second alert follows the first by this much, so the phone vibrates twice (TT-245, D122). */
-export const ECHO_MS = 1_500;
-/** The question's alert goes this many times, for two buzzes (TT-245, D122). */
-export const ASK_BUZZES = 2;
-/** Time to board's alert goes this many times, ECHO_MS apart, for three buzzes, so it never feels like the question (TT-247). */
-export const BOARD_BUZZES = 3;
 /** Time to board comes at the latest when the card's minutes read this (TT-247, D124): "5 min". */
 export const BOARD_MINUTES = 5;
 /** A train this close to the station's place stands at it (`BoardingRule.radius`, TT-233). */
@@ -381,9 +377,9 @@ export function startPayload(departure: Departure, attributes: Attributes, state
 /**
  * `event: update`: the minutes, the delay or the phase changed. The question's update carries an alert (TT-231): the Lock
  * Screen lights up, the phone buzzes, and the island opens on it; "On the 4:29 PM train?" names the train as its
- * notification does. The cycle sends it twice for two buzzes (TT-245). Not when `silent`: the app was in front as the
+ * notification does. Not when `silent`: the app was in front as the
  * train left, where Schedule asks. `boards`: the update that turns the card into time to board carries "Time to board
- * the 4:29 PM train", and the cycle sends it three times (TT-247).
+ * the 4:29 PM train" (TT-247). Each goes once: every alerting update pops the card up again (TT-278, D146).
  */
 export function updatePayload(departure: Departure, state: ContentState, now: number, timeFormat: TimeFormat = '12h', silent = false, boards = false) {
   const aps: Record<string, unknown> = { timestamp: seconds(now), event: 'update', 'content-state': state, 'stale-date': seconds(staleDate(departure)) };

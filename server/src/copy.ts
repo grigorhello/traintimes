@@ -22,7 +22,7 @@ export const strings = {
   // The departure question (TT-231, D110).
   'depart.ask.line': '%@ departed',
   'depart.ask.notif': 'On the %@ train?',
-  // Time to board, three buzzes (TT-247, D124).
+  // Time to board (TT-247, D124), one buzz since TT-278 (D146).
   'depart.board.notif': 'Time to board the %@ train',
   // The card's line names the station, also while boarding, and "Boarding" stands over the pill then (TT-272, D140).
   'depart.fromLine': '%1$@ from %2$@',

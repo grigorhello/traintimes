@@ -56,7 +56,6 @@ struct MyTrainButton: View {
         // Warms the haptic engine on touch-down, so Rail joint's first beat is not late (TT-214).
         .buttonStyle(WarmsHapticsPressStyle())
         .frame(height: Self.addHeight)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(control.state == .add ? Text("trip.my_trains.add") : Text("trip.my_trains.in"))
         .accessibilityValue(Text(verbatim: control.value))
         .accessibilityIdentifier("trip.myTrains")

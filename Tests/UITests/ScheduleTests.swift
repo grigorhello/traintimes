@@ -87,7 +87,7 @@ final class ScheduleTests: XCTestCase {
     @MainActor
     func testTapCardOpensTripDetails() {
         let app = XCUIApplication.onFixtures()
-        // No alert left on the 7:32 AM train: with one, the sheet opens alert-first with no bar (TT-254).
+        // No alert left on the 7:32 AM train.
         app.launchArguments += LaunchArguments.fixtureRoute + LaunchArguments.noAlerts
         app.launch()
 
@@ -99,8 +99,8 @@ final class ScheduleTests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 15), "The card opens Trip details")
         let last = app.descendants(matching: .any).matching(identifier: "trip.stop.UN").firstMatch
         XCTAssertTrue(last.waitForExistence(timeout: 15), "The trip lists Union")
-        let alert = app.buttons["trip.alert"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 15), "The alert bar shows")
+        let alert = app.buttons["trip.myTrains"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 15), "My trains shows at the foot")
         XCTAssertTrue(app.buttons["trip.directions"].exists, "Directions to Oakville GO before the train leaves (TT-188)")
 
         // The whole list is reachable: scroll to the last stop, which then sits above the floating button (TT-163).

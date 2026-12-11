@@ -3,9 +3,9 @@ import SwiftUI
 import XCTest
 @testable import TrainTimes
 
-/// Before departure against boards 2 and 4 of the Live view canvas (TT-205, D93), light and dark: the demo train's Trip
-/// details with the hero card over the folded trip, pending (5:01 PM), with Platform 7 (5:03), 3 min late (5:07) and
-/// boarding (5:14). Glass is drawn as its solid fallback, and the motion is off (the pill still).
+/// Before departure (TT-205, D93; the top card of the Trip details canvas since TT-274, D142), light and dark: the demo
+/// train's Trip details, pending (5:01 PM), with Platform 7 (5:03), 3 min late (5:07, the scheduled time struck) and its
+/// last 2 min (5:14). Glass is drawn as its solid fallback, and the motion is off (the pill still).
 final class DepartureSnapshotTests: XCTestCase {
     @MainActor func testPendingLight() async { snap(await sheet(at: DepartureRig.time(17, 1)), .light) }
     @MainActor func testPendingDark() async { snap(await sheet(at: DepartureRig.time(17, 1)), .dark) }
@@ -13,11 +13,11 @@ final class DepartureSnapshotTests: XCTestCase {
     @MainActor func testPlatformDark() async { snap(await announced(), .dark) }
     @MainActor func testDelayedLight() async { snap(await sheet(at: DepartureRig.time(17, 7)), .light) }
     @MainActor func testDelayedDark() async { snap(await sheet(at: DepartureRig.time(17, 7)), .dark) }
-    @MainActor func testBoardingLight() async { snap(await sheet(at: DepartureRig.time(17, 14)), .light) }
-    @MainActor func testBoardingDark() async { snap(await sheet(at: DepartureRig.time(17, 14)), .dark) }
+    @MainActor func testLastMinutesLight() async { snap(await sheet(at: DepartureRig.time(17, 14)), .light) }
+    @MainActor func testLastMinutesDark() async { snap(await sheet(at: DepartureRig.time(17, 14)), .dark) }
     /// Union's paired platform in the hero (TT-245, D122): on time "12/13", and late and Express, the widest row.
-    @MainActor func testUnionPairLight() throws { snap(try unionPairs(), .light) }
-    @MainActor func testUnionPairDark() throws { snap(try unionPairs(), .dark) }
+    @MainActor func testUnionPairLight() { snap(unionPairs(), .light) }
+    @MainActor func testUnionPairDark() { snap(unionPairs(), .dark) }
 
     @MainActor
     private func sheet(at time: Date) async -> some View {
@@ -35,10 +35,10 @@ final class DepartureSnapshotTests: XCTestCase {
 
     /// The 5:13 PM train from Union with Platform 12/13, counting down 9 min before, on time and 3 min late on an express.
     @MainActor
-    private func unionPairs() throws -> some View {
+    private func unionPairs() -> some View {
         let day = DepartureRig.day
         let scheduled = DepartureRig.time(17, 13)
-        func hero(delay: Int, express: Bool) throws -> DepartureHero {
+        func hero(delay: Int, express: Bool) -> DepartureHero {
             let expected = scheduled.addingTimeInterval(TimeInterval(delay * 60))
             let train = Departure(
                 trip: Trip(
@@ -50,13 +50,13 @@ final class DepartureSnapshotTests: XCTestCase {
                 expectedDeparture: expected,
                 expectedArrival: expected.addingTimeInterval(30 * 60)
             )
-            return try XCTUnwrap(DepartureHero(
+            return DepartureHero(
                 train, now: expected.addingTimeInterval(-9 * 60), showsCountdown: true, pillPulses: false,
                 formatter: TimeFormatter(format: .twelveHour)
-            ))
+            )
         }
-        let onTime = try hero(delay: 0, express: false)
-        let late = try hero(delay: 3, express: true)
+        let onTime = hero(delay: 0, express: false)
+        let late = hero(delay: 3, express: true)
         return VStack(spacing: TTSpace.s4) {
             DepartureHeroCard(hero: onTime)
             DepartureHeroCard(hero: late)

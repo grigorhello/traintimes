@@ -25,7 +25,7 @@ final class AlertBellTests: XCTestCase {
         XCTAssertEqual(bell.label, "Alert for 7:32 AM train")
 
         bell.tap()
-        XCTAssertTrue(app.staticTexts["Alert on · 7:32 AM"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["In My trains · 7:32 AM"].waitForExistence(timeout: 30))
         XCTAssertTrue(wait(for: bell, label: "Alert on for 7:32 AM train"))
         let repeatButton = app.buttons["alert.capsule.action"]
         XCTAssertTrue(repeatButton.waitForExistence(timeout: 15))
@@ -44,7 +44,7 @@ final class AlertBellTests: XCTestCase {
         XCTAssertTrue(wait(for: bell, label: "Alert on for 7:32 AM train"))
 
         bell.tap()
-        XCTAssertTrue(app.staticTexts["Alert off · 7:32 AM, all days"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Removed · 7:32 AM, all days"].waitForExistence(timeout: 30))
         XCTAssertTrue(wait(for: bell, label: "Alert for 7:32 AM train"))
         XCTAssertEqual(app.buttons["alert.capsule.action"].label, "Undo")
     }
@@ -68,7 +68,7 @@ final class AlertBellTests: XCTestCase {
             allow.tap()
         }
         XCTAssertTrue(wait(for: bell, label: "Alert on for 7:32 AM train"))
-        XCTAssertTrue(app.staticTexts["Alert on · 7:32 AM"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["In My trains · 7:32 AM"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "sheet.alertSetup").firstMatch.exists, "no sheet of ours")
     }
 

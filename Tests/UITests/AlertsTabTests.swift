@@ -106,7 +106,7 @@ final class AlertsTabTests: XCTestCase {
         let warning = app.descendants(matching: .any).matching(identifier: "alerts.notificationsOff").firstMatch
         XCTAssertTrue(warning.waitForExistence(timeout: 15))
         XCTAssertTrue(warning.staticTexts["Notifications are off"].exists)
-        XCTAssertTrue(warning.staticTexts["1 alert can’t reach you."].exists)
+        XCTAssertTrue(warning.staticTexts["1 train can’t notify you."].exists)
         XCTAssertTrue(app.buttons["alerts.turnOnInSettings"].exists)
         let item = app.descendants(matching: .any).matching(identifier: "alerts.rule.LW-0732-20261105").firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 15))

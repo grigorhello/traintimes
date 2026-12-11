@@ -481,7 +481,7 @@ final class AlertsViewModel {
         rules.permission == .off && switchedOnCount > 0
     }
 
-    /// The Alerts tab card's one line: "3 alerts can’t reach you."; "1 alert can’t reach you."
+    /// The My trains tab card's one line: "3 trains can’t notify you."; "1 train can’t notify you." (TT-274)
     static func offLine(count: Int) -> String {
         count == 1 ? String(localized: "alerts.off.line") : String(format: String(localized: "alerts.off.line_plural"), count)
     }

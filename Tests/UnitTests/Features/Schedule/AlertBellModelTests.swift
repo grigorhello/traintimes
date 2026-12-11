@@ -414,7 +414,7 @@ final class AlertBellModelTests: XCTestCase {
     }
 
     /// Trip details' Remove alert opened from Schedule (TT-254): the alert goes at once with Drop and `alert_removed`
-    /// `trip_details`, Schedule says "Alert removed · Undo", and Undo (Tap) puts it back with its id, days and switch.
+    /// `trip_details`, Schedule says "Removed from My trains · Undo", and Undo (Tap) puts it back with its id, days and switch.
     func testRemoveFromTripDetailsShowsAlertRemovedAndUndoPutsItBack() async throws {
         let analytics = RecordingAnalytics.install()
         defer { Analytics.tracker = nil }
@@ -429,7 +429,7 @@ final class AlertBellModelTests: XCTestCase {
         bells.remove(rule, trip: trip, route: route)
         XCTAssertTrue(rules.rules.isEmpty)
         XCTAssertEqual(bells.capsule?.kind, .removed)
-        XCTAssertEqual(bells.capsule?.words(TimeFormatter(format: .twelveHour), today: trip.key.serviceDay), "Alert removed")
+        XCTAssertEqual(bells.capsule?.words(TimeFormatter(format: .twelveHour), today: trip.key.serviceDay), "Removed from My trains")
         XCTAssertEqual(bells.capsule?.actionKey, "button.undo")
         XCTAssertEqual(haptics.played.last, .drop)
         XCTAssertEqual(analytics.events.last, AnalyticsEvent.alertRemoved(source: .tripDetails))
@@ -577,14 +577,14 @@ final class AlertBellModelTests: XCTestCase {
         func words(_ kind: AlertBellModel.Capsule.Kind, _ trip: Trip, repeats: [Int] = []) -> String {
             AlertBellModel.Capsule(id: 1, kind: kind, trip: trip, route: route, repeats: repeats).words(formatter, today: today)
         }
-        XCTAssertEqual(words(.on, trip), "Alert on · 7:32 AM")
-        XCTAssertEqual(words(.on, saturday), "Alert on · Sat 7:32 AM", "a train on another day names the day")
-        XCTAssertEqual(words(.on, trip, repeats: [1, 2, 3, 4, 5]), "Alert on · 7:32 AM, Mon to Fri")
-        XCTAssertEqual(words(.off, trip), "Alert off · 7:32 AM")
-        XCTAssertEqual(words(.off, trip, repeats: [1, 2, 3, 4, 5]), "Alert off · 7:32 AM, all days")
-        XCTAssertEqual(words(.failed(.turnOn), trip), "Couldn’t turn alert on")
+        XCTAssertEqual(words(.on, trip), "In My trains · 7:32 AM")
+        XCTAssertEqual(words(.on, saturday), "In My trains · Sat 7:32 AM", "a train on another day names the day")
+        XCTAssertEqual(words(.on, trip, repeats: [1, 2, 3, 4, 5]), "In My trains · 7:32 AM, Mon to Fri")
+        XCTAssertEqual(words(.off, trip), "Removed · 7:32 AM")
+        XCTAssertEqual(words(.off, trip, repeats: [1, 2, 3, 4, 5]), "Removed · 7:32 AM, all days")
+        XCTAssertEqual(words(.failed(.turnOn), trip), "Couldn’t add the train")
         XCTAssertEqual(words(.failed(.changeDays), trip), "Couldn’t change days")
-        XCTAssertEqual(words(.failed(.turnOff), trip), "Couldn’t turn alert off")
+        XCTAssertEqual(words(.failed(.turnOff), trip), "Couldn’t remove the train")
         XCTAssertEqual(words(.notificationsOff, trip), "Notifications are off")
         XCTAssertEqual(words(.notificationsOn, trip), "Notifications are on")
     }

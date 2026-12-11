@@ -371,9 +371,15 @@ final class TripDetailsViewModel {
         guard let line = route.line?.id,
               let between = GONetwork.stationsBetween(stops.map(\.id), onLine: line) else { return [] }
         return between.enumerated().compactMap { index, stations in
-            stations.isEmpty ? nil : TripDetails.Skip(after: index, words: TripDetails.skipWords(stations.count))
+            // Lakeshore West forks past Aldershot: no train passes Hamilton GO Centre without ending there, and its own
+            // trains never pass West Harbour (the ride sorts these out by its track; this page has none).
+            let ends = [stops[index].id, stops[index + 1].id]
+            let passed = stations.filter { $0.id != Self.hamiltonCentre && !($0.id == "WR" && ends.contains(Self.hamiltonCentre)) }
+            return passed.isEmpty ? nil : TripDetails.Skip(after: index, words: TripDetails.skipWords(passed.count))
         }
     }
+
+    private static let hamiltonCentre = "HA"
 
     // MARK: My trains (TT-274, D142)
 

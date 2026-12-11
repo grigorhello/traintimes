@@ -368,7 +368,16 @@ extension AnalyticsEvent {
         Self("trip_stops_toggled", ["open": .bool(open), "stops": .int(stops)])
     }
 
-    static let directionsOpened = Self("directions_opened")
+    /// Directions opened a maps app (TT-188; `app` and `asked` since TT-276, D144): `asked`, "Open directions in" showed
+    /// first.
+    static func directionsOpened(app: MapsApp, asked: Bool) -> Self {
+        Self("directions_opened", ["app": .string(app.rawValue), "asked": .bool(asked)])
+    }
+
+    /// A maps app chosen in "Open directions in" (TT-276, D144), after a Directions tap or on Settings › Maps app.
+    static func mapsAppChosen(_ app: MapsApp, source: MapsChoiceSource) -> Self {
+        Self("maps_app_chosen", ["app": .string(app.rawValue), "source": .string(source.rawValue)])
+    }
 
     /// A tap on a widget opened the app (TT-183; the Lock Screen sizes, TT-184): which widget, what it opened (`trip` Trip
     /// details, `route` Schedule, `alerts` the Alerts tab) and the widget's Show (`mode`: `my_trains` or `route`, TT-257).

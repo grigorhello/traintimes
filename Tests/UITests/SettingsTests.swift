@@ -90,6 +90,8 @@ final class SettingsTests: XCTestCase {
         let notifications = app.buttons["settings.notifications"]
         XCTAssertTrue(notifications.exists)
         XCTAssertTrue(notifications.label.contains("Off"))
+        // The simulator has Apple Maps alone, so there is no Maps app row (TT-276, D144).
+        XCTAssertFalse(app.buttons["settings.mapsApp"].exists)
 
         app.swipeUp()
         XCTAssertTrue(app.buttons["settings.privacy"].waitForExistence(timeout: 15))

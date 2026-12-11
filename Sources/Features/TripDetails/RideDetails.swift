@@ -48,6 +48,9 @@ struct RideDetails: Equatable {
         /// A station the train passes without stopping (TT-232, D111): a disabled row with a hollow ring and no time, never
         /// the next stop. `isDone` once the train has passed it.
         var isSkipped = false
+        /// The timetable's time, struck under the expected one, on a stop ahead of a late train (`isLate`, TT-277, D145), as
+        /// the page's station rows show it (D142); nil on time, on passed and skipped rows, and where both read the same.
+        var scheduled: String? = nil
     }
 
     let moment: Moment
@@ -64,13 +67,17 @@ struct RideDetails: Equatable {
     /// The arrival wish that takes "Now"'s place 5 s after the train reached your stop (TT-223, D103): it replaces the
     /// number, it adds no line (D87).
     let wish: ArrivalWish?
-    /// "5 min late" when the train is 1 min or more late; nil on time and at your stop.
+    /// "5 min late" when the train is 1 min or more late, drawn as the page's status line (TT-277, D145); nil on time and
+    /// at your stop.
     let late: String?
     /// Every station from where you got on to your stop: the ride's stops, and between them the stations the train passes
     /// without stopping (`Stop.isSkipped`, TT-232).
     let stops: [Stop]
     /// The Schedule card's express tag: the bolt rides beside the train, and the rail sits 10 pt further in for it.
     let isExpress: Bool
+    /// The accent bolt after the minutes on an express (TT-277, D145, as on the page's top card): not once "Now" or the
+    /// arrival wish takes the number's place, nor under the wrong train warning, which takes the hero's.
+    var showsBolt: Bool { isExpress && !isComplete && wrongTrain == nil }
     /// The rail as drawn: every row while there are seven at most (TT-271, D139); longer, the boarding stop, the stops
     /// passed before the last one folded into one short dotted row, the last stop passed, the next two, the ones between
     /// them and your stop folded, and your stop. Your stop's row always fits on the screen, however long the trip (review
@@ -202,16 +209,21 @@ extension RideDetails {
         var built: [Stop] = []
         for (index, stop) in stops.enumerated() {
             let shows = index > passed || (isComplete && index == last)
+            let time = shows ? formatter.time(times.time(at: index)) : nil
+            let stopIsLate = isLate && index > passed
+            // A late stop ahead keeps the timetable's time, struck under the expected one (TT-277, D145).
+            let scheduled = stopIsLate ? formatter.time(times.scheduled(at: index)) : nil
             built.append(Stop(
                 id: stop.station.id,
                 index: rowOfStop[index],
                 name: Self.shortName(stop.station.name),
-                time: shows ? formatter.time(times.time(at: index)) : nil,
+                time: time,
                 isFirst: index == 0,
                 isYours: index == last,
                 isDone: index <= passed,
                 isNext: !isComplete && index == passed + 1,
-                isLate: isLate && index > passed
+                isLate: stopIsLate,
+                scheduled: scheduled == time ? nil : scheduled
             ))
             guard index < last else { continue }
             for skipped in between[index] {

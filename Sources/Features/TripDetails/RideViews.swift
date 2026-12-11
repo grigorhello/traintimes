@@ -20,6 +20,7 @@ struct RideContent: View {
     var stopsOpen = false
 
     @Environment(\.playsRideMotion) private var playsMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var hasRisen = false
 
@@ -59,6 +60,8 @@ struct RideContent: View {
         }
         // The train line leaving or coming back moves the warning and the rail on the same spring.
         .animation(playsMotion ? TTMotion.card : nil, value: ride.wrongTrain != nil)
+        // The late line coming or going moves the rail on its cross-fade (TT-277, D145).
+        .animation(playsMotion ? (reduceMotion ? TTMotion.fade : TTMotion.cross) : nil, value: ride.late != nil)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             hasRisen = true
@@ -142,6 +145,10 @@ struct RideTrainLine: View {
 /// The hero card: a 26 pt kicker naming your stop over the 64 pt minutes to it, and "5 min late" under them when late. Ink
 /// until your stop is next, then the accent; arriving and at your stop tint the card and press it in. A new kicker rises
 /// 10 pt as it fades in; the number changes in place.
+///
+/// As on Trip details' top card (TT-277, D145, boards 14 to 16): "5 min late" is the page's status line, an 8 pt dot and the
+/// words at 17 pt medium in the delay ink, cross-fading in and out on `TTMotion.cross` as the delay starts or ends; on an
+/// express the accent bolt sits 8 pt after the minutes, the page's 30 pt bolt grown with the number.
 struct RideHero: View {
     let ride: RideDetails
     var wishes: ArrivalWishes?
@@ -149,6 +156,12 @@ struct RideHero: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.playsRideMotion) private var playsMotion
+
+    /// The page's 30 pt bolt beside its 56 pt number, grown with the ride's 64 pt one.
+    private static let bolt: CGFloat = 34
+    private static let lateDot: CGFloat = 8
+    /// The status line's look: the delay ink and a filled dot. The words are the ride's own, `RideDetails.late`.
+    private static let lateLook = TripStatus.delayed(minutes: 1)
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: TTRadius.xl)
@@ -168,32 +181,39 @@ struct RideHero: View {
                     ArrivalWishLine(wish: wish, wishes: wishes)
                         .transition(wishTransition(insertion: true))
                 } else {
-                    Text(ride.countdown)
-                        .font(TTFont.rideMinutes)
-                        .tracking(-2)
-                        .monospacedDigit()
-                        .foregroundStyle(ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .padding(.leading, -2)
-                        .contentTransition(.numericText(countsDown: true))
-                        .tracksInterest("ride.minutes")
-                        .transition(wishTransition(insertion: false))
+                    HStack(alignment: .center, spacing: TTSpace.s2) {
+                        Text(ride.countdown)
+                            .font(TTFont.rideMinutes)
+                            .tracking(-2)
+                            .monospacedDigit()
+                            .foregroundStyle(ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .padding(.leading, -2)
+                            .contentTransition(.numericText(countsDown: true))
+                            .tracksInterest("ride.minutes")
+                        if ride.showsBolt {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: Self.bolt, weight: .semibold))
+                                .foregroundStyle(TTColor.accent)
+                                .accessibilityLabel(Text("tag.express"))
+                                .transition(.opacity)
+                        }
+                    }
+                    .transition(wishTransition(insertion: false))
                 }
             }
             .frame(height: 68)
             .frame(maxWidth: .infinity, alignment: .leading)
             .animation(playsMotion && !reduceMotion ? RideMotion.wishIn : nil, value: ride.wish)
             if let late = ride.late {
-                Text(late)
-                    .font(TTFont.headline)
-                    .tracking(-0.4)
-                    .monospacedDigit()
-                    .foregroundStyle(TTColor.delayInk)
-                    .lineLimit(1)
-                    .padding(.top, 2)
+                StatusLine(status: Self.lateLook, text: late, font: TTFont.rideStatus, dot: Self.lateDot)
+                    .padding(.top, TTSpace.s2)
+                    .transition(.opacity)
             }
         }
+        // The late line comes and goes on the page's cross-fade (a fade with Reduce Motion), nothing in snapshots.
+        .animation(lateAnimation, value: ride.late != nil)
         .animation(playsMotion && !reduceMotion ? RideMotion.rise : nil, value: ride.kicker)
         .animation(.easeOut(duration: 0.15), value: ride.countdown)
         .animation(RideMotion.tint, value: ride.isClose)
@@ -259,6 +279,12 @@ struct RideHero: View {
         return insertion
             ? .asymmetric(insertion: roll.animation(RideMotion.wishIn), removal: .opacity)
             : .asymmetric(insertion: .opacity, removal: roll.animation(RideMotion.wishOut))
+    }
+
+    /// The late line's and a late stop's struck time's cross-fade (TT-277, D145).
+    private var lateAnimation: Animation? {
+        guard playsMotion else { return nil }
+        return reduceMotion ? TTMotion.fade : TTMotion.cross
     }
 
     /// Arriving and at your stop each press the card in once; not with Reduce Motion.
@@ -339,6 +365,9 @@ private struct WishRoll: ViewModifier {
 }
 
 // MARK: Stop list
+
+/// The stop card's space, where the late rows' frames and the interest tap meet (TT-277).
+private let rideStopsSpace = "ride.stops"
 
 /// The rail's geometry (TT-224): where each drawn row sits, and where the train is on it. Pure, so the train's place is
 /// unit tested.
@@ -436,6 +465,8 @@ struct RideStopList: View {
     /// The rider tapped the folded rail open (TT-271, D139).
     @State private var isOpen: Bool
     @State private var isPressed = false
+    /// Where the rows with a struck time are on the card, by stop id (TT-277).
+    @State private var lateRows: [String: CGRect] = [:]
 
     init(ride: RideDetails, screen: RideScreen? = nil, startsOpen: Bool = false) {
         self.ride = ride
@@ -464,12 +495,25 @@ struct RideStopList: View {
                     .accessibilityIdentifier("trip.ride.stops")
             } else {
                 card(rows: rows, position: position)
-                    .tracksInterest("ride.stops")
             }
         }
+        .coordinateSpace(.named(rideStopsSpace))
+        // Interest taps (TT-209) on the card itself: a gesture on a row inside the long rail's button would take the tap
+        // from it, so it would neither open nor press.
+        .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(rideStopsSpace)).onEnded { countInterest(at: $0.location) })
         .animation(trainAnimation(position), value: position)
         .animation(reduceMotion ? nil : RideMotion.glide, value: rows)
         .onChange(of: position) { _, new in held = new }
+    }
+
+    /// A tap on a row with a struck time is `ride.scheduled` (TT-277, as the page's `trip.scheduled`); anywhere else on a
+    /// rail that does not fold, `ride.stops`. The long rail's own tap is `ride_stops_toggled`.
+    private func countInterest(at location: CGPoint) {
+        if lateRows.values.contains(where: { $0.contains(location) }) {
+            InterestTracker.tap("ride.scheduled")
+        } else if !ride.folds {
+            InterestTracker.tap("ride.stops")
+        }
     }
 
     /// Open or fold the long rail: Tick and `ride_stops_toggled` first, then the rows glide.
@@ -518,6 +562,12 @@ struct RideStopList: View {
     private var inset: CGFloat { ride.isExpress ? Self.expressInset : 0 }
 
     private var animates: Bool { playsMotion && !reduceMotion }
+
+    /// A late stop's struck time cross-fades in and out as the delay starts or ends (TT-277, D145), as the hero's late line.
+    private var lateAnimation: Animation? {
+        guard playsMotion else { return nil }
+        return reduceMotion ? TTMotion.fade : TTMotion.cross
+    }
 
     /// A row folding away or unfolding fades quickly, so the rows sliding past it never show through it.
     private static let rowTransition = AnyTransition.opacity.animation(.easeOut(duration: 0.15))
@@ -633,11 +683,25 @@ struct RideStopList: View {
                     .foregroundStyle(colour)
                 Spacer(minLength: TTSpace.s2)
                 if let time = stop.time {
-                    Text(time)
-                        .monospacedDigit()
-                        .foregroundStyle(timeColour)
-                        // A passed stop's time goes at once, so it never slides over the next row's time as the list folds.
-                        .transition(Self.rowTransition)
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(time)
+                            .monospacedDigit()
+                            .foregroundStyle(timeColour)
+                        // Late, the timetable's time struck under the expected one, as on the page's rows (TT-277, D145).
+                        if let scheduled = stop.scheduled {
+                            Text(scheduled)
+                                .font(TTFont.caption)
+                                .monospacedDigit()
+                                .strikethrough()
+                                .foregroundStyle(stop.isYours ? TTColor.inkSecondary : TTColor.inkTertiary)
+                                .transition(.opacity)
+                        }
+                    }
+                    .lineLimit(1)
+                    .fixedSize()
+                    .animation(lateAnimation, value: stop.scheduled != nil)
+                    // A passed stop's time goes at once, so it never slides over the next row's time as the list folds.
+                    .transition(Self.rowTransition)
                 }
             }
             // A passing stop's name and time fade to the passed style as its dot pops.
@@ -645,6 +709,11 @@ struct RideStopList: View {
         }
         .font(isBold ? TTFont.headline : TTFont.body)
         .frame(height: Self.row)
+        // A row with a struck time is where a tap counts as `ride.scheduled` (`countInterest(at:)`).
+        .onGeometryChange(for: CGRect?.self) { [isLate = stop.scheduled != nil] proxy in
+            isLate ? proxy.frame(in: .named(rideStopsSpace)) : nil
+        } action: { lateRows[stop.id] = $0 }
+        .onDisappear { lateRows[stop.id] = nil }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("trip.ride.stop.\(stop.id)")
     }

@@ -203,6 +203,40 @@ final class RideDetailsTests: XCTestCase {
         XCTAssertEqual(ride.late, "5 min late")
         XCTAssertEqual(ride.stops.map(\.time), [nil, nil, nil, nil, "5:41 PM", "5:48 PM"])
         XCTAssertEqual(ride.stops.map(\.isLate), [false, false, false, false, true, true])
+        // The timetable's times, struck under the expected ones, on the stops ahead only (TT-277, D145).
+        XCTAssertEqual(ride.stops.map(\.scheduled), [nil, nil, nil, nil, "5:36 PM", "5:43 PM"])
+    }
+
+    func testStandingAtAStationLateOnlyTheStopsAheadCarryTheStruckTime() throws {
+        let state = RideState(
+            phase: .atStation, currentStop: station("LO"), nextStop: station("PO"), stopsLeft: 2, minutesToYourStop: 17,
+            expectedArrival: t(17, 48), source: .trainFeed, lastUpdate: t(17, 30)
+        )
+        let ride = try XCTUnwrap(RideDetails(plan: plan(), state: state, now: t(17, 31), formatter: formatter))
+        XCTAssertEqual(ride.late, "5 min late")
+        XCTAssertEqual(ride.stops.map(\.scheduled), [nil, nil, nil, nil, "5:36 PM", "5:43 PM"], "Not on Long Branch, where it stands")
+    }
+
+    func testAtYourStopLateNothingIsStruck() throws {
+        let state = RideState(
+            phase: .atYourStop, currentStop: station("CL"), nextStop: nil, stopsLeft: 0, minutesToYourStop: 0,
+            expectedArrival: t(17, 48), source: .trainFeed, lastUpdate: t(17, 48)
+        )
+        let ride = try XCTUnwrap(RideDetails(plan: plan(), state: state, now: t(17, 48, 10), formatter: formatter))
+        XCTAssertNil(ride.late)
+        XCTAssertEqual(ride.stops.last?.time, "5:48 PM")
+        XCTAssertEqual(ride.stops.map(\.scheduled), [nil, nil, nil, nil, nil, nil])
+    }
+
+    func testTheStruckTimeIsLeftOutWhereBothTimesReadTheSame() throws {
+        // 40 s late rounds to "1 min late", yet 5:43:40 PM still reads 5:43 PM.
+        let state = RideState(
+            phase: .riding, currentStop: nil, nextStop: station("PO"), stopsLeft: 2, minutesToYourStop: 12,
+            expectedArrival: t(17, 43, 40), source: .trainFeed, lastUpdate: t(17, 30)
+        )
+        let ride = try XCTUnwrap(RideDetails(plan: plan(), state: state, now: t(17, 32), formatter: formatter))
+        XCTAssertEqual(ride.late, "1 min late")
+        XCTAssertEqual(ride.stops.map(\.scheduled), [nil, nil, nil, nil, nil, nil])
     }
 
     func testUnderAMinuteLateIsOnTime() throws {
@@ -213,6 +247,7 @@ final class RideDetailsTests: XCTestCase {
         let ride = try XCTUnwrap(RideDetails(plan: plan(), state: state, now: t(17, 32), formatter: formatter))
         XCTAssertNil(ride.late)
         XCTAssertFalse(ride.stops.contains(where: \.isLate))
+        XCTAssertFalse(ride.stops.contains { $0.scheduled != nil })
     }
 
     func testOnTheTimetableTheScreenIsTheSame() throws {

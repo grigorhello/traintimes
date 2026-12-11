@@ -114,6 +114,7 @@ was tapped.
 | `trip.stop` | A stop row in Trip details |
 | `ride.minutes` | The ride screen's minutes to your stop |
 | `ride.stops` | The ride screen's stop rail, on a ride of seven rows or fewer (nothing folded); a longer ride's card opens on a tap and sends `ride_stops_toggled` instead (TT-271) |
+| `ride.scheduled` | A row of the ride screen's stop rail whose struck scheduled time shows, on a late train (TT-277); on a ride that does not fold it is counted instead of `ride.stops` |
 | `note.<key>` | A Settings note, by its string key: `note.settings.testing.footnote`, `note.haptics.footnote` (the notes on the main view and the Automatic card went with TT-262, D134) |
 | `about.tagline`, `about.version` | Retired in TT-262 (D134): the About page is gone |
 

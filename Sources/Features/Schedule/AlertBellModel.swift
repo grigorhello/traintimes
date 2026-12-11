@@ -53,6 +53,15 @@ final class AlertBellModel {
             case turnOff
         }
 
+        /// The action's feel (TT-279, D147): Undo and Try again play the bell's own feels when they land; Repeat, Turn on
+        /// and Cancel tap.
+        var actionFeel: HapticMoment? {
+            switch kind {
+            case .off, .removed, .failed: nil
+            case .on, .notificationsOff, .notificationsOn, .newTrain: .press
+            }
+        }
+
         /// A new capsule has a new id.
         let id: Int
         let kind: Kind
@@ -83,8 +92,6 @@ final class AlertBellModel {
     private(set) var capsule: Capsule?
     /// Counts alerts turned on.
     private(set) var enabledCount = 0
-    /// Counts day tiles lit in the panel, for the selection haptic.
-    private(set) var dayOnCount = 0
     /// Counts refusals (notifications off, or a save that failed) (TT-190).
     private(set) var refusedCount = 0
     /// The train whose bell asked iOS, while the dialog is up (TT-190).
@@ -308,15 +315,16 @@ final class AlertBellModel {
         want(days, ruleID: rule.id, trip: trip, route: route)
     }
 
-    /// A day tile: lit or not at once, then saved by itself. No day lit makes it an alert for the panel's train alone.
+    /// A day tile: lit or not at once with Tick, on or off (TT-279, D147: every tap answers), then saved by itself. No day
+    /// lit makes it an alert for the panel's train alone.
     func toggleDay(_ day: Int) {
         guard var capsule, var days = capsule.panelDays, let trip = capsule.trip, let route = capsule.route,
               let ruleID = panelRuleID else { return }
+        haptics.play(.day)
         if let index = days.firstIndex(of: day) {
             days.remove(at: index)
         } else {
             days = (days + [day]).sorted()
-            dayOnCount += 1
         }
         capsule.panelDays = days
         self.capsule = capsule

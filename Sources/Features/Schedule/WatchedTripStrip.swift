@@ -51,7 +51,10 @@ struct WatchedTripStripView: View {
         .background(TTColor.accentSoft, in: RoundedRectangle(cornerRadius: TTRadius.lg, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: TTRadius.lg, style: .continuous))
         .offset(x: dragOffset)
-        .onTapGesture(perform: onOpen)
+        .onTapGesture {
+            TTHaptics.shared.play(.press)
+            onOpen()
+        }
         .gesture(
             DragGesture(minimumDistance: TTSpace.s5)
                 .onChanged { dragOffset = $0.translation.width }

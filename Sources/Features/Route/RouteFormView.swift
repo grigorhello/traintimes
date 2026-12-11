@@ -45,7 +45,8 @@ struct RouteFormView: View {
                         .foregroundStyle(TTColor.cancelInk)
                         .accessibilityIdentifier("route.sameStation")
                 }
-                Button {
+                // Silent at the tap: Rail joint answers as the first trains land (`HapticMoment.firstTrains`, D100).
+                Button(feel: nil) {
                     Task { if let route = await viewModel.route() { onShowTrains(route) } }
                 } label: {
                     Text("button.show_trains").frame(maxWidth: .infinity)

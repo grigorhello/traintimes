@@ -492,6 +492,10 @@
 "haptics.moment.introGotIt.detail" = "Tap";
 "haptics.moment.mapsChosen" = "Maps app chosen";
 "haptics.moment.mapsChosen.detail" = "Tick";
+"haptics.moment.press" = "Any other button";
+"haptics.moment.press.detail" = "Tap";
+"haptics.moment.choice" = "An option picked";
+"haptics.moment.choice.detail" = "Tick";
 "haptics.bell" = "Bell on";
 "haptics.bell.fast" = "Fast save";
 "haptics.bell.slow" = "Slow save";

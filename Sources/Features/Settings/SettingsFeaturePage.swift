@@ -183,7 +183,8 @@ struct SettingsFeaturePage: View {
     /// Widgets: "Got it" closes the page (Tap), over "Change what a widget shows with Edit Widget."
     private var gotItControls: some View {
         VStack(spacing: TTSpace.s3) {
-            Button {
+            // `gotIt()` taps (`HapticMoment.introGotIt`).
+            Button(feel: nil) {
                 viewModel.gotIt()
                 session.gotIt()
                 dismiss()
@@ -207,7 +208,8 @@ struct SettingsFeaturePage: View {
                 .frame(minHeight: SettingsMetrics.rowHeight)
                 .accessibilityIdentifier("settings.autoRideClosed")
             }
-            Button {
+            // `turn(_:on:)` plays Rail joint, Tap or Warning.
+            Button(feel: nil) {
                 guard !busy else { return }
                 busy = true
                 let turnsOn = !isOn

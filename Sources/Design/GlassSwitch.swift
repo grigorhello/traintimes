@@ -59,7 +59,8 @@ struct GlassSwitch<Value: Hashable>: View {
 
     private func segment(_ option: Option) -> some View {
         let isSelected = option.value == selection
-        return Button {
+        // Its own Click as the thumb arrives (`SwitchClick`).
+        return Button(feel: nil) {
             SwitchClick.tapped(from: selection, to: option.value, haptics: TTHaptics.shared)
             selection = option.value
         } label: {

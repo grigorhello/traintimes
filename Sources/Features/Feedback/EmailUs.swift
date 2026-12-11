@@ -9,7 +9,7 @@ struct EmailUsButton<Label: View>: View {
     @State private var showsCopied = false
 
     var body: some View {
-        Button {
+        Button(feel: .press) {
             openURL(FeedbackViewModel.mailURL) { accepted in
                 guard !accepted else { return }
                 UIPasteboard.general.string = FeedbackViewModel.supportEmail
@@ -19,7 +19,7 @@ struct EmailUsButton<Label: View>: View {
             label()
         }
         .alert(Text("feedback.copied.title"), isPresented: $showsCopied) {
-            Button("feedback.ok", role: .cancel) {}
+            Button(feel: .press, role: .cancel) {} label: { Text("feedback.ok") }
         } message: {
             Text("feedback.copied.body")
         }

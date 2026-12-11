@@ -458,7 +458,8 @@ struct TripDetailsView: View {
     /// "3 more stops" with a chevron, or "Hide stops" with it turned up: a tap opens or folds the list (Tick,
     /// `trip_stops_toggled`) on `TTMotion.grow`. A skipped stretch inside the fold puts its bolt on this row.
     private func foldRow(words: String, isOpen: Bool, hasSkip: Bool, stops: Int) -> some View {
-        Button {
+        // `stopsToggled` ticks.
+        Button(feel: nil) {
             let open = !isOpen
             viewModel.stopsToggled(open: open, stops: stops)
             withAnimation(reduceMotion ? TTMotion.fade : TTMotion.grow) { opensStops = open }
@@ -491,7 +492,7 @@ struct TripDetailsView: View {
 
     /// Directions to the departure station (TT-188, D64): a 32 pt accent-tinted round button 8 pt after its name, no word.
     private var directionsButton: some View {
-        Button { viewModel.openDirections() } label: {
+        Button(feel: .press) { viewModel.openDirections() } label: {
             Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
                 .font(.system(size: Self.directionsGlyph, weight: .semibold))
                 .foregroundStyle(TTColor.accent)
@@ -621,7 +622,7 @@ struct TripDetailsView: View {
             glyph: capsule.kind.glyph,
             words: capsule.words(formatter, today: today),
             action: capsule.actionKey.map { key in
-                AlertCapsuleView.Action(title: LocalizedStringKey(key)) {
+                AlertCapsuleView.Action(title: LocalizedStringKey(key), feel: capsule.actionFeel) {
                     switch capsule.kind {
                     case .failed:
                         Task { await bells.tryAgain() }
@@ -661,7 +662,8 @@ struct TripDetailsView: View {
             if let control {
                 MyTrainBell(control: control, shakes: viewModel.bellShakes) { tapMyTrains(control, form: .bell) }
             }
-            Button {
+            // Rail joint when the ride starts (`startRide`); a tap that first opens the location sheet taps.
+            Button(feel: viewModel.needsLocationIntro ? .press : nil) {
                 if viewModel.needsLocationIntro {
                     showsIntro = true
                 } else {
@@ -699,7 +701,8 @@ struct TripDetailsView: View {
     /// and closes the sheet (TT-221: always). Not on it (TT-243, D120) stands in End ride's place, in the same text, for a
     /// ride's first 10 min after it started by itself: the ride ends and that train is left alone today.
     private func rideButton(_ ride: RideDetails) -> some View {
-        Button {
+        // `endRide` and `notOnIt` tap.
+        Button(feel: nil) {
             // Done says how the arrival wish left before the sheet's closing does (TT-223).
             if ride.wish != nil { viewModel.onBoard?.wishes.closed(.done) }
             closingRide = ride

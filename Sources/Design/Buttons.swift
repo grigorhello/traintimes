@@ -92,17 +92,26 @@ struct IconButton: View {
     let systemName: String
     let label: Text
     var isSelected = false
+    /// The tap's feel (TT-279, D147); nil only when the action plays its own.
+    var feel: HapticMoment? = .press
     let action: () -> Void
 
-    init(systemName: String, label: LocalizedStringKey, isSelected: Bool = false, action: @escaping () -> Void) {
-        self.init(systemName: systemName, label: Text(label), isSelected: isSelected, action: action)
+    init(
+        systemName: String, label: LocalizedStringKey, isSelected: Bool = false, feel: HapticMoment? = .press,
+        action: @escaping () -> Void
+    ) {
+        self.init(systemName: systemName, label: Text(label), isSelected: isSelected, feel: feel, action: action)
     }
 
     /// A label formatted from `Localizable.strings`, such as "Alert for 7:32 AM train".
-    init(systemName: String, label: Text, isSelected: Bool = false, action: @escaping () -> Void) {
+    init(
+        systemName: String, label: Text, isSelected: Bool = false, feel: HapticMoment? = .press,
+        action: @escaping () -> Void
+    ) {
         self.systemName = systemName
         self.label = label
         self.isSelected = isSelected
+        self.feel = feel
         self.action = action
     }
 
@@ -118,7 +127,7 @@ struct IconButton: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button(feel: feel, action: action) {
             Image(systemName: systemName)
                 .font(.system(size: glyph))
                 .foregroundStyle(!isEnabled ? TTColor.inkTertiary : systemName.hasSuffix(".fill") || isSelected ? TTColor.accent : TTColor.inkSecondary)
@@ -138,10 +147,12 @@ struct GlassIconButton: View {
     let systemName: String
     let label: LocalizedStringKey
     var tint: Color = TTColor.accent
+    /// The tap's feel (TT-279, D147): Close and Back tap too; nil only when the action plays its own.
+    var feel: HapticMoment? = .press
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button(feel: feel, action: action) {
             glyph
                 .frame(width: TTSize.targetMin, height: TTSize.targetMin)
                 .ttGlass(in: Circle())

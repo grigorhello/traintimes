@@ -455,9 +455,9 @@ struct DepartureCardView: View {
     private var look: DeparturePlay.Card { pose ?? .rest(departed: card.looksDeparted) }
 
     var body: some View {
-        // A button, so the card sinks while held and a scroll that starts on it does not press it (TT-214). No haptic:
-        // opening Trip details is navigation.
-        Button(action: onOpen) { cardFace }
+        // A button, so the card sinks while held and a scroll that starts on it does not press it (TT-214). It taps as it
+        // opens Trip details (TT-279, D147: every button answers the finger).
+        Button(feel: .press, action: onOpen) { cardFace }
             .buttonStyle(CardPressStyle(isPressed: $isPressed))
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)

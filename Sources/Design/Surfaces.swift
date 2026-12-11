@@ -149,7 +149,7 @@ struct Toast: View {
                 .foregroundStyle(TTColor.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let actionTitle {
-                Button(action: action) {
+                Button(feel: .press, action: action) {
                     Text(actionTitle).font(TTFont.headline)
                 }
                 .buttonStyle(.ttText)
@@ -173,28 +173,31 @@ struct EmptyStateCard: View {
     var actionTitle: Text?
     /// The action as the primary pill ("Add alert" on the Alerts tab, TT-143) rather than accent text.
     var isPrimaryAction = false
+    /// The action's feel (TT-279, D147); nil when the action plays its own ("Show Monday" ticks as a day tap).
+    var feel: HapticMoment? = .press
     var action: () -> Void = {}
 
     init(
         systemImage: String, title: LocalizedStringKey, message: LocalizedStringKey, actionTitle: LocalizedStringKey? = nil,
-        isPrimaryAction: Bool = false, action: @escaping () -> Void = {}
+        isPrimaryAction: Bool = false, feel: HapticMoment? = .press, action: @escaping () -> Void = {}
     ) {
         self.init(
             systemImage: systemImage, title: Text(title), message: Text(message), actionTitle: actionTitle.map { Text($0) },
-            isPrimaryAction: isPrimaryAction, action: action
+            isPrimaryAction: isPrimaryAction, feel: feel, action: action
         )
     }
 
     /// Copy already formatted from `Localizable.strings`, such as "No direct trains on Sunday".
     init(
         systemImage: String, title: Text, message: Text, actionTitle: Text? = nil, isPrimaryAction: Bool = false,
-        action: @escaping () -> Void = {}
+        feel: HapticMoment? = .press, action: @escaping () -> Void = {}
     ) {
         self.systemImage = systemImage
         self.title = title
         self.message = message
         self.actionTitle = actionTitle
         self.isPrimaryAction = isPrimaryAction
+        self.feel = feel
         self.action = action
     }
 
@@ -208,12 +211,12 @@ struct EmptyStateCard: View {
                 title.font(TTFont.headline).foregroundStyle(TTColor.ink)
                 message.font(TTFont.subhead).foregroundStyle(TTColor.inkSecondary)
                 if let actionTitle, isPrimaryAction {
-                    Button(action: action) { actionTitle }
+                    Button(feel: feel, action: action) { actionTitle }
                         .buttonStyle(.ttPrimary)
                         .padding(.top, TTSpace.s2)
                         .accessibilityIdentifier("emptyState.action")
                 } else if let actionTitle {
-                    Button(action: action) { actionTitle }
+                    Button(feel: feel, action: action) { actionTitle }
                         .buttonStyle(.ttText)
                         .accessibilityIdentifier("emptyState.action")
                 }

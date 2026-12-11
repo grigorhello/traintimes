@@ -5,6 +5,7 @@ import SwiftUI
 /// at the height of its content; nothing staggers inside. Three sizes: 48, 17 and 15 pt, plus the 13 pt attribution.
 struct WeatherSheetView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openURL) private var openURL
     let sheet: WeatherSheet
     /// Apple's mark and legal link; nil until loaded (the text stands in for the mark).
     var credit: WeatherCredit?
@@ -124,11 +125,13 @@ struct WeatherSheetView: View {
             }
             Text(verbatim: "·")
                 .foregroundStyle(TTColor.inkSecondary)
-            Link(destination: (credit ?? .fixture).legal) {
+            // A button rather than a `Link`, so it taps like every other (TT-279, D147).
+            Button(feel: .press) { openURL((credit ?? .fixture).legal) } label: {
                 Text("weather.attribution.legal")
                     .underline()
                     .foregroundStyle(TTColor.inkSecondary)
             }
+            .buttonStyle(.plain)
             .accessibilityIdentifier("weather.attribution")
         }
         .font(TTFont.footnote)

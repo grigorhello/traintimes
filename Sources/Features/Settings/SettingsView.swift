@@ -35,7 +35,7 @@ struct SettingsView: View {
                     switch page {
                     case let .feature(feature, source):
                         SettingsFeaturePage(viewModel: viewModel, session: FeatureIntroSession(feature: feature, source: source))
-                    case .testing: SettingsTestingPage(viewModel: viewModel)
+                    case .testing: SettingsTestingPage(viewModel: viewModel, openHaptics: { path.append(SettingsPage.haptics) })
                     case .haptics: SettingsHapticsPage()
                     }
                 }
@@ -159,7 +159,8 @@ struct SettingsMainPage: View {
     /// it changes, and the chevron.
     private func featureRow(_ feature: IntroFeature) -> some View {
         let state = viewModel.state(of: feature)
-        return Button { open(.feature(feature, .row)) } label: {
+        // `open` taps as a feature's page opens (`HapticMoment.introOpen`).
+        return Button(feel: nil) { open(.feature(feature, .row)) } label: {
             SettingsRow(title: feature.nameKey) {
                 SettingsValue(text: Text(verbatim: state.word))
                     .contentTransition(.opacity)
@@ -176,7 +177,7 @@ struct SettingsMainPage: View {
     /// A dot and a word: green On, red Off, grey Off (never asked); empty until the permission is read. A tap asks iOS
     /// while the app never has, and otherwise opens the app's page in iOS Settings.
     private var notificationsRow: some View {
-        Button { Task { await viewModel.notificationsTapped() } } label: {
+        Button(feel: .press) { Task { await viewModel.notificationsTapped() } } label: {
             SettingsRow(title: "settings.notifications") {
                 HStack(spacing: 6) {
                     if let dot = viewModel.notificationDot {
@@ -201,7 +202,7 @@ struct SettingsMainPage: View {
     /// The maps app Directions opens (TT-276, D144; Trip details canvas board 12): its name, or "Not chosen". A tap asks
     /// "Open directions in" again.
     private var mapsAppRow: some View {
-        Button { viewModel.mapsAppTapped() } label: {
+        Button(feel: .press) { viewModel.mapsAppTapped() } label: {
             SettingsRow(title: "settings.maps_app") {
                 SettingsValue(text: Text(verbatim: viewModel.mapsAppValue))
                     .contentTransition(.opacity)
@@ -224,7 +225,7 @@ struct SettingsMainPage: View {
 
     /// The feedback sheet (TT-202, D85); its "Email us instead" is the way to mail.
     private var feedbackRow: some View {
-        Button {
+        Button(feel: .press) {
             feedbackNudge?.sheetOpened(from: .settings)
             showsFeedback = true
         } label: {
@@ -272,7 +273,7 @@ struct SettingsMainPage: View {
     }
 
     private func footLink(_ title: LocalizedStringKey, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button(feel: .press, action: action) {
             Text(title)
                 .font(TTFont.badge)
                 .foregroundStyle(TTColor.inkSecondary)
@@ -288,7 +289,7 @@ struct SettingsMainPage: View {
         let active = viewModel.isTestingActive
         let outline = RoundedRectangle(cornerRadius: TTRadius.xl, style: .continuous)
         return VStack(spacing: TTSpace.s2) {
-            Button { open(.testing) } label: {
+            Button(feel: .press) { open(.testing) } label: {
                 SettingsRow(title: "settings.testing") {
                     HStack(spacing: 6) {
                         if active { Circle().fill(TTColor.delayInk).frame(width: 8, height: 8) }

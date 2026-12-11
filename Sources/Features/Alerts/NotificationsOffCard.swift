@@ -32,7 +32,7 @@ struct NotificationsOffCard: View {
                 Spacer(minLength: 0)
             }
             .padding(TTSpace.s4)
-            Button(action: onTurnOn) {
+            Button(feel: .press, action: onTurnOn) {
                 Text("settings.notifications.turn_on_ios").frame(maxWidth: .infinity)
             }
             .buttonStyle(.ttGlassPrimary)

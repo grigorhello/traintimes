@@ -33,6 +33,9 @@ struct AlertBellButton: View {
     var weight: Font.Weight = .regular
     /// Draws every face in this colour, half strength while waiting: white inside Trip details' accent button (TT-192).
     var tint: Color?
+    /// The tap's feel: nil, as the bell's model plays the bell's feels (D95); Trip details' saved bell, which only opens
+    /// the My train sheet, taps (TT-279, D147).
+    var feel: HapticMoment?
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
@@ -47,7 +50,7 @@ struct AlertBellButton: View {
 
     init(
         face: BellFace, shakes: Int = 0, label: Text, glyph: CGFloat, target: CGFloat, weight: Font.Weight = .regular,
-        tint: Color? = nil, action: @escaping () -> Void
+        tint: Color? = nil, feel: HapticMoment? = nil, action: @escaping () -> Void
     ) {
         self.face = face
         self.shakes = shakes
@@ -56,6 +59,7 @@ struct AlertBellButton: View {
         self.target = target
         self.weight = weight
         self.tint = tint
+        self.feel = feel
         self.action = action
         _shown = State(initialValue: face)
         _wanted = State(initialValue: face)
@@ -63,7 +67,7 @@ struct AlertBellButton: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button(feel: feel, action: action) {
             Image(systemName: symbol)
                 .font(.system(size: glyph, weight: weight))
                 .foregroundStyle(faceTint)

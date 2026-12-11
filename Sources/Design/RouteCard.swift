@@ -167,7 +167,8 @@ struct RouteCard: View {
     private func cornerButton(pose: SwapMotion.Pose) -> some View {
         let isEnabled = showsClose || canSwap
         let label: LocalizedStringKey = showsClose ? "button.cancel" : "route.swap"
-        return Button {
+        // The X taps; Swap taps in its model as the names reach their rows (`HapticMoment.swap`).
+        return Button(feel: showsClose ? .press : nil) {
             if let picking {
                 picking.onCancel()
             } else if let onClose {
@@ -311,7 +312,7 @@ struct RouteCard: View {
             .frame(maxWidth: .infinity, minHeight: Self.rowHeight, maxHeight: Self.rowHeight, alignment: .leading)
         } else {
             let field: LocalizedStringKey = stop == .from ? "route.from" : "route.to"
-            Button { onTap(stop) } label: {
+            Button(feel: .press) { onTap(stop) } label: {
                 name(station, placeholder: placeholder, pose: pose)
                     .modifier(NameCrossfade(isOn: reduceMotion, key: station))
                     .contentShape(Rectangle())

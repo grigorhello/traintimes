@@ -45,13 +45,13 @@ struct ButtonsGallery: View {
     var body: some View {
         GalleryPage {
             HStack {
-                Button("button.add_alert") {}.buttonStyle(.ttPrimary)
-                Button("button.repeat") {}.buttonStyle(.ttSecondary)
+                Button(feel: .press) {} label: { Text("button.add_alert") }.buttonStyle(.ttPrimary)
+                Button(feel: .press) {} label: { Text("button.repeat") }.buttonStyle(.ttSecondary)
             }
-            Button("button.open_settings") {}.buttonStyle(.ttText)
+            Button(feel: .press) {} label: { Text("button.open_settings") }.buttonStyle(.ttText)
             HStack {
-                Button("button.show_trains") {}.buttonStyle(.ttPrimary)
-                Button("button.show_trains") {}.buttonStyle(.ttPrimary).disabled(true)
+                Button(feel: .press) {} label: { Text("button.show_trains") }.buttonStyle(.ttPrimary)
+                Button(feel: .press) {} label: { Text("button.show_trains") }.buttonStyle(.ttPrimary).disabled(true)
             }
             HStack(spacing: TTSpace.s2) {
                 IconButton(systemName: "bell", label: "button.add_alert") {}

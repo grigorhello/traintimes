@@ -7,6 +7,8 @@ import SwiftUI
 /// `MockTime` behave as before.
 struct SettingsTestingPage: View {
     @Bindable var viewModel: SettingsViewModel
+    /// Pushes the Haptics page.
+    var openHaptics: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.timeFormatter) private var formatter
     @Environment(\.feedbackNudge) private var feedbackNudge
@@ -51,7 +53,7 @@ struct SettingsTestingPage: View {
     /// "Reset" appears once anything is on, with a small spring.
     private var resetButton: some View {
         let active = viewModel.isTestingActive
-        return Button { viewModel.resetTesting() } label: { Text("settings.testing.reset") }
+        return Button(feel: .press) { viewModel.resetTesting() } label: { Text("settings.testing.reset") }
             .buttonStyle(.ttText)
             .opacity(active ? 1 : 0)
             .scaleEffect(active ? 1 : 0.9)
@@ -72,7 +74,7 @@ struct SettingsTestingPage: View {
     /// Haptics (TT-214): the page where every feel can be tried on the phone.
     private var hapticsCard: some View {
         SettingsCard {
-            NavigationLink(value: SettingsPage.haptics) {
+            Button(feel: .press, action: openHaptics) {
                 SettingsRow(title: "haptics.title") { SettingsChevron() }
             }
             .buttonStyle(SettingsRowButtonStyle())
@@ -87,7 +89,7 @@ struct SettingsTestingPage: View {
     /// is still, also in builds where it would not play by itself.
     private var feedbackNudgeCard: some View {
         SettingsCard {
-            Button {
+            Button(feel: .press) {
                 feedbackNudge?.playOnNextStill()
                 nudgeQueued = true
             } label: {
@@ -322,7 +324,7 @@ struct SettingsTestingPage: View {
     /// First-turn intro (TT-265, D135): the next turn by itself brings Nearest station first's sheet again, seen or not.
     private var firstTurnIntroCard: some View {
         SettingsCard {
-            Button {
+            Button(feel: .press) {
                 viewModel.showFirstTurnIntroNext()
                 introQueued = true
             } label: {
@@ -440,7 +442,7 @@ struct SettingsTestingPage: View {
     private var presetsRow: some View {
         HStack(spacing: TTSpace.s2) {
             ForEach(MockTimePreset.allCases, id: \.self) { preset in
-                Button { viewModel.chooseMockTime(preset) } label: {
+                Button(feel: .choice) { viewModel.chooseMockTime(preset) } label: {
                     Text(LocalizedStringKey(preset.titleKey))
                         .font(TTFont.badge)
                         .foregroundStyle(TTColor.accent)

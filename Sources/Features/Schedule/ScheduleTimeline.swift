@@ -613,7 +613,7 @@ struct DepartureCardView: View {
                     // "12:47 PM" may shrink a little across, never to fit the 38 pt row: a 34 pt line is taller than the
                     // row. Beside a struck "12:32 PM" it gives way first, so the struck time and the bell keep their room.
                     .minimumScaleFactor(Self.timeMinimumScale)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(TimeLineHeight(shrinks: card.scheduledTime != nil))
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { timeWidth = $0 }
                     .scaleEffect(look.timeScale, anchor: .leading)
                     .cardInterest("schedule.card.time") { interestFrames[$0] = $1 }
@@ -773,6 +773,21 @@ struct DepartureCardView: View {
 
 /// The card's own coordinate space, where its time line's centre is the layout anchor.
 private let cardSpace = "departureCard"
+
+/// The big time's height. On most cards its own line, which overhangs the 38 pt row. Beside a struck time (TT-273, D141) a
+/// concrete 48 pt, taller than the line, so `minimumScaleFactor` shrinks it across: with the height left open, "12:41 PM"
+/// on the next train was cut to "12:41 P…" instead of shrinking.
+private struct TimeLineHeight: ViewModifier {
+    let shrinks: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if shrinks {
+            content.frame(height: 48)
+        } else {
+            content.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
 
 private extension View {
     /// Reports this element's frame on the card, where the card's tap counts it as interest (TT-209).

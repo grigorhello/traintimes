@@ -81,6 +81,12 @@ final class SettingsViewModel {
     private let openSettings: @MainActor (URL) -> Void
     /// The placed widgets (TT-263): WidgetKit in the app, none in fixture runs; nil (previews, most tests) never reads.
     private let placedWidgets: (any PlacedWidgetsProviding)?
+    /// The maps apps on the iPhone (TT-276, D144): Settings › Maps app shows with two or more.
+    private let installedMaps: any InstalledMapsReading
+    /// Read when Settings is made and each time it appears or the app comes back, so an app installed or deleted counts.
+    private(set) var mapsApps: [MapsApp]
+    /// "Open directions in" shows over Settings, from the Maps app row.
+    var asksMaps = false
     /// How many widgets are placed, on the Home Screen, the Lock Screen and in StandBy: Widgets' row, badge and resting
     /// rule. nil until the first read; a read WidgetKit could not answer keeps the last count.
     var placedCount: Int?
@@ -111,6 +117,7 @@ final class SettingsViewModel {
         liveActivitiesEnabled: @escaping @MainActor () -> Bool = { true },
         defaults: UserDefaults = .standard,
         placedWidgets: (any PlacedWidgetsProviding)? = nil,
+        installedMaps: any InstalledMapsReading = SystemInstalledMaps(),
         openSettings: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0, options: [:], completionHandler: nil) }
     ) {
         self.haptics = haptics
@@ -133,6 +140,8 @@ final class SettingsViewModel {
         self.liveActivitiesEnabled = liveActivitiesEnabled
         self.defaults = defaults
         self.placedWidgets = placedWidgets
+        self.installedMaps = installedMaps
+        mapsApps = installedMaps.apps
         self.openSettings = openSettings
         storedDemoPlace = defaults.string(forKey: DemoPlace.key).flatMap { $0.isEmpty ? nil : $0 }
     }
@@ -237,6 +246,38 @@ final class SettingsViewModel {
         } else {
             open(.iosNotifications)
         }
+    }
+
+    // MARK: Maps app (TT-276, D144)
+
+    /// The Maps app row, between Notifications and Send feedback, only while the iPhone has two or more maps apps.
+    var showsMapsApp: Bool { mapsApps.count >= 2 }
+
+    /// The row's value: the kept app while it is still on the iPhone, else "Not chosen" (Directions then asks).
+    var mapsAppValue: String {
+        guard let app = settings.mapsApp, mapsApps.contains(app) else {
+            return String(localized: "settings.maps_app.not_chosen")
+        }
+        return app.name
+    }
+
+    /// Reads the maps apps on the iPhone again.
+    func refreshMaps() {
+        mapsApps = installedMaps.apps
+    }
+
+    /// The row's tap: "Open directions in", as Directions asks it.
+    func mapsAppTapped() {
+        refreshMaps()
+        asksMaps = true
+    }
+
+    /// An app picked in the dialog: kept for Directions, with a Tick.
+    func chooseMaps(_ app: MapsApp) {
+        asksMaps = false
+        settings.mapsApp = app
+        haptics.play(.mapsChosen)
+        Analytics.track(.mapsAppChosen(app, source: .settings))
     }
 
     /// Opens one of Settings' links outside the app and counts it (`settings_link_opened`).

@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-/// The Testing switches, stored on device (TT-105). One instance, owned by the root view, which puts `timeFormatter` in the
-/// environment. Times follow the iPhone's 12 or 24-hour setting: the Time format choice went with TT-262 (D134). The app
-/// follows the iOS appearance (D84).
+/// The Testing switches and the maps app Directions opens (TT-276), stored on device (TT-105). One instance, owned by the
+/// root view, which puts `timeFormatter` in the environment. Times follow the iPhone's 12 or 24-hour setting: the Time
+/// format choice went with TT-262 (D134). The app follows the iOS appearance (D84).
 @Observable @MainActor
 final class AppSettings {
     /// Where Time format was stored until TT-262; a stored 12h or 24h choice is dropped at launch.
@@ -52,6 +52,11 @@ final class AppSettings {
 
     static let demoWrongTrainKey = "settings.demoWrongTrain"
 
+    /// The maps app Directions opens (TT-276, D144), chosen in the dialog or on Settings › Maps app; nil until chosen.
+    var mapsApp: MapsApp? {
+        didSet { defaults.set(mapsApp?.rawValue, forKey: MapsApp.key) }
+    }
+
     /// The one formatter (D17), following the iPhone's 12 or 24-hour setting.
     var timeFormatter: TimeFormatter { TimeFormatter(format: .device) }
 
@@ -67,5 +72,6 @@ final class AppSettings {
         mockTime = MockTime.read(from: defaults)
         demoWeather = defaults.string(forKey: DemoWeather.key) == "on"
         demoWrongTrain = defaults.string(forKey: Self.demoWrongTrainKey) == "on"
+        mapsApp = defaults.string(forKey: MapsApp.key).flatMap(MapsApp.init(rawValue:))
     }
 }

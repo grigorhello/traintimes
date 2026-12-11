@@ -87,6 +87,7 @@ enum TTFont {
     static let rideMinutes = Font.system(size: 64, weight: .bold)                             // the minutes to your stop on the ride screen (TT-204, D87)
     static let rideKicker = Font.system(size: 26, weight: .semibold)                          // "Clarkson in" over them
     static let rideWish = Font.system(size: 32, weight: .bold)                                // the arrival wish in "Now"'s place (TT-223, D103)
+    static let rideStatus = Font.system(size: 17, weight: .medium)                            // "5 min late" under them, the page's status line (TT-277, D145)
     static let question   = Font.system(size: 20, weight: .bold)                              // "On the train to Clarkson?" (TT-175, TT-205)
     static let wrongTitle = Font.system(size: 26, weight: .bold)                              // "Wrong train?" on the ride screen (TT-250, D127)
     static let stripMinutes = Font.system(size: 22, weight: .bold)                            // the minutes on Schedule's ride strip (TT-205)

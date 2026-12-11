@@ -180,6 +180,35 @@ final class RideExpressTests: XCTestCase {
         XCTAssertEqual(second.stops.map(\.time), [nil, nil, nil, nil, nil, "5:43 PM"])
     }
 
+    func testLateOnlyTheStopsAheadCarryTheStruckTimeNeverASkippedRow() throws {
+        let plan = mixedPlan()
+        // 4 min late, a quarter of the way to Mimico (TT-277, D145).
+        let ride = try XCTUnwrap(RideDetails(
+            plan: plan, state: state(.riding, next: plan.stops[1].station, arrival: t(17, 47)), now: t(17, 18), formatter: formatter
+        ))
+        XCTAssertEqual(ride.late, "4 min late")
+        XCTAssertEqual(ride.stops.map(\.time), [nil, nil, "5:29 PM", nil, nil, "5:47 PM"])
+        XCTAssertEqual(ride.stops.map(\.scheduled), [nil, nil, "5:25 PM", nil, nil, "5:43 PM"])
+    }
+
+    // MARK: The bolt after the minutes (TT-277, D145)
+
+    func testTheBoltFollowsTheMinutesUntilYourStop() async throws {
+        let riding = try details(await DemoRideRig.express(at: t(17, 29)))
+        XCTAssertTrue(riding.showsBolt)
+        let stopped = try details(await DemoRideRig.express(at: t(17, 39, 5)))
+        XCTAssertEqual(stopped.countdown, "Now")
+        XCTAssertFalse(stopped.showsBolt, "Not with Now, nor the wish that follows it")
+        let stopping = try details(await DemoRideRig.started())
+        XCTAssertFalse(stopping.showsBolt, "A train that stops everywhere has none")
+    }
+
+    func testTheWrongTrainWarningTakesTheBoltWithTheHero() async throws {
+        var ride = try details(await DemoRideRig.express(at: t(17, 29)))
+        ride.wrongTrain = WrongTrainDisplay(DemoRide.wrongTrainWarning(for: DemoRide.ride(on: day)), formatter: formatter)
+        XCTAssertFalse(ride.showsBolt)
+    }
+
     private func stations(_ count: Int, skipped: Set<Int>) -> [RideDetails.Stop] {
         (0..<count).map { index in
             RideDetails.Stop(

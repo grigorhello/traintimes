@@ -3,8 +3,8 @@ import Observation
 import UIKit
 
 /// The one-tap bell on each card and its glass capsule (TT-141, TT-191). A tap turns the card's alert on: the bell pops and
-/// waits at half strength while the server stores it, then goes solid and the capsule says "Alert on · 7:32 AM" with Repeat.
-/// A second tap turns it off ("Alert off · 7:32 AM" with Undo).
+/// waits at half strength while the server stores it, then goes solid and the capsule says "In My trains · 7:32 AM" with Repeat.
+/// A second tap turns it off ("Removed · 7:32 AM" with Undo).
 ///
 /// Permission from the bell (TT-190, D72): the first tap ever is the request, with no sheet of ours first. The bell holds
 /// while iOS asks; Allow turns the alert on, Don't Allow saves nothing. With notifications off a tap saves nothing either:
@@ -29,9 +29,9 @@ final class AlertBellModel {
     /// which stays until it is closed.
     struct Capsule: Equatable, Identifiable {
         enum Kind: Equatable {
-            /// "Alert on · 7:32 AM" with Repeat; a repeating alert reads "Alert on · 7:32 AM, Mon to Fri", with no action.
+            /// "In My trains · 7:32 AM" with Repeat; a repeating alert reads "In My trains · 7:32 AM, Mon to Fri", with no action.
             case on
-            /// "Alert off · 7:32 AM" with Undo; a repeating alert, switched off on every day, reads "…, all days".
+            /// "Removed · 7:32 AM" with Undo; a repeating alert, switched off on every day, reads "…, all days".
             case off
             /// "Couldn't turn alert on", "Couldn't change days" or "Couldn't turn alert off", with Try again.
             case failed(Failure)
@@ -709,7 +709,7 @@ extension AlertBellModel.Capsule.Kind {
 
 extension AlertBellModel.Capsule {
     /// The capsule's one line (the spec board's Words). A one-day alert for a train on another day than `today` names the
-    /// day: "Alert on · Fri 7:32 AM".
+    /// day: "In My trains · Fri 7:32 AM".
     func words(_ formatter: some TimeFormatting, today: ServiceDay) -> String {
         let time = trip.map { formatter.time($0.scheduledDeparture) } ?? ""
         switch kind {

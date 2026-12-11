@@ -82,7 +82,7 @@ struct AlertsView: View {
 
     // MARK: Notifications off (TT-169, D58)
 
-    /// The off card, saying it once: "3 alerts can’t reach you." Its button nudges when a bell is tapped.
+    /// The off card, saying it once: "3 trains can’t notify you." Its button nudges when a bell is tapped.
     private var notificationsOffCard: some View {
         NotificationsOffCard(
             line: AlertsViewModel.offLine(count: viewModel.switchedOnCount), nudges: viewModel.nudges,

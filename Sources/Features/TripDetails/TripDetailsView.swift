@@ -59,6 +59,9 @@ struct TripDetailsView: View {
     private static let buttonHeight: CGFloat = 56
     /// 16 + the 56 pt button + 24 pt above the sheet's bottom edge; 40 pt when there is no button.
     private static let bottomInsetWithButton: CGFloat = 96
+    /// Ride mode keeps its own foot as built (TT-204): End ride or Done 52 pt tall, the content ending 92 pt above the edge.
+    private static let rideButtonHeight: CGFloat = 52
+    private static let rideBottomInset: CGFloat = 92
     private static let bottomInset: CGFloat = 40
     private static let buttonBottom: CGFloat = 24
     /// The capsule sits 10 pt above the bar (TT-192).
@@ -105,7 +108,7 @@ struct TripDetailsView: View {
                     .environment(\.stagedEntranceSettled, entranceSettled)
                     .padding(.horizontal, TTSpace.s5)
                     .padding(.top, TTSpace.s4)
-                    .padding(.bottom, hasButton ? Self.bottomInsetWithButton : Self.bottomInset)
+                    .padding(.bottom, ride != nil ? Self.rideBottomInset : hasButton ? Self.bottomInsetWithButton : Self.bottomInset)
                 }
                 .defaultScrollAnchor(startsAtEnd ? UnitPoint.bottom : nil)
                 .overlay(alignment: .top) {
@@ -697,7 +700,7 @@ struct TripDetailsView: View {
                 .font(TTFont.headline)
                 .foregroundStyle(ride.isComplete ? TTColor.onAccent : TTColor.inkSecondary)
                 .frame(maxWidth: .infinity)
-                .frame(height: Self.buttonHeight)
+                .frame(height: Self.rideButtonHeight)
             if ride.isComplete {
                 // Still glass: the sheet is drawn again each second, and interactive glass tracks the touch on its own
                 // (D59, D76), so it may not hand the tap to the button (TT-221).

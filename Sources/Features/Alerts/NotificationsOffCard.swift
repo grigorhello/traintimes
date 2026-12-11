@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Notifications are off" (TT-169, D58), saying it once: "3 alerts can’t reach you.", with Turn on in iOS Settings. On the
+/// "Notifications are off" (TT-169, D58), saying it once: "3 trains can’t notify you.", with Turn on in iOS Settings. On the
 /// My trains tab over the cards, and on Settings over the film since TT-262 (D134). The bell swings when the card shows;
 /// the button nudges each time `nudges` grows (a bell tapped while notifications are off).
 struct NotificationsOffCard: View {

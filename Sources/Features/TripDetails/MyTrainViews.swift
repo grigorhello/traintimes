@@ -155,6 +155,7 @@ struct MyTrainSheetView: View {
 
     private static let circle: CGFloat = 42
     private static let glyph: CGFloat = 20
+    private static let glyphColumn: CGFloat = 24
     private static let doneHeight: CGFloat = 56
     private static let removeHeight: CGFloat = 52
 
@@ -230,11 +231,12 @@ struct MyTrainSheetView: View {
     private var lines: some View {
         VStack(alignment: .leading, spacing: TTSpace.s3) {
             ForEach(sheet.lines, id: \.self) { line in
-                HStack(alignment: .top, spacing: TTSpace.s3) {
+                HStack(alignment: .top, spacing: 10) {
+                    // 24 pt wide: the buzz's phone with its waves is wider than the lock and the bell.
                     Image(systemName: Self.symbol(line))
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(TTColor.accent)
-                        .frame(width: Self.glyph, height: Self.glyph)
+                        .frame(width: Self.glyphColumn, height: Self.glyph)
                         .accessibilityHidden(true)
                     Text(Self.words(line))
                         .font(TTFont.subhead)

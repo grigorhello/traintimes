@@ -4,7 +4,7 @@ import XCTest
 @testable import TrainTimes
 
 /// Every alert capsule state and the day panel (TT-191, D71) against the Alerts-Spec board's States and Words, light and
-/// dark, on the canvas: Alert on with Repeat, a repeating alert on, Alert off with Undo, a repeating alert off on all days,
+/// dark, on the canvas: In My trains with Repeat, a repeating train in, Removed with Undo, a repeating train off on all days,
 /// the three failures with Try again, Notifications are off with Turn on, Notifications are on and the hint; the panel with Mon to Fri lit and
 /// with no day lit. Glass is off, as in the other control snapshots.
 final class AlertCapsuleSnapshotTests: XCTestCase {

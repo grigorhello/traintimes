@@ -24,7 +24,7 @@ final class DepartureDetailsTests: XCTestCase {
         XCTAssertNil(hero.late)
         XCTAssertFalse(hero.isLate)
         XCTAssertFalse(hero.isBoarding)
-        XCTAssertFalse(hero.boardsByClock)
+        XCTAssertNil(hero.struck)
     }
 
     func testThePostedPlatformShowsInThePill() async throws {
@@ -44,21 +44,30 @@ final class DepartureDetailsTests: XCTestCase {
         XCTAssertEqual(hero.countdown, "9 min")
         XCTAssertEqual(hero.late, "3 min late")
         XCTAssertTrue(hero.isLate)
+        XCTAssertEqual(hero.struck, "5:13 PM", "TT-274: the scheduled time struck before the kicker")
+        XCTAssertEqual(hero.status?.text, "3 min late", "the one status line")
     }
 
-    /// The demo train has no position (TT-233): "boarding now" is the clock's last 2 min (D69), without the Boarding look.
-    func testBoardingNowFor2MinBeforeItLeaves() async throws {
+    /// The demo train has no position (TT-233): its last 2 min say nothing of boarding (TT-274 took the clock's "boarding
+    /// now" away with the accent line).
+    func testTheLastTwoMinutesKeepCounting() async throws {
         let hero = try await hero(at: DepartureRig.time(17, 14))
-        XCTAssertEqual(hero.line, "5:16 PM boarding now")
-        XCTAssertTrue(hero.boardsByClock)
-        XCTAssertFalse(hero.isBoarding, "no outline and no filled pill on the clock alone")
+        XCTAssertEqual(hero.line, "5:16 PM departs in")
+        XCTAssertFalse(hero.isBoarding, "no filled pill on the clock alone")
+        XCTAssertNotEqual(hero.status?.look, .boarding)
         XCTAssertEqual(hero.countdown, "2 min")
     }
 
-    func testOnceTheTrainLeavesTheTripIsBack() async throws {
+    /// TT-274: once it has left the card stays, the time over a grey "Departed", with no pill and no countdown.
+    func testOnceTheTrainLeavesTheCardSaysDeparted() async throws {
         let rig = DepartureRig.started(at: DepartureRig.time(17, 16))
         let model = await rig.tripDetails()
-        XCTAssertNil(model.departureHero(formatter), "no hero once it has left")
+        let hero = try XCTUnwrap(model.departureHero(formatter))
+        XCTAssertEqual(hero.state, .departed)
+        XCTAssertEqual(hero.line, "5:16 PM")
+        XCTAssertEqual(hero.number, "Departed")
+        XCTAssertNil(hero.countdown)
+        XCTAssertFalse(hero.showsPlatform)
         XCTAssertNotNil(model.details(formatter))
     }
 

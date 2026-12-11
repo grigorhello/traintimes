@@ -470,8 +470,8 @@ final class AlertsViewModelTests: XCTestCase {
         let model = await AlertsFixtures.model(rules)
 
         XCTAssertEqual(model.switchedOnCount, 2, "evening is switched off")
-        XCTAssertEqual(AlertsViewModel.offLine(count: 3), "3 alerts can’t reach you.")
-        XCTAssertEqual(AlertsViewModel.offLine(count: 1), "1 alert can’t reach you.")
+        XCTAssertEqual(AlertsViewModel.offLine(count: 3), "3 trains can’t notify you.")
+        XCTAssertEqual(AlertsViewModel.offLine(count: 1), "1 train can’t notify you.")
         model.nudge()
         XCTAssertEqual(model.nudges, 1)
     }

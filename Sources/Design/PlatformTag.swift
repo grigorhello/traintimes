@@ -22,6 +22,8 @@ struct PlatformTag: View {
     /// The number's pill filled: the number in on-accent on an accent ground, while the train is Boarding at that platform
     /// (TT-233, D114). The dash pill is never filled.
     var isFilled = false
+    /// The pill's own measures (Trip details' top card, TT-274: 40 pt tall); scaled from `pillSize` when nil.
+    var metrics: PlatformBadge.Metrics? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -51,7 +53,7 @@ struct PlatformTag: View {
                     }
                 }
             }
-            PlatformBadge(number: number, size: pillSize ?? size, palette: palette)
+            PlatformBadge(number: number, size: pillSize ?? size, palette: palette, metrics: metrics)
                 .opacity(dimmed ? 0.4 : 1)
         }
         .onAppear { pulse() }

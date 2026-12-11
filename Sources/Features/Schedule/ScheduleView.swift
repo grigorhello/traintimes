@@ -935,8 +935,8 @@ struct ScheduleView: View {
 
     private var isPanelOpen: Bool { bells?.capsule?.isPanelOpen ?? false }
 
-    /// The glass capsule 12 pt above the tab bar (TT-191, D71): "Alert on · 7:32 AM" with Repeat, which grows it into the
-    /// day panel; "Alert off · 7:32 AM" with Undo; "Couldn't …" with Try again; "Tap the bell on a train" after the Alerts
+    /// The glass capsule 12 pt above the tab bar (TT-191, D71): "In My trains · 7:32 AM" with Repeat, which grows it into the
+    /// day panel; "Removed · 7:32 AM" with Undo; "Couldn't …" with Try again; "Tap the bell on a train" after the Alerts
     /// tab's "Add alert". The timeline fades under it. One at a time (`GlassCapsuleStage`).
     ///
     /// Automatic direction's capsule (TT-234, D116) shows in the same place while no bell's capsule is up: it fades in

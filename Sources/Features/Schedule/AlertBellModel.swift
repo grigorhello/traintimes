@@ -3,8 +3,8 @@ import Observation
 import UIKit
 
 /// The one-tap bell on each card and its glass capsule (TT-141, TT-191). A tap turns the card's alert on: the bell pops and
-/// waits at half strength while the server stores it, then goes solid and the capsule says "Alert on · 7:32 AM" with Repeat.
-/// A second tap turns it off ("Alert off · 7:32 AM" with Undo).
+/// waits at half strength while the server stores it, then goes solid and the capsule says "In My trains · 7:32 AM" with Repeat.
+/// A second tap turns it off ("Removed · 7:32 AM" with Undo).
 ///
 /// Permission from the bell (TT-190, D72): the first tap ever is the request, with no sheet of ours first. The bell holds
 /// while iOS asks; Allow turns the alert on, Don't Allow saves nothing. With notifications off a tap saves nothing either:
@@ -29,9 +29,9 @@ final class AlertBellModel {
     /// which stays until it is closed.
     struct Capsule: Equatable, Identifiable {
         enum Kind: Equatable {
-            /// "Alert on · 7:32 AM" with Repeat; a repeating alert reads "Alert on · 7:32 AM, Mon to Fri", with no action.
+            /// "In My trains · 7:32 AM" with Repeat; a repeating alert reads "In My trains · 7:32 AM, Mon to Fri", with no action.
             case on
-            /// "Alert off · 7:32 AM" with Undo; a repeating alert, switched off on every day, reads "…, all days".
+            /// "Removed · 7:32 AM" with Undo; a repeating alert, switched off on every day, reads "…, all days".
             case off
             /// "Couldn't turn alert on", "Couldn't change days" or "Couldn't turn alert off", with Try again.
             case failed(Failure)
@@ -425,8 +425,9 @@ final class AlertBellModel {
     /// The card's switch: the alert switched on or off with the same id and days (a one-day alert too: switched off, it
     /// stays, grey), Click as the thumb lands. Turning on asks for permission first (`mayAlert`). With notifications off
     /// the tap only nudges, as the crossed bell does: the switch keeps its place, Warning, "Notifications are off · Turn
-    /// on". A save that fails goes back, with Fail and "Couldn't … · Try again".
-    func setSwitch(_ isOn: Bool, for ruleID: AlertRule.ID, trip: Trip, route: Route) async {
+    /// on". A save that fails goes back, with Fail and "Couldn't … · Try again". `feel`: a button's feel when the save lands
+    /// (the My train sheet's Turn on plays Rail joint, TT-274) in place of the switch's Click.
+    func setSwitch(_ isOn: Bool, for ruleID: AlertRule.ID, trip: Trip, route: Route, feel: HapticFeel? = nil) async {
         guard let rule = rules.rules.first(where: { $0.id == ruleID }), isSwitchedOn(rule) != isOn,
               !busy.contains(trip.key) else { return }
         if rules.permission == .off {
@@ -436,7 +437,7 @@ final class AlertBellModel {
         busy.insert(trip.key)
         defer { busy.remove(trip.key) }
         switching = (ruleID, isOn)
-        SwitchClick.tapped(from: !isOn, to: isOn, haptics: haptics)
+        if feel == nil { SwitchClick.tapped(from: !isOn, to: isOn, haptics: haptics) }
         // A day mark of this alert still saving: the switch saves once it has settled, on what was saved.
         if let saving = daySaving, wanted?.ruleID == ruleID { await saving.value }
         if isOn, !(await mayAlert(trip, on: route)) {
@@ -463,7 +464,11 @@ final class AlertBellModel {
             return
         }
         // Notifications turned off in iOS Settings while it saved.
-        if isOn, rules.state(of: current) == .notificationsOff { await refuse(.notificationsOff, trip: trip, route: route) }
+        if isOn, rules.state(of: current) == .notificationsOff {
+            await refuse(.notificationsOff, trip: trip, route: route)
+            return
+        }
+        if let feel { haptics.play(feel) }
     }
 
     /// A day mark: the alert's days with that day lit or cleared (`AlertDays.toggled`, the last lit day stays lit; a one-day
@@ -704,7 +709,7 @@ extension AlertBellModel.Capsule.Kind {
 
 extension AlertBellModel.Capsule {
     /// The capsule's one line (the spec board's Words). A one-day alert for a train on another day than `today` names the
-    /// day: "Alert on · Fri 7:32 AM".
+    /// day: "In My trains · Fri 7:32 AM".
     func words(_ formatter: some TimeFormatting, today: ServiceDay) -> String {
         let time = trip.map { formatter.time($0.scheduledDeparture) } ?? ""
         switch kind {

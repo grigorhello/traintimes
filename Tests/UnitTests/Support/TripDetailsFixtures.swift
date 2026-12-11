@@ -143,6 +143,48 @@ extension TripDetailsViewModel {
 }
 
 extension TripDetailsViewModel {
+    /// TT-274: an express from Clarkson to Union on Lakeshore West, 8:21 to 8:47 AM, at 8:10 AM with fresh live data
+    /// (`late` minutes late, Platform 4), stopping nowhere between: the stops card's "Skips 4 stations" row. `extraStops`
+    /// stops at Long Branch too, so the stretches are one station (Port Credit) and two (Mimico, Exhibition).
+    @MainActor
+    static func expressFixture(
+        late: Int = 0, extraStops: Bool = false, alerts: AlertRules? = nil, lockCard: LockCardStore? = nil
+    ) async throws -> TripDetailsViewModel {
+        let fixture = try FixtureScheduleRepository(bundle: Bundle(for: BundleToken.self))
+        let day = fixture.serviceDay
+        let line = Line(id: "LW", name: "Lakeshore West", colorHex: fixture.route.line?.colorHex)
+        let route = Route(from: Station(id: "CL", name: "Clarkson GO"), to: Station(id: "UN", name: "Union Station GO"), line: line)
+        let departure = day.date(hour: 8, minute: 21)
+        let trip = Trip(
+            key: TripKey(serviceDay: day, tripId: "LW-0821-EXPRESS"), scheduledDeparture: departure,
+            scheduledArrival: day.date(hour: 8, minute: 47), platform: .published("4"), tags: [.express]
+        )
+        let delay = TimeInterval(late * 60)
+        let stations = extraStops
+            ? [("CL", "Clarkson GO", 0), ("LO", "Long Branch GO", 12), ("UN", "Union Station GO", 26)]
+            : [("CL", "Clarkson GO", 0), ("UN", "Union Station GO", 26)]
+        let stops = stations.map { id, name, minutes in
+            let scheduled = departure.addingTimeInterval(TimeInterval(minutes * 60))
+            return TripStop(station: Station(id: id, name: name), scheduled: scheduled, expected: scheduled.addingTimeInterval(delay))
+        }
+        let now = day.date(hour: 8, minute: 10)
+        let update = LiveTripUpdate(
+            expectedDeparture: departure.addingTimeInterval(delay),
+            expectedArrival: trip.scheduledArrival.addingTimeInterval(delay),
+            delayMinutes: late,
+            reportedAt: now
+        )
+        let repository = StubScheduleRepository(
+            tripList: [trip], live: LiveSnapshot(updatedAt: now, updates: [trip.key.tripId: update]), stopList: stops
+        )
+        let model = TripDetailsViewModel(
+            route: route, key: trip.key, repository: repository, clock: FixedClock(now: now), alerts: alerts,
+            bells: alerts.map { AlertBellModel(rules: $0, refusalDelay: .zero, afterPrompt: {}) }, lockCard: lockCard
+        )
+        await model.load()
+        return model
+    }
+
     /// The 7:32 AM fixture train at 7:21 AM, 11 min before it leaves, with On board (TT-172): an app engine that can start a
     /// ride on the sample Union to Clarkson plan (any trip gets it) and asks for location through `location`.
     @MainActor

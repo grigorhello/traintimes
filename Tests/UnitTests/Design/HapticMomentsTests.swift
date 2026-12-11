@@ -19,6 +19,10 @@ final class HapticMomentsTests: XCTestCase {
         XCTAssertEqual(HapticMoment.onBoard.feel, .railJoint)
         XCTAssertEqual(HapticMoment.onBoard.delay, .zero)
         XCTAssertEqual(HapticMoment.tiles.feel, .bloom)
+        // TT-279, D147: a button with no feel of its own taps, an option picked ticks, both at once.
+        XCTAssertEqual(HapticMoment.press.feel, .tap)
+        XCTAssertEqual(HapticMoment.press.delay, .zero)
+        XCTAssertEqual(HapticMoment.choice.feel, .tick)
     }
 
     func testAMomentWithADelayPlaysAfterIt() async {

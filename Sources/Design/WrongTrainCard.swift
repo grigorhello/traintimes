@@ -41,14 +41,15 @@ struct WrongTrainCard: View {
                 .minimumScaleFactor(0.8)
                 .padding(.top, size == .ride ? 2 : 0)
             HStack(spacing: 10) {
-                Button(action: onTrains) {
+                // Both answers tap in their models (`wrongTrainTrains()`, `wrongTrainFine()`).
+                Button(feel: nil, action: onTrains) {
                     Text(verbatim: display.trains)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(WrongTrainButtonStyle(isPrimary: true))
                 .accessibilityIdentifier("\(id).trains")
-                Button(action: onFine) {
+                Button(feel: nil, action: onFine) {
                     Text("wrong.fine").frame(width: Self.fineWidth)
                 }
                 .buttonStyle(WrongTrainButtonStyle(isPrimary: false))

@@ -31,7 +31,8 @@ struct DirectionIntroSheet: View {
                 NearestStationScene(step: step, progress: progress, stations: intro.stations)
             }
             .padding(.top, TTSpace.s3)
-            Button { look.closeIntro(gotIt: true) } label: { Text("direction.intro.got_it") }
+            // `closeIntro` taps (`HapticMoment.introDone`).
+            Button(feel: nil) { look.closeIntro(gotIt: true) } label: { Text("direction.intro.got_it") }
                 .buttonStyle(IntroButtonStyle(isFilled: true))
                 .padding(.top, 14)
                 .accessibilityIdentifier("direction.intro.gotIt")

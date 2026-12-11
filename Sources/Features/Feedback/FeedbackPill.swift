@@ -19,7 +19,7 @@ struct FeedbackPill: View {
     private var frame: FeedbackNudgeMotion.Frame { pose }
 
     var body: some View {
-        Button(action: action) {
+        Button(feel: .press, action: action) {
             HStack(spacing: 5) {
                 glyph
                 if !compact {

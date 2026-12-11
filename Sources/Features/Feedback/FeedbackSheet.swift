@@ -98,7 +98,8 @@ struct FeedbackSheet: View {
 
     /// Send, Try again after a failure, a spinner while sending; disabled until there is something to send.
     private var sendButton: some View {
-        Button {
+        // Tap at the tap; Done or Fail when the answer comes (`FeedbackViewModel.send()`).
+        Button(feel: .press) {
             Task { await viewModel.send() }
         } label: {
             ZStack {
@@ -191,7 +192,7 @@ struct FeedbackSheet: View {
             Text(LocalizedStringKey(viewModel.expectsReply ? "feedback.sent.reply" : "feedback.sent.body"))
                 .font(TTFont.subhead)
                 .foregroundStyle(TTColor.inkSecondary)
-            Button { dismiss() } label: {
+            Button(feel: .press) { dismiss() } label: {
                 Text("feedback.done").frame(maxWidth: .infinity).frame(height: 52)
             }
             .buttonStyle(.ttGlassPrimary)

@@ -117,7 +117,8 @@ struct WelcomeFlowView: View {
             // Each tile on the picture picks its line and skips the list.
             if !onSplash {
                 ForEach(Array(model.lines.enumerated()), id: \.element.id) { index, entry in
-                    Button { go { model.pick(lineId: entry.id, fromMap: true) } } label: {
+                    // A line ticks in the model (`pick(lineId:fromMap:)`).
+                    Button(feel: nil) { go { model.pick(lineId: entry.id, fromMap: true) } } label: {
                         Color.clear
                             .frame(width: TTSize.targetMin, height: TTSize.targetMin)
                             .contentShape(Rectangle())
@@ -129,7 +130,7 @@ struct WelcomeFlowView: View {
                 }
             }
             words(layout)
-            Button {
+            Button(feel: .press) {
                 go { model.chooseYourLine() }
             } label: {
                 Text("welcome.choose").frame(maxWidth: .infinity, minHeight: 52)
@@ -283,7 +284,7 @@ private struct WelcomeLinesStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Button(action: onHome) {
+                Button(feel: .press, action: onHome) {
                     HStack(spacing: TTSpace.s2) {
                         Image("TrainTimesSymbol")
                             .resizable()
@@ -319,7 +320,7 @@ private struct WelcomeLinesStep: View {
                 .rises(appeared, LaunchMotion.question, reduceMotion: reduceMotion)
             card
                 .padding(.top, 22)
-            Button(action: onSearch) {
+            Button(feel: .press, action: onSearch) {
                 Text("welcome.search")
             }
             .buttonStyle(.ttText)
@@ -348,7 +349,8 @@ private struct WelcomeLinesStep: View {
                             .opacity(appeared ? 1 : 0)
                             .animation(.easeOut(duration: 0.2).delay(0.32), value: appeared)
                     }
-                    Button { onLine(entry.id) } label: {
+                    // A line ticks in the model (`pick(lineId:fromMap:)`).
+                    Button(feel: nil) { onLine(entry.id) } label: {
                         HStack(spacing: TTSpace.s3) {
                             Color.clear
                                 .frame(width: LineTile.size, height: LineTile.size)
@@ -522,7 +524,8 @@ private struct WelcomeStationsPanel: View {
     }
 
     private func row(_ station: Station, index: Int) -> some View {
-        Button { onPick(station) } label: {
+        // Silent at the tap: Rail joint answers 260 ms later, as the first trains land (`HapticMoment.firstTrains`, D100).
+        Button(feel: nil) { onPick(station) } label: {
             HStack(spacing: TTSpace.s3) {
                 Circle()
                     .fill(TTColor.surface)

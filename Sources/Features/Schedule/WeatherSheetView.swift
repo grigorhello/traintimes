@@ -129,6 +129,8 @@ struct WeatherSheetView: View {
                     .underline()
                     .foregroundStyle(TTColor.inkSecondary)
             }
+            // It taps like every button (TT-279, D147), alongside the link's own tap.
+            .simultaneousGesture(TapGesture().onEnded { TTHaptics.shared.play(.press) })
             .accessibilityIdentifier("weather.attribution")
         }
         .font(TTFont.footnote)

@@ -15,7 +15,7 @@ struct MyTrainBell: View {
     var body: some View {
         AlertBellButton(
             face: control.state == .off ? .off : control.face, shakes: shakes, label: label, glyph: Self.glyph,
-            target: Self.size, weight: .semibold, action: action
+            target: Self.size, weight: .semibold, feel: control.tapFeel, action: action
         )
         .ttGlass(in: Circle())
         .accessibilityValue(Text(verbatim: control.value))
@@ -43,7 +43,7 @@ struct MyTrainButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button(action: action) {
+        Button(feel: control.tapFeel, action: action) {
             ZStack {
                 if control.state == .add {
                     add.transition(.opacity)
@@ -185,13 +185,15 @@ struct MyTrainSheetView: View {
                 lines
                     .padding(.bottom, 26)
             }
-            Button(action: sheet.isOff ? onTurnOn : onDone) {
+            // Turn on plays Rail joint when it lands; Done taps.
+            Button(feel: sheet.isOff ? nil : .press, action: sheet.isOff ? onTurnOn : onDone) {
                 Text(sheet.isOff ? "trip.my_train.turn_on" : "button.done")
                     .frame(maxWidth: .infinity, minHeight: Self.doneHeight)
             }
             .buttonStyle(.ttGlassPrimary)
             .accessibilityIdentifier(sheet.isOff ? "trip.myTrain.turnOn" : "trip.myTrain.done")
-            Button(action: onRemove) {
+            // Remove plays the model's Drop.
+            Button(feel: nil, action: onRemove) {
                 Text("trip.my_train.remove")
                     .font(TTFont.headline)
                     .tracking(-0.4)
@@ -278,7 +280,8 @@ private struct MyTrainDayCircle: View {
     @State private var presses = 0
 
     var body: some View {
-        Button(action: action) {
+        // `tapMyTrainDay` ticks.
+        Button(feel: nil, action: action) {
             Text(verbatim: day.letter)
                 .font(TTFont.headline)
                 .foregroundStyle(letter)

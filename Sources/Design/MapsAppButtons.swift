@@ -8,9 +8,10 @@ struct MapsAppButtons: View {
 
     var body: some View {
         ForEach(apps) { app in
-            Button(LocalizedStringKey(app.nameKey)) { choose(app) }
+            // A choice ticks (`HapticMoment.mapsChosen`, played where it is kept).
+            Button(feel: nil) { choose(app) } label: { Text(LocalizedStringKey(app.nameKey)) }
                 .accessibilityIdentifier("maps.app.\(app.rawValue)")
         }
-        Button("button.cancel", role: .cancel) {}
+        Button(feel: .press, role: .cancel) {} label: { Text("button.cancel") }
     }
 }

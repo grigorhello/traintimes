@@ -16,7 +16,7 @@ struct RideStripView: View {
     private static let dot: CGFloat = 8
 
     var body: some View {
-        Button(action: onOpen) {
+        Button(feel: .press, action: onOpen) {
             HStack(spacing: TTSpace.s2) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: TTSpace.s1) {
@@ -158,7 +158,11 @@ struct RideStripSlot<Otherwise: View>: View {
                     onFine: { onBoard?.wrongTrainFine() }
                 )
                 .contentShape(RoundedRectangle(cornerRadius: TTRadius.question))
-                .onTapGesture { if onBoard?.activeRide != nil { onOpen() } }
+                .onTapGesture {
+                    guard onBoard?.activeRide != nil else { return }
+                    TTHaptics.shared.play(.press)
+                    onOpen()
+                }
                 .transition(drop(by: -10))
             }
         case .riding:

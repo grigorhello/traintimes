@@ -30,7 +30,8 @@ struct DayCell: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        // A day tap ticks in Schedule's model (`dayTapped(_:)`).
+        Button(feel: nil, action: action) {
             VStack(spacing: 2) {
                 Text(weekday)
                     .font(showsToday ? TTFont.footnote.weight(.semibold) : TTFont.footnote)

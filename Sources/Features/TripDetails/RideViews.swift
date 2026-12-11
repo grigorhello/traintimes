@@ -489,7 +489,8 @@ struct RideStopList: View {
         let rows = ride.rows(at: position, open: isOpen)
         Group {
             if ride.folds {
-                Button { toggle(at: position) } label: { card(rows: rows, position: position) }
+                // `RideScreen.stopsTapped` ticks.
+                Button(feel: nil) { toggle(at: position) } label: { card(rows: rows, position: position) }
                     .buttonStyle(CardPressStyle(isPressed: $isPressed))
                     .cardPress(isPressed, reduceMotion: reduceMotion)
                     .accessibilityIdentifier("trip.ride.stops")
@@ -1056,13 +1057,14 @@ struct PermissionAsk: View {
             .padding(.top, TTSpace.s1)
             .padding(.bottom, TTSpace.s2)
 
-            Button(action: onAction) {
+            // The ride's Rail joint answers once it starts (`startRide`).
+            Button(feel: nil, action: onAction) {
                 Text(action).frame(maxWidth: .infinity).frame(height: 52)
             }
             .buttonStyle(.ttGlassPrimary)
             .accessibilityIdentifier(actionID)
 
-            Button(action: onLater) {
+            Button(feel: .press, action: onLater) {
                 Text("loc.later").foregroundStyle(TTColor.inkSecondary)
             }
             .buttonStyle(.ttText)

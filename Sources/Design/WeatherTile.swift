@@ -58,7 +58,7 @@ struct WeatherTileView: View {
     static let gap: CGFloat = 5
 
     var body: some View {
-        Button(action: action) {
+        Button(feel: .press, action: action) {
             content
                 .frame(width: Self.size.width, height: Self.size.height)
                 .background(background, in: RoundedRectangle(cornerRadius: TTRadius.md))

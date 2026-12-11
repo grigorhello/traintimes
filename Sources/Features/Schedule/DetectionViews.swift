@@ -41,12 +41,13 @@ struct TrainQuestionCard: View {
                     .lineLimit(2)
             }
             HStack(spacing: 10) {
-                Button(action: onYes) {
+                // Yes plays Rail joint and No taps, in `OnBoard` (`acceptDeparture()`, `declineDeparture()`).
+                Button(feel: nil, action: onYes) {
                     Text("detect.yes").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(QuestionButtonStyle(isPrimary: true))
                 .accessibilityIdentifier("schedule.question.yes")
-                Button(action: onNo) {
+                Button(feel: nil, action: onNo) {
                     Text("detect.no").frame(width: Self.noWidth)
                 }
                 .buttonStyle(QuestionButtonStyle(isPrimary: false))

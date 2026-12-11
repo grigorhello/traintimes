@@ -43,6 +43,14 @@ final class TripDetailsSnapshotTests: XCTestCase {
     @MainActor func testExpressLateLight() async throws { snap(try await .expressFixture(late: 9, extraStops: true), .light) }
     @MainActor func testExpressLateDark() async throws { snap(try await .expressFixture(late: 9, extraStops: true), .dark) }
     /// 12 stations, folded: the first, the next, "8 more stops", the one before the last, the last.
+    /// TT-275 (D143): a midday train GO allows bikes on, calling at Long Branch and Mimico, which have no step-free access.
+    @MainActor func testBikesAndStepFreeLight() async throws { snap(try await .amenitiesFixture(), .light) }
+    @MainActor func testBikesAndStepFreeDark() async throws { snap(try await .amenitiesFixture(), .dark) }
+
+    /// TT-275: a rush hour express, "Express" then the struck bicycle and "No bikes" on the first fact line.
+    @MainActor func testNoBikesLight() async throws { snap(try await .expressFixture(bikes: .notAllowed), .light) }
+    @MainActor func testNoBikesDark() async throws { snap(try await .expressFixture(bikes: .notAllowed), .dark) }
+
     @MainActor func testLongFoldedLight() async throws { snap(try await .longTripFixture(), .light) }
     @MainActor func testLongFoldedDark() async throws { snap(try await .longTripFixture(), .dark) }
     /// The long trip after it left (7:10 AM), opened, scrolled to its end.

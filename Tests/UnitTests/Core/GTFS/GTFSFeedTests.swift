@@ -128,6 +128,24 @@ final class GTFSFeedTests: XCTestCase {
         }
     }
 
+    /// TT-275 (D143): `bikes_allowed` and `wheelchair_boarding` at 0, empty or left out say nothing.
+    func testUnknownBikesAndStepFreeAccessSayNothing() throws {
+        let timetable = try timetable(feed(
+            trips: "route_id,service_id,trip_id,bikes_allowed\nR1,WEEKDAY,t0,0\nR1,WEEKDAY,t1,",
+            stopTimes: """
+            trip_id,arrival_time,departure_time,stop_id,stop_sequence
+            t0,10:00:00,10:00:00,OA-1,1
+            t0,10:40:00,10:40:00,UN,2
+            t1,11:00:00,11:00:00,OA-1,1
+            t1,11:40:00,11:40:00,UN,2
+            """,
+            calendarDates: "service_id,date,exception_type\nWEEKDAY,20261109,1"
+        ))
+        let monday = ServiceDay(year: 2026, month: 11, day: 9)
+        XCTAssertEqual(timetable.trips(from: "OA", to: "UN", on: monday).map(\.bikes), [nil, nil])
+        XCTAssertEqual(timetable.stops(of: "t0", from: "OA", to: "UN", on: monday).map(\.station.isStepFree), [nil, nil])
+    }
+
     func testStopTimes() {
         XCTAssertEqual(GTFSFeed.seconds("25:10:00"), 90_600)
         XCTAssertEqual(GTFSFeed.seconds("7:32:00"), 27_120)

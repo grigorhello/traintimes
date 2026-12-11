@@ -162,7 +162,8 @@ struct FixtureScheduleRepository: ScheduleRepository {
                 scheduledDeparture: onDay(trip.scheduledDeparture),
                 scheduledArrival: onDay(trip.scheduledArrival),
                 platform: trip.platform,
-                tags: trip.tags
+                tags: trip.tags,
+                bikes: trip.bikes
             )
         }
     }

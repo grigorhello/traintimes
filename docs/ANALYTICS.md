@@ -108,6 +108,8 @@ was tapped.
 | `trip.scheduled` | A struck scheduled time in Trip details: the top card's kicker or a late stop's time (TT-274) |
 | `trip.express` | Trip details' "Express" fact line (TT-274) |
 | `trip.accessibleCoach` | Trip details' "Accessible coach: 5th from the locomotive" fact line (TT-274) |
+| `trip.bikes` | Trip details' "Bikes allowed" or "No bikes" on the first fact line (TT-275) |
+| `trip.stepFree` | A station row in Trip details' stops card that says "No step-free access" (TT-275; such a row sends this instead of `trip.stop`) |
 | `trip.skips` | A "Skips 4 stations" row in Trip details' stops card (TT-274) |
 | `trip.length` | The ride length ("26 min ride") over Trip details' stops card |
 | `trip.stop` | A stop row in Trip details |

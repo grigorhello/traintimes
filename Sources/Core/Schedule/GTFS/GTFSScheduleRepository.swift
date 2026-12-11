@@ -288,10 +288,12 @@ actor GTFSFeedStore {
         return timetable
     }
 
-    /// A week old, the feed's last service day has passed, or a copy imported before TT-171, which has no track shapes for
-    /// On board.
+    /// A week old, the feed's last service day has passed, a copy imported before TT-171, which has no track shapes for
+    /// On board, or a copy stored in an older form (`GTFSFeed.currentVersion`; TT-275's bikes and step-free access), which
+    /// is imported again once while it still shows.
     static func isDue(_ timetable: GTFSTimetable, now: Date) -> Bool {
-        guard timetable.feed.shapes != nil, let lastServiceDay = timetable.lastServiceDay, lastServiceDay >= ServiceDay(containing: now)
+        guard timetable.feed.shapes != nil, (timetable.feed.version ?? 0) >= GTFSFeed.currentVersion,
+              let lastServiceDay = timetable.lastServiceDay, lastServiceDay >= ServiceDay(containing: now)
         else { return true }
         return now.timeIntervalSince(timetable.feed.importedAt) >= refreshInterval
     }

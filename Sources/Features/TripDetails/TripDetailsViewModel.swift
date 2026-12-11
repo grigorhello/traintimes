@@ -19,6 +19,9 @@ struct TripDetails: Hashable {
         let isEnd: Bool
         /// The live feed says the train does not stop here: a cross on the rail and a struck time.
         let isSkipped: Bool
+        /// GO says the station has no step-free access (TT-275, D143): "No step-free access" under the name, the row 56 pt.
+        /// Never on a stop the train skips or on a cancelled train.
+        var lacksStepFree = false
     }
 
     /// A stretch the train runs through without stopping (D35's express, TT-274): one 36 pt row with the bolt on the rail
@@ -58,6 +61,9 @@ struct TripDetails: Hashable {
     let arrival: Time
     /// From the stopping-pattern rule (D35): the accent "Express" fact line. Never on a cancelled train.
     let isExpress: Bool
+    /// GO's timetable (TT-275, D143): "Bikes allowed" or "No bikes" after "Express" on the first fact line; nil when the
+    /// feed says nothing, and on a cancelled train.
+    let bikes: Trip.Bikes?
     /// "26 min ride": arrival minus departure of the two times shown.
     let rideLine: String
     /// Cancelled or stop skipped: no fact lines.
@@ -104,6 +110,15 @@ struct TripDetails: Hashable {
             if let skip, open || !folded.contains(index) { rows.append(.skip(skip)) }
         }
         return rows
+    }
+
+    /// The bikes words on the first fact line (TT-275, D143): "Bikes allowed" or "No bikes"; nil when GO says nothing.
+    var bikesWords: String? {
+        switch bikes {
+        case .allowed: String(localized: "trip.bikes_allowed")
+        case .notAllowed: String(localized: "trip.no_bikes")
+        case nil: nil
+        }
     }
 
     /// "Skips 4 stations", "Skips 1 station".
@@ -337,7 +352,8 @@ final class TripDetailsViewModel {
                 Self.time(isLive ? stop.expected : nil, scheduled: stop.scheduled, formatter)
             }
             return TripDetails.Stop(
-                id: stop.id, name: stop.station.name, time: time, isEnd: index == 0 || index == last, isSkipped: stop.isSkipped
+                id: stop.id, name: stop.station.name, time: time, isEnd: index == 0 || index == last, isSkipped: stop.isSkipped,
+                lacksStepFree: stop.station.isStepFree == false && !stop.isSkipped && !isTrainCancelled
             )
         }
         if rows.count < 2 {
@@ -355,6 +371,7 @@ final class TripDetailsViewModel {
             departure: isDelayed ? departureTime : TripDetails.Time(value: departureTime.value),
             arrival: arrivalTime,
             isExpress: isExpress && !isTrainCancelled,
+            bikes: isTrainCancelled ? nil : trip.bikes,
             rideLine: formatter.tripLength(from: departure.departureTime, to: arrival),
             isCancelled: !departure.isUsable,
             isTrainCancelled: isTrainCancelled,

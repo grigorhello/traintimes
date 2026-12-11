@@ -1,78 +1,132 @@
-# App Store listing (TT-152, D42)
+# App Store listing (TT-152, D42; #31)
 
-What is entered in App Store Connect for Train Times. Title, subtitle, promotional text, keywords and the description's first line are as in `design/Screen-Requirements.md` § Brand: Train Times (keywords use "transit" in place of "go transit", D42). The rest of the description is new, written to the same voice rules (plain words, Canadian spelling, states never promises, no "real-time" claims).
+What is entered in App Store Connect for Train Times 1.0 (app 6832124777), as saved on 11 December 2026. Voice rules as before: plain words, Canadian spelling, states never promises, no "real-time" claims. App Store Connect is the source of truth; update this file when a field there changes.
 
 ## App Information (Apple: App Store › App Information)
 
 | Field | Value |
 |---|---|
-| Name (30 max) | Train Times: GO train schedule |
-| Subtitle (30 max) | Today's GO trains and delays |
+| Name (30 max) | Train Times for GO trains (Grigor, 2026-12-04: GO in the name; fallback "Train Times: Ontario commuter" if review objects) |
+| Subtitle (30 max) | Schedule, delays and platforms |
 | Bundle ID | ca.traintimes.TrainTimes |
 | Primary language | English (Canada) |
 | SKU | traintimes-ios |
 | Primary category | Travel |
 | Secondary category | Navigation |
 | Content rights | Contains third-party content (Metrolinx open data), with the rights to use it |
-| Age rating | Answer None / No to every question, giving 4+ |
+| Age rating | None / No to every question, giving 4+ |
 | Privacy Policy URL | https://traintimes.ca/privacy/ |
 | Price | Free |
+| Availability | 174 countries and regions: all but China mainland (Grigor, 2026-12-03: newcomers can install it before they arrive). iPhone only: Mac and Apple Vision Pro unticked |
 
 ## Version 1.0 page
 
 | Field | Value |
 |---|---|
-| Promotional text (170 max) | Independent app for GO train riders. Your next direct trains on one timeline, delays shown as they are reported, alerts for the trains you watch. No login, no ads. |
-| Keywords (100 max) | transit,lakeshore,union station,toronto,hamilton,commuter,rail,departures,late,next train |
+| Promotional text (170 max) | Your next direct GO trains on one timeline, platforms once posted, delays as they are reported, and a Lock Screen countdown to your train. No account, no ads. |
+| Keywords (100 max) | transit,toronto,hamilton,niagara,kitchener,barrie,union,lakeshore,commuter,timetable,departures,rail |
 | Support URL | https://traintimes.ca/support/ |
 | Marketing URL | https://traintimes.ca/ |
-| Copyright | 2026 and the owner's name (the developer account holder) |
+| Copyright | 2026 Lusine Hovhannisyan (the account holder) |
+| Release | Manually release this version |
+| App Review sign-in | Not required |
+| App Review contact | Grigor Grigoryan, support@traintimes.ca (the phone is entered in App Store Connect only) |
 
 ### Description
 
 ```
 Independent app, not affiliated with GO Transit or Metrolinx.
 
-Train Times shows the next direct GO trains between your two stations on one to-scale timeline, delays as they are reported, and alerts for the trains you watch. No login, no ads.
+Train Times shows the direct GO trains between your two stations on one timeline: when the next one leaves, its platform once it is posted, and delays as they are reported. Tap the bell on the train you take, and the app tells you when it changes and can count it down on your Lock Screen.
 
-YOUR NEXT TRAIN, AT A GLANCE
-• Pick two stations once. The app opens on your route next time.
-• Trains are drawn to scale, so the gap to the next one is easy to see.
-• The next train you can catch stands out, with the minutes until it leaves.
-• Platforms show as soon as they are published.
-• Look ahead to another day with the day strip.
-• Your last three routes are one tap away.
+YOUR TRAINS AT A GLANCE
+• Choose your line and station once. The app opens on your route.
+• Trains are drawn to scale with a Now line, so the gap to the next one is easy to see.
+• Each train shows its time, status, arrival, ride length and platform once posted. Express trains are marked.
+• See when your train is boarding at its platform.
+• Look ahead to any day in the published timetable.
+• Weather at your station, today and the next 9 days.
 
-DELAYS AND CANCELLATIONS, SAID PLAINLY
-• A delayed train keeps its scheduled time and shows when it is now expected.
-• Every delay and cancellation shows the time it was reported.
-• Notices for your line open from the top of the timeline.
-• The time of the last update is always on screen.
+DELAYS, SAID PLAINLY
+• A late train shows when it is now expected and how many minutes late it is.
+• Cancelled trains and skipped stops are marked.
+• When GO posts a notice for your line or your stations, an amber warning sign beside the line’s name opens it.
+• Offline, the saved timetable still works, and the screen says so.
 
-ALERTS FOR THE TRAINS YOU WATCH
-• Tap the bell on a train to get its delays and cancellations.
-• Repeat an alert for your usual weekday train.
-• Updates start 1 hour before the scheduled departure. Changes are sent as they are reported. Delivery is best effort.
+MY TRAINS
+• Tap the bell on a train you take, and repeat it on the days you choose.
+• My trains lists each one with its next departure.
+• You’re told when it is 3 min late or more, cancelled, skipping your stop or back on time, and again when its delay changes by 5 min or more.
+• Updates start 1 hour before departure. Delivery is best effort.
 
-PRIVATE BY DESIGN
-• No account, no ads and no tracking.
-• Your routes stay on your iPhone.
+ON THE LOCK SCREEN
+• From 30 min before a train in My trains, a Lock Screen card can count down the minutes, with the platform and any delay. It shows in the Dynamic Island too.
+• The card tells you “Time to board” when boarding starts, or 5 min before.
+• Next train and Departures widgets put your trains on the Home Screen. Next train also fits the Lock Screen.
+
+ON BOARD
+• Tap “I’m on board” to see the minutes to your stop and the stops ahead.
+• “Your stop is next” comes about a minute before your stop.
+• Ride starts by itself: with Precise Location on, a ride can start once you leave the station with a train in My trains. When it can’t tell, it asks “On board?”
+• Wrong train warning: if you leave on a train that doesn’t go to your stop, the app can tell you and show trains from its next stop.
+• Nearest station first: your route can turn to leave from the station you’re closer to.
+
+NO ACCOUNT, NO ADS
+• Your location, if you allow it, is used on your iPhone only.
 • Alerts use an anonymous installation id, never your name or Apple ID.
 
-Light and dark appearance. 12 or 24-hour time.
-
-Schedule and status data: Metrolinx open data. Times may differ from station displays. For official service updates, check GO Transit.
+Data used in this product or service is provided with the permission of Metrolinx. Times may differ from station displays. For official service updates, check GO Transit.
 ```
 
-## Screenshots (later, from the finished app)
+## Screenshots
 
-Captions in order: Your next GO train, in 11 min · Delays drawn as reported · Watch a train with one tap · Alerts for the trains you watch · Cancelled, said plainly. iPhone only (the app is iPhone only, so no iPad set). App Store Connect needs the 6.9-inch size (1320 × 2868, iPhone 17 Pro Max simulator); the iPhone 17 Pro's 1206 × 2622 is not an accepted size. No GO Transit or Metrolinx marks in any screenshot.
+Not uploaded yet: the gallery (#29) waits for Grigor's approval. iPhone only. App Store Connect takes 1320 × 2868 (6.9-inch) and 1206 × 2622. No GO Transit or Metrolinx marks in any screenshot.
 
-## Before submitting: privacy label and App Review notes (TT-154)
+## App Privacy (published 11 December 2026)
 
-- **App Privacy › Analytics (TT-208, D92):** Identifiers › Device ID and Usage Data › Product Interaction, used for Analytics, not linked to the user, not used for tracking (PostHog, anonymous, no tracking prompt). Events are listed in `docs/ANALYTICS.md`.
-- **App Privacy › Location (TT-171, TT-234, TT-242, TT-243, TT-251, D60, D116, D120, D127):** Precise Location and Coarse Location, used for App Functionality, not linked to the user, not used for tracking. Location is used on the phone to follow a ride, to start the ride when the rider leaves with a train they set an alert on, to warn the rider who boards another train than the one they set an alert on or said they were on, and to set the route’s direction when the app opens, and never leaves it.
-- **App Review notes, location (TT-234, TT-242, TT-243, TT-251, D116, D120, D127):** "Train Times uses location in the background during a ride and, around the departure of a train the rider set an alert on, to tell whether the rider is on it, or on another train that does not go to their stop (then it warns them). A ride starts with “I’m on board” or Yes on the “On board?” question, or by itself on an alerted train once the phone leaves the station with it (Settings › Automatic ride, on by default; “Not on it” undoes it). If the app was open in the 30 minutes before an alerted train leaves, location keeps running until the app decides: at most 10 minutes after the train leaves, or, while the phone is still at the station (a missed train), at most 30 minutes after it leaves, then up to 6 minutes of the next train's movement, or until a warning it shows is answered or expires (the location indicator shows). With “When the app is closed” (Settings, off by default, opt-in with location Always), significant location changes or the train’s Live Activity arriving wake the app for trains the rider set an alert on only, and GPS runs only until it decides. When the app opens and location is already allowed While Using, it takes one reading to show trains from the closer of the rider’s two saved stations (Settings › Automatic direction, can be turned off). The reading is compared on the phone and is not kept or sent. The app never asks for location at launch. Location never leaves the phone."
+No tracking. Location is not declared: it is used on the phone and never leaves it (D60, D116, D120, D127).
+
+| Data type | Purpose | Linked to the user |
+|---|---|---|
+| Email Address, Customer Support (feedback, D85) | App Functionality | Yes |
+| Other User Content (alert rules on the alert server) | App Functionality | Yes |
+| Device ID (the installation id the alert server keeps with the push token) | App Functionality, Analytics | Yes |
+| Product Interaction, Other Diagnostic Data (D92) | Analytics, App Functionality | Yes |
+| Other Usage Data | Analytics | No |
+| Coarse Location (PostHog's city from the IP address) | Analytics | No |
+
+Events are listed in `docs/ANALYTICS.md`; a change there, on the alert server or in what leaves the phone means checking this label and `website/privacy/` together.
+
+## App Review notes
+
+```
+WHAT IT IS
+An independent timetable app for GO train riders around Toronto, Canada, not affiliated with GO Transit or Metrolinx. Free; no sign-in, ads or in-app purchases.
+
+DATA
+- Schedule: GO's public GTFS feed from Metrolinx's open data program, under its GTFS Access and Use Agreement. Settings > Schedule data opens traintimes.ca/data with the Metrolinx legend.
+- Live status, notices, train positions and platforms: Metrolinx's Open Data API, same program. The app ships no key: our server, alerts.traintimes.ca (a Cloudflare Worker), holds it and relays the feeds.
+- Weather: Apple WeatherKit, for the station's coordinates; its mark and legal link are on the sheet the temperature tile opens.
+- Anonymous usage analytics: PostHog. No IDFA, no tracking.
+
+TRYING IT
+Live data works from anywhere; trains run about 5 AM to 1 AM Toronto time. On first open tap Choose your line, pick a line and a station.
+- Tap a bell to set an alert (the app calls these My trains); iOS asks for notifications then.
+- Set an alert on a train leaving within 30 min: its Lock Screen card (Live Activity) starts while the app is open.
+- In Trip details, from 20 min before a train leaves, I'm on board starts ride mode. With location allowed, away from the line it ends a few minutes after departure.
+
+RIDE MODE WITHOUT RIDING
+If Settings > Testing shows (TestFlight and App Review builds only, never App Store: made-up trips that show ride features), allow notifications (the app's Settings tab > Notifications), then open Testing > Demo trains. Keep the app open while a demo plays: its clock runs on while the phone is locked. Pull down Notification Center for the Lock Screen card.
+- Ride: plays the 5:13 PM train from Union to Clarkson at 6x. Tap the ride strip on Schedule. About 10 s before Clarkson the arriving taps and chime play (the "Your stop is next" notification is for a locked phone). Ride's Wrong train switch shows the warning about 10 s in.
+- Depart: plays the minutes before the 5:13 PM train leaves Union at 10x, with an alert on it. Tap the Lock Screen card to open the train. Once it leaves, Schedule asks "On board?"; Yes starts the ride. Set Automatic ride (Ride starts by itself) under Depart to Boards.
+Set Demo trains to Off for real trains.
+
+BACKGROUND LOCATION
+Used in the background only for trains: during a ride, and around an alerted train's departure, to tell whether the rider is on it or on a train that does not go to their stop (then it warns them). A ride starts with I'm on board, Yes on "On board?", or by itself on an alerted train once the phone leaves the station with it (Settings > Ride starts by itself, needs Precise Location; Not on it undoes it). If the app was open in the 30 min before an alerted train leaves, location runs until the app decides: at most 10 min after departure, or 30 min while the phone stays at the station (a missed train), then up to 6 min of the next train's movement, or until a warning is answered or expires. The location indicator shows. With Also when the app is closed (Ride starts by itself page, off by default, needs Always), a significant-change wake starts GPS only near an alerted train's line or station in its window, and the train's Lock Screen card arriving starts it in that window, until the app decides. When the app opens on Schedule with location allowed (While Using, Precise), a look of up to 10 s shows trains from the closer of the rider's two stations (Settings > Nearest station first). Readings are compared on the phone, never kept or sent. Location is asked only when a ride starts or the rider turns one of these on, never at launch.
+
+NOTIFICATIONS
+Only about alerted trains (delays, cancellations, skipped stops, back on time, a repeating alert's train changed in the timetable, On board?; Time to board is on the Lock Screen card) or the rider's ride (Your stop is next, the wrong train warning: local, Time Sensitive). No marketing. Asked only after the rider's tap.
+```
 
 ## TestFlight builds (TT-154, D47)
 

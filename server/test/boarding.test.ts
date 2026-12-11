@@ -266,7 +266,7 @@ describe('the minute cycle', () => {
   test('boarding from the train’s position 15 min before, with its platform', async () => {
     await started();
     const sent = await cycle('6:58:10', { trains: [vehicle(150, '6:57:50')], platform: '3' });
-    assert.equal(sent.length, 3, 'Time to board, three buzzes (TT-247)');
+    assert.equal(sent.length, 1, 'Time to board, once (TT-247, TT-278)');
     const [update] = sent;
     assert.equal(update.event, 'update');
     assert.deepEqual(update['content-state'], {
@@ -294,7 +294,7 @@ describe('the minute cycle', () => {
 
   test('time to board buzzes once (TT-247): a position lost for a cycle and back, or the 5 min mark later, sends no alert', async () => {
     await started();
-    assert.equal((await cycle('6:58:10', { trains: [vehicle(150, '6:57:50')], platform: '3' })).length, 3);
+    assert.equal((await cycle('6:58:10', { trains: [vehicle(150, '6:57:50')], platform: '3' })).length, 1);
     const lost = await cycle('6:59:10', { platform: '3' });
     assert.equal(lost.length, 1);
     assert.equal(lost[0]['content-state'].phase, 'countingDown', 'No position: the clock');
@@ -308,14 +308,14 @@ describe('the minute cycle', () => {
     assert.equal(five[0].alert, undefined);
   });
 
-  test('a card the server starts on a train already boarding gets its three buzzes the next cycle (TT-247)', async () => {
+  test('a card the server starts on a train already boarding gets its buzz the next cycle (TT-247)', async () => {
     await arm();
     const [start] = await cycle('6:43:00', { trains: [vehicle(150, '6:42:50')], platform: '3' });
     assert.equal(start.event, 'start');
     assert.equal(start['content-state'].phase, 'boarding', 'A train laid over at its first station');
     assert.equal((await report({ token: ACTIVITY_TOKEN })).status, 204);
     const next = await cycle('6:44:00', { trains: [vehicle(150, '6:43:50')], platform: '3' });
-    assert.equal(next.length, 3);
+    assert.equal(next.length, 1);
     assert.deepEqual(next[0].alert, { title: 'Time to board the 7:13 AM train', body: '', sound: 'default' });
     const five = await cycle('7:07:30', { trains: [vehicle(150, '7:07:20')], platform: '3' });
     assert.equal(five.length, 1);

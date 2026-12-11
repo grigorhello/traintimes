@@ -106,10 +106,12 @@ enum HapticMoment: String, CaseIterable, Sendable {
     case introDone
     /// "Got it" on a page with nothing to turn on (Widgets, TT-263).
     case introGotIt
+    /// A maps app chosen in "Open directions in", from Directions or Settings › Maps app (TT-276, D144).
+    case mapsChosen
 
     var feel: HapticFeel {
         switch self {
-        case .tab, .day, .filmSwipe, .introStep: .tick
+        case .tab, .day, .filmSwipe, .introStep, .mapsChosen: .tick
         case .swap, .undo, .introOpen, .featureOff, .introDone, .introGotIt: .tap
         case .remove: .drop
         case .confirmed: .done

@@ -514,6 +514,56 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertEqual(SettingsViewModel.privacyURL.absoluteString, "https://traintimes.ca/privacy")
         XCTAssertEqual(makeModel().notificationSettingsURL.absoluteString, UIApplication.openNotificationSettingsURLString)
     }
+
+    // MARK: Maps app (TT-276, D144)
+
+    private func mapsModel(
+        _ installed: FakeInstalledMaps, settings: AppSettings, haptics: FakeHaptics = FakeHaptics()
+    ) -> SettingsViewModel {
+        SettingsViewModel(
+            settings: settings, permissions: FakeNotificationPermission(.allowed), appInfo: AppInfo(version: "1.0", build: "1"),
+            showsTesting: false, haptics: haptics, defaults: .ephemeral(), installedMaps: installed
+        )
+    }
+
+    func testTheMapsAppRowShowsOnlyWithTwoOrMoreMapsApps() {
+        let installed = FakeInstalledMaps([.apple])
+        let model = mapsModel(installed, settings: AppSettings(defaults: .ephemeral()))
+        XCTAssertFalse(model.showsMapsApp, "Apple Maps alone: no row")
+        installed.apps = [.apple, .google]
+        model.refreshMaps()
+        XCTAssertTrue(model.showsMapsApp, "Google Maps installed meanwhile: the row shows on the next read")
+        XCTAssertEqual(model.mapsAppValue, "Not chosen")
+    }
+
+    func testTheMapsAppRowAsksAndKeepsTheChoice() {
+        defer { Analytics.tracker = nil }
+        let analytics = RecordingAnalytics.install()
+        let haptics = FakeHaptics()
+        let settings = AppSettings(defaults: .ephemeral())
+        let installed = FakeInstalledMaps([.apple, .google, .waze])
+        let model = mapsModel(installed, settings: settings, haptics: haptics)
+        model.mapsAppTapped()
+        XCTAssertTrue(model.asksMaps)
+        XCTAssertEqual(model.mapsApps, [.apple, .google, .waze], "the dialog's buttons")
+        model.chooseMaps(.waze)
+        XCTAssertFalse(model.asksMaps)
+        XCTAssertEqual(settings.mapsApp, .waze, "Directions opens Waze from now on")
+        XCTAssertEqual(model.mapsAppValue, "Waze")
+        XCTAssertEqual(haptics.played, [.tick])
+        XCTAssertEqual(analytics.events, [AnalyticsEvent("maps_app_chosen", ["app": .string("waze"), "source": .string("settings")])])
+
+        installed.apps = [.apple, .google]
+        model.refreshMaps()
+        XCTAssertEqual(model.mapsAppValue, "Not chosen", "Waze deleted: Directions asks again")
+    }
+
+    func testTheChoiceIsKeptOnDevice() {
+        let defaults = UserDefaults.ephemeral()
+        AppSettings(defaults: defaults).mapsApp = .google
+        XCTAssertEqual(defaults.string(forKey: "settings.mapsApp"), "google")
+        XCTAssertEqual(AppSettings(defaults: defaults).mapsApp, .google)
+    }
 }
 
 /// A permission that has not been asked until `request()`, which answers `answer` and counts the asks.

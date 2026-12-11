@@ -545,6 +545,20 @@ struct TripDetailsView: View {
         .buttonStyle(DimOnPressStyle())
         .accessibilityLabel(Text("button.directions"))
         .accessibilityIdentifier("trip.directions")
+        // With two or more maps apps and none kept, the first tap asks once (TT-276, D144).
+        .confirmationDialog(
+            Text("maps.question.title"),
+            isPresented: Binding(
+                get: { viewModel.mapsQuestion != nil },
+                set: { if !$0 { viewModel.dismissMapsQuestion() } }
+            ),
+            titleVisibility: .visible,
+            presenting: viewModel.mapsQuestion
+        ) { apps in
+            MapsAppButtons(apps: apps) { viewModel.chooseMaps($0) }
+        } message: { _ in
+            Text("maps.question.message")
+        }
     }
 
     // MARK: Time changed (TT-254)

@@ -42,6 +42,10 @@ final class SettingsSnapshotTests: XCTestCase {
     @MainActor func testMainLockCardOffLight() { snapMain(.allowed, .light, direction: FakeDirectionLocation(), lockCard: .riderOff) }
     @MainActor func testMainLockCardOffDark() { snapMain(.allowed, .dark, direction: FakeDirectionLocation(), lockCard: .riderOff) }
     /// Live Activities off for the app in iOS Settings: "Off in iOS Settings".
+    // The Maps app row between Notifications and Send feedback, with Google Maps chosen (TT-276, D144; board 12).
+    @MainActor func testMainMapsAppLight() { snapMain(.allowed, .light, direction: FakeDirectionLocation(), mapsApp: .google) }
+    @MainActor func testMainMapsAppDark() { snapMain(.allowed, .dark, direction: FakeDirectionLocation(), mapsApp: .google) }
+
     @MainActor func testMainLockCardOffInIOSLight() { snapMain(.allowed, .light, direction: FakeDirectionLocation(), lockCard: .iosOff) }
     @MainActor func testMainLockCardOffInIOSDark() { snapMain(.allowed, .dark, direction: FakeDirectionLocation(), lockCard: .iosOff) }
 
@@ -194,9 +198,11 @@ final class SettingsSnapshotTests: XCTestCase {
         _ permission: NotificationPermission, showsTesting: Bool = false, testingOn: Bool = false, alerts: AlertRules? = nil,
         direction: (any DirectionLocating)? = nil, route: Route? = nil, autoRideCheck: AutoRideCheck? = nil,
         wrongTrainCheck: WrongTrainCheckResult? = nil, autoRideStore: AutoRideStore? = nil, wake: AutoRideWake? = nil,
-        clock: any AppClock = SystemClock(), lockCard: LockCard = .on
+        clock: any AppClock = SystemClock(), lockCard: LockCard = .on, mapsApp: MapsApp? = nil
     ) -> SettingsViewModel {
         let settings = AppSettings(defaults: .ephemeral())
+        // Apple Maps alone shows no Maps app row; with a chosen app, all three are on the iPhone (TT-276).
+        settings.mapsApp = mapsApp
         if testingOn {
             settings.demoTrains = .delays
             settings.mockTime = MockTimeSetting(
@@ -208,7 +214,7 @@ final class SettingsSnapshotTests: XCTestCase {
             showsTesting: showsTesting, clock: clock, alerts: alerts, autoRideStore: autoRideStore, autoRideWake: wake, direction: direction,
             directionStore: DirectionStore(defaults: nil), route: { route }, autoRideCheck: { autoRideCheck },
             wrongTrainCheck: { wrongTrainCheck }, lockCard: lockCard.store, liveActivitiesEnabled: { lockCard != .iosOff },
-            defaults: .ephemeral()
+            defaults: .ephemeral(), installedMaps: FakeInstalledMaps(mapsApp == nil ? [.apple] : MapsApp.allCases)
         )
         model.permission = permission
         return model
@@ -247,12 +253,12 @@ final class SettingsSnapshotTests: XCTestCase {
     private func snapMain(
         _ permission: NotificationPermission, _ style: UIUserInterfaceStyle, showsTesting: Bool = false, testingOn: Bool = false,
         direction: (any DirectionLocating)? = nil, autoRideTurnedOff: Bool = false, alerts: AlertRules? = nil,
-        placed: Int = 2, lockCard: LockCard = .on, testName: String = #function, line: UInt = #line
+        placed: Int = 2, lockCard: LockCard = .on, mapsApp: MapsApp? = nil, testName: String = #function, line: UInt = #line
     ) {
         let (store, wake) = rideParts(turnedOff: autoRideTurnedOff)
         let settings = model(
             permission, showsTesting: showsTesting, testingOn: testingOn, alerts: alerts, direction: direction,
-            autoRideStore: store, wake: wake, clock: FixedClock(now: AlertsFixtures.now), lockCard: lockCard
+            autoRideStore: store, wake: wake, clock: FixedClock(now: AlertsFixtures.now), lockCard: lockCard, mapsApp: mapsApp
         )
         // How many widgets are placed (TT-263): set here, as the snapshot's model reads no WidgetKit.
         settings.placedCount = placed

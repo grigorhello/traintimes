@@ -657,6 +657,88 @@ final class TripDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(maps.opened, [.init(name: "Oakville GO", place: GeoPoint(latitude: 43.455594, longitude: -79.682242))])
     }
 
+    // MARK: Which maps app (TT-276, D144)
+
+    private var oakville: GeoPoint { GeoPoint(latitude: 43.455594, longitude: -79.682242) }
+
+    func testWithOnlyAppleMapsDirectionsOpensItAtOnce() async throws {
+        let maps = FakeMapsOpener()
+        let settings = AppSettings(defaults: .ephemeral())
+        let model = try await directionsFixture(.delayed, maps: maps, installed: [.apple], settings: settings)
+        let analytics = RecordingAnalytics.install()
+        model.openDirections()
+        XCTAssertNil(model.mapsQuestion, "one maps app: never asks")
+        XCTAssertEqual(maps.opened, [.init(name: "Oakville GO", place: oakville, app: .apple)])
+        XCTAssertNil(settings.mapsApp, "nothing chosen, nothing kept")
+        XCTAssertEqual(analytics.events, [AnalyticsEvent("directions_opened", ["app": .string("apple"), "asked": .bool(false)])])
+    }
+
+    func testWithTwoAppsTheFirstTapAsksAndTheChoiceOpensFromThenOn() async throws {
+        let maps = FakeMapsOpener()
+        let haptics = FakeHaptics()
+        let settings = AppSettings(defaults: .ephemeral())
+        let model = try await directionsFixture(
+            .delayed, maps: maps, installed: [.apple, .google, .waze], settings: settings, haptics: haptics
+        )
+        let analytics = RecordingAnalytics.install()
+        model.openDirections()
+        XCTAssertEqual(model.mapsQuestion, [.apple, .google, .waze], "Open directions in, the apps on the iPhone")
+        XCTAssertTrue(maps.opened.isEmpty)
+
+        model.chooseMaps(.google)
+        XCTAssertNil(model.mapsQuestion)
+        XCTAssertEqual(settings.mapsApp, .google, "kept in settings.mapsApp")
+        XCTAssertEqual(haptics.played, [.tick])
+        XCTAssertEqual(maps.opened, [.init(name: "Oakville GO", place: oakville, app: .google)])
+        XCTAssertEqual(analytics.events, [
+            AnalyticsEvent("maps_app_chosen", ["app": .string("google"), "source": .string("directions")]),
+            AnalyticsEvent("directions_opened", ["app": .string("google"), "asked": .bool(true)]),
+        ])
+
+        model.openDirections()
+        XCTAssertNil(model.mapsQuestion, "the kept app opens with no question")
+        XCTAssertEqual(maps.opened.map(\.app), [.google, .google])
+        XCTAssertEqual(analytics.events.last, AnalyticsEvent("directions_opened", ["app": .string("google"), "asked": .bool(false)]))
+        XCTAssertEqual(haptics.played, [.tick], "no Tick without a choice")
+    }
+
+    func testAKeptAppThatWasDeletedAsksAgain() async throws {
+        let maps = FakeMapsOpener()
+        let settings = AppSettings(defaults: .ephemeral())
+        settings.mapsApp = .waze
+        let model = try await directionsFixture(.delayed, maps: maps, installed: [.apple, .google], settings: settings)
+        model.openDirections()
+        XCTAssertEqual(model.mapsQuestion, [.apple, .google])
+        XCTAssertTrue(maps.opened.isEmpty)
+    }
+
+    func testCancelOpensNothingAndKeepsNothing() async throws {
+        let maps = FakeMapsOpener()
+        let settings = AppSettings(defaults: .ephemeral())
+        let model = try await directionsFixture(.delayed, maps: maps, installed: [.apple, .waze], settings: settings)
+        model.openDirections()
+        model.dismissMapsQuestion()
+        XCTAssertNil(model.mapsQuestion)
+        XCTAssertNil(settings.mapsApp)
+        XCTAssertTrue(maps.opened.isEmpty)
+    }
+
+    func testTheRuleOpensTheOnlyAppOrTheKeptOneStillThere() {
+        XCTAssertEqual(MapsApp.opening(installed: [.apple], kept: nil), .apple)
+        XCTAssertEqual(MapsApp.opening(installed: [.apple], kept: .google), .apple, "Google Maps deleted, Apple Maps alone")
+        XCTAssertNil(MapsApp.opening(installed: [.apple, .google], kept: nil))
+        XCTAssertEqual(MapsApp.opening(installed: [.apple, .google], kept: .google), .google)
+        XCTAssertEqual(MapsApp.opening(installed: [.apple, .google], kept: .apple), .apple)
+        XCTAssertNil(MapsApp.opening(installed: [.apple, .google], kept: .waze), "a deleted choice asks again")
+    }
+
+    func testGoogleMapsAndWazeOpenDirectionsToThePlace() {
+        let place = GeoPoint(latitude: 43.5, longitude: -79.6)
+        XCTAssertNil(MapsApp.apple.directionsURL(to: place), "MapKit opens Apple Maps")
+        XCTAssertEqual(MapsApp.google.directionsURL(to: place)?.absoluteString, "comgooglemaps://?daddr=43.5,-79.6")
+        XCTAssertEqual(MapsApp.waze.directionsURL(to: place)?.absoluteString, "waze://?ll=43.5,-79.6&navigate=yes")
+    }
+
     func testNoDirectionsOnACancelledTrain() async throws {
         let maps = FakeMapsOpener()
         let model = try await directionsFixture(.cancelled, maps: maps)
@@ -718,9 +800,11 @@ final class TripDetailsViewModelTests: XCTestCase {
         return model
     }
 
-    /// One fixture trip (the 7:32 AM train) at 7:21 AM, with the Maps opener a test hands it.
+    /// One fixture trip (the 7:32 AM train) at 7:21 AM, with the Maps opener a test hands it, the maps apps on the iPhone
+    /// (Apple Maps alone unless told) and where the chosen one is kept (TT-276).
     private func directionsFixture(
-        _ scenario: FixtureScheduleRepository.Scenario, maps: FakeMapsOpener
+        _ scenario: FixtureScheduleRepository.Scenario, maps: FakeMapsOpener, installed: [MapsApp] = [.apple],
+        settings: AppSettings? = nil, haptics: FakeHaptics = FakeHaptics()
     ) async throws -> TripDetailsViewModel {
         let repository = try FixtureScheduleRepository(scenario: scenario, bundle: Bundle(for: Self.self))
         let model = TripDetailsViewModel(
@@ -728,7 +812,10 @@ final class TripDetailsViewModelTests: XCTestCase {
             key: TripKey(serviceDay: repository.serviceDay, tripId: TripDetailsViewModel.fixtureTripId),
             repository: repository,
             clock: FixedClock(now: repository.now),
-            maps: maps
+            maps: maps,
+            installedMaps: FakeInstalledMaps(installed),
+            settings: settings,
+            haptics: haptics
         )
         await model.load()
         return model

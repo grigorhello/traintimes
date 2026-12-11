@@ -247,6 +247,12 @@ final class TripDetailsViewModel {
     private let repository: any ScheduleRepository
     private let clock: any AppClock
     private let maps: any MapsOpening
+    /// The maps apps on the iPhone (TT-276, D144), read on each Directions tap.
+    private let installedMaps: any InstalledMapsReading
+    /// Keeps the maps app chosen in the dialog (`AppSettings.mapsApp`); nil keeps nothing (previews, most tests).
+    private let settings: AppSettings?
+    /// The maps apps "Open directions in" asks between, while it shows (TT-276, D144); nil when nothing asks.
+    private(set) var mapsQuestion: [MapsApp]?
     /// The next usable train today, which alone shows the countdown (as its card does).
     private(set) var nextDepartureId: TripKey?
     /// The route's trips from the last load, resolved again at the current clock before each reload.
@@ -269,7 +275,8 @@ final class TripDetailsViewModel {
         route: Route, key: TripKey, repository: any ScheduleRepository, clock: any AppClock, hasAlert: Bool = false,
         onBoard: OnBoard? = nil, alerts: (any WatchedTripsProviding)? = nil, bells: AlertBellModel? = nil,
         boardingShown: BoardingShown = BoardingShown(defaults: nil),
-        maps: any MapsOpening = SystemMapsOpener(), haptics: any HapticPlaying = TTHaptics.shared,
+        maps: any MapsOpening = SystemMapsOpener(), installedMaps: any InstalledMapsReading = SystemInstalledMaps(),
+        settings: AppSettings? = nil, haptics: any HapticPlaying = TTHaptics.shared,
         ridesInPlace: Bool = false, alertID: AlertRule.ID? = nil, lockCard: LockCardStore? = nil
     ) {
         self.haptics = haptics
@@ -285,6 +292,8 @@ final class TripDetailsViewModel {
         followsRide = onBoard?.isRunning(key) ?? false
         self.ridesInPlace = ridesInPlace
         self.maps = maps
+        self.installedMaps = installedMaps
+        self.settings = settings
         heldAlertID = alertID
         self.lockCard = lockCard
         now = clock.now
@@ -325,11 +334,36 @@ final class TripDetailsViewModel {
         return station
     }
 
-    /// The Directions link: Apple Maps with directions to the departure station.
+    /// The Directions button (TT-276, D144): directions to the departure station in the only maps app on the iPhone, or in
+    /// the one the rider chose while it is still there; otherwise "Open directions in" asks (`mapsQuestion`).
     func openDirections() {
+        guard directionsStation != nil else { return }
+        let apps = installedMaps.apps
+        if let app = MapsApp.opening(installed: apps, kept: settings?.mapsApp) {
+            openDirections(in: app, asked: false)
+        } else {
+            mapsQuestion = apps
+        }
+    }
+
+    /// An app picked in "Open directions in": kept for next time, a Tick, then its directions.
+    func chooseMaps(_ app: MapsApp) {
+        mapsQuestion = nil
+        settings?.mapsApp = app
+        haptics.play(.mapsChosen)
+        Analytics.track(.mapsAppChosen(app, source: .directions))
+        openDirections(in: app, asked: true)
+    }
+
+    /// Cancel, or the dialog dismissed: nothing kept, nothing opened.
+    func dismissMapsQuestion() {
+        mapsQuestion = nil
+    }
+
+    private func openDirections(in app: MapsApp, asked: Bool) {
         guard let station = directionsStation, let place = station.place else { return }
-        Analytics.track(.directionsOpened)
-        maps.openDirections(to: station.name, at: place)
+        Analytics.track(.directionsOpened(app: app, asked: asked))
+        maps.openDirections(to: station.name, at: place, in: app)
     }
 
     func details(_ formatter: some TimeFormatting) -> TripDetails? {

@@ -62,7 +62,7 @@ struct DemoScheduleRepository: ScheduleRepository {
             let trip = trips[next]
             trips[next] = Trip(
                 key: trip.key, scheduledDeparture: leaving, scheduledArrival: trip.scheduledArrival.addingTimeInterval(shift),
-                platform: .pending, tags: trip.tags
+                platform: .pending, tags: trip.tags, bikes: trip.bikes
             )
         }
         return trips

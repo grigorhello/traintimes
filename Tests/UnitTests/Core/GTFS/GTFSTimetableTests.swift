@@ -169,6 +169,21 @@ final class GTFSTimetableTests: XCTestCase {
         XCTAssertNil(kitchener.along)
     }
 
+    /// TT-275 (D143): GO's `bikes_allowed` per trip (2 on rush hour trains) and `wheelchair_boarding` per station (2 at
+    /// Mimico, Long Branch and Oriole).
+    func testBikesAndStepFreeAccessComeFromTheTimetable() throws {
+        let timetable = try timetable()
+        XCTAssertEqual(timetable.feed.version, GTFSFeed.currentVersion)
+        let trips = timetable.trips(from: "OA", to: "UN", on: monday)
+        XCTAssertEqual(trips.first { $0.key.tripId == "20261109-LW-1858" }?.bikes, .notAllowed, "7:28 AM into Union: rush hour")
+        XCTAssertEqual(trips.first { $0.key.tripId == "20261109-LW-1028" }?.bikes, .allowed, "5:31 PM into Union")
+        XCTAssertTrue(trips.allSatisfy { $0.bikes != nil }, "GO says 1 or 2 on every rail trip")
+
+        let stops = timetable.stops(of: "20261109-LW-1028", from: "OA", to: "UN", on: monday)
+        XCTAssertEqual(stops.filter { $0.station.isStepFree == false }.map(\.station.name), ["Long Branch GO", "Mimico GO"])
+        XCTAssertEqual(stops.filter { $0.station.isStepFree == true }.map(\.station.id), ["OA", "CL", "PO", "EX", "UN"])
+    }
+
     func testStoredFeedReadsBackTheSame() throws {
         let feed = try GTFSFeed(zip: Self.sampleZip(), importedAt: utc("2026-11-07T12:00:00Z"))
         XCTAssertEqual(try JSONDecoder().decode(GTFSFeed.self, from: JSONEncoder().encode(feed)), feed)

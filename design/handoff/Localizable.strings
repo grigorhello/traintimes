@@ -79,6 +79,9 @@
 "trip.boarding_now" = "Boarding now";
 "trip.next_train" = "Next train %@";
 "trip.accessible_coach" = "Accessible coach: 5th from the locomotive";
+"trip.bikes_allowed" = "Bikes allowed";
+"trip.no_bikes" = "No bikes";
+"trip.no_step_free" = "No step-free access";
 "trip.skips" = "Skips %d stations";
 "trip.skips_one" = "Skips 1 station";
 "trip.more_stops" = "%d more stops";

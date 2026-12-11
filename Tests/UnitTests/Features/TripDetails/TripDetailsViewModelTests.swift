@@ -186,6 +186,37 @@ final class TripDetailsViewModelTests: XCTestCase {
         ])
     }
 
+    /// TT-275 (D143): GO's bikes word follows "Express" on the first fact line; nothing when GO says nothing, and none on a
+    /// cancelled train.
+    func testTheFactLineSaysWhatGOSaysOfBikes() async throws {
+        let allowed = try await TripDetailsViewModel.amenitiesFixture().details(formatter)
+        XCTAssertEqual(allowed?.isExpress, false)
+        XCTAssertEqual(allowed?.bikesWords, "Bikes allowed")
+
+        let rushHour = try await TripDetailsViewModel.expressFixture(bikes: .notAllowed).details(formatter)
+        XCTAssertEqual(rushHour?.isExpress, true)
+        XCTAssertEqual(rushHour?.bikesWords, "No bikes")
+
+        let unknown = try await TripDetailsViewModel.amenitiesFixture(bikes: nil).details(formatter)
+        XCTAssertNotNil(unknown)
+        XCTAssertNil(unknown?.bikesWords)
+
+        let cancelled = try await TripDetailsViewModel.amenitiesFixture(cancelled: true).details(formatter)
+        XCTAssertEqual(cancelled?.isTrainCancelled, true)
+        XCTAssertNil(cancelled?.bikes)
+    }
+
+    /// TT-275 (D143): a station GO marks not step-free says so under its name; the others say nothing, and a cancelled
+    /// train says it nowhere.
+    func testStationsWithoutStepFreeAccessSaySo() async throws {
+        let details = try await TripDetailsViewModel.amenitiesFixture().details(formatter)
+        XCTAssertEqual(details?.stops.filter(\.lacksStepFree).map(\.name), ["Long Branch GO", "Mimico GO"])
+        XCTAssertEqual(details?.stops.count, 5)
+
+        let cancelled = try await TripDetailsViewModel.amenitiesFixture(cancelled: true).details(formatter)
+        XCTAssertEqual(cancelled?.stops.contains(where: \.lacksStepFree), false)
+    }
+
     /// The fold row plays Tick and sends `trip_stops_toggled`.
     func testTheFoldRowTicksAndIsCounted() async throws {
         let recorder = RecordingAnalytics.install()
@@ -747,7 +778,7 @@ final class TripDetailsViewModelTests: XCTestCase {
         }
         return TripDetails(
             title: "7:10 AM train", origin: "Station 0", destination: "Station \(count - 1)",
-            departure: TripDetails.Time(value: "7:10 AM"), arrival: TripDetails.Time(value: "7:40 AM"), isExpress: false,
+            departure: TripDetails.Time(value: "7:10 AM"), arrival: TripDetails.Time(value: "7:40 AM"), isExpress: false, bikes: nil,
             rideLine: "30 min ride", isCancelled: false, isTrainCancelled: false, hasDeparted: false, stops: stops,
             skips: skips, showsDirections: false
         )

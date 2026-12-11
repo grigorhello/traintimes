@@ -108,7 +108,8 @@ struct GTFSTimetable: Sendable {
                     scheduledArrival: day.gtfsTime(trip.arrivals[match.to]),
                     // Neither the static feed nor its TripUpdates carry platforms (D36).
                     platform: .pending,
-                    tags: usual[trip.line, default: []].isSubset(of: between) ? [] : [.express]
+                    tags: usual[trip.line, default: []].isSubset(of: between) ? [] : [.express],
+                    bikes: trip.bikesAllowed.map { $0 ? .allowed : .notAllowed }
                 )
             }
             .sorted { ($0.scheduledDeparture, $0.key.tripId) < ($1.scheduledDeparture, $1.key.tripId) }
@@ -123,7 +124,10 @@ struct GTFSTimetable: Sendable {
         return (match.from...match.to).map { position in
             let stop = feed.stops[trip.stops[position]]
             let time = position == match.from ? trip.departures[position] : trip.arrivals[position]
-            return TripStop(station: Station(id: stop.id, name: stop.name, place: stop.place), scheduled: day.gtfsTime(time))
+            return TripStop(
+                station: Station(id: stop.id, name: stop.name, place: stop.place, isStepFree: stop.isStepFree),
+                scheduled: day.gtfsTime(time)
+            )
         }
     }
 

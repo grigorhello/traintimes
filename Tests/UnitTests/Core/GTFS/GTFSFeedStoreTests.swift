@@ -112,6 +112,40 @@ final class GTFSFeedStoreTests: XCTestCase {
         var old = timetable.feed
         old.shapes = nil
         XCTAssertTrue(GTFSFeedStore.isDue(GTFSTimetable(feed: old), now: imported.addingTimeInterval(86_400)))
+        // A copy stored before TT-275 has no bikes or step-free access: it is imported again.
+        var older = timetable.feed
+        older.version = nil
+        XCTAssertTrue(GTFSFeedStore.isDue(GTFSTimetable(feed: older), now: imported.addingTimeInterval(86_400)))
+    }
+
+    /// TT-275 acceptance: an install from before the update shows its copy at once, imports the timetable again once in the
+    /// background, and then shows the bikes; the new copy is not due again.
+    func testACopyInAnOlderFormIsImportedAgainOnce() async throws {
+        let zip = try GTFSTimetableTests.sampleZip()
+        var old = try GTFSFeed(zip: zip, importedAt: clock.now.addingTimeInterval(-86_400))
+        old.version = nil
+        for index in old.trips.indices { old.trips[index].bikesAllowed = nil }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(old).write(to: directory.appending(path: "feed.json"))
+        let downloads = Attempts()
+        let feedStore = store {
+            _ = await downloads.next()
+            return zip
+        }
+
+        let first = try await feedStore.timetable()
+        XCTAssertNil(first.feed.version, "The copy on device shows meanwhile")
+        var timetable = first
+        for _ in 0..<500 where timetable.feed.version == nil {
+            try await Task.sleep(for: .milliseconds(10))
+            timetable = try await feedStore.timetable()
+        }
+        XCTAssertEqual(timetable.feed.version, GTFSFeed.currentVersion)
+        let trips = timetable.trips(from: "OA", to: "UN", on: monday)
+        XCTAssertEqual(trips.first { $0.key.tripId == "20261109-LW-1858" }?.bikes, .notAllowed)
+        XCTAssertFalse(GTFSFeedStore.isDue(timetable, now: clock.now), "Imported once")
+        let count = await downloads.total
+        XCTAssertEqual(count, 1)
     }
 }
 
@@ -123,4 +157,6 @@ private actor Attempts {
         count += 1
         return count
     }
+
+    var total: Int { count }
 }

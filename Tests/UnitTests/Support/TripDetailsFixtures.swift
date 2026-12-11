@@ -145,10 +145,12 @@ extension TripDetailsViewModel {
 extension TripDetailsViewModel {
     /// TT-274: an express from Clarkson to Union on Lakeshore West, 8:21 to 8:47 AM, at 8:10 AM with fresh live data
     /// (`late` minutes late, Platform 4), stopping nowhere between: the stops card's "Skips 4 stations" row. `extraStops`
-    /// stops at Long Branch too, so the stretches are one station (Port Credit) and two (Mimico, Exhibition).
+    /// stops at Long Branch too, so the stretches are one station (Port Credit) and two (Mimico, Exhibition). `bikes`: what
+    /// GO's timetable says of bikes on it (TT-275; a rush hour train says no).
     @MainActor
     static func expressFixture(
-        late: Int = 0, extraStops: Bool = false, alerts: AlertRules? = nil, lockCard: LockCardStore? = nil
+        late: Int = 0, extraStops: Bool = false, alerts: AlertRules? = nil, lockCard: LockCardStore? = nil,
+        bikes: Trip.Bikes? = nil
     ) async throws -> TripDetailsViewModel {
         let fixture = try FixtureScheduleRepository(bundle: Bundle(for: BundleToken.self))
         let day = fixture.serviceDay
@@ -157,7 +159,7 @@ extension TripDetailsViewModel {
         let departure = day.date(hour: 8, minute: 21)
         let trip = Trip(
             key: TripKey(serviceDay: day, tripId: "LW-0821-EXPRESS"), scheduledDeparture: departure,
-            scheduledArrival: day.date(hour: 8, minute: 47), platform: .published("4"), tags: [.express]
+            scheduledArrival: day.date(hour: 8, minute: 47), platform: .published("4"), tags: [.express], bikes: bikes
         )
         let delay = TimeInterval(late * 60)
         let stations = extraStops
@@ -181,6 +183,42 @@ extension TripDetailsViewModel {
             route: route, key: trip.key, repository: repository, clock: FixedClock(now: now), alerts: alerts,
             bells: alerts.map { AlertBellModel(rules: $0, refusalDelay: .zero, afterPrompt: {}) }, lockCard: lockCard
         )
+        await model.load()
+        return model
+    }
+
+    /// TT-275: a midday train from Port Credit to Union on Lakeshore West, 1:02 to 1:22 PM, at 12:40 PM with fresh live
+    /// data, calling everywhere: GO's timetable allows bikes on it, and Long Branch and Mimico have no step-free access.
+    /// `cancelled`: the feed cancels it.
+    @MainActor
+    static func amenitiesFixture(bikes: Trip.Bikes? = .allowed, cancelled: Bool = false) async throws -> TripDetailsViewModel {
+        let fixture = try FixtureScheduleRepository(bundle: Bundle(for: BundleToken.self))
+        let day = fixture.serviceDay
+        let line = Line(id: "LW", name: "Lakeshore West", colorHex: fixture.route.line?.colorHex)
+        let route = Route(
+            from: Station(id: "PO", name: "Port Credit GO"), to: Station(id: "UN", name: "Union Station GO"), line: line
+        )
+        let departure = day.date(hour: 13, minute: 2)
+        let trip = Trip(
+            key: TripKey(serviceDay: day, tripId: "LW-1302-LOCAL"), scheduledDeparture: departure,
+            scheduledArrival: day.date(hour: 13, minute: 22), platform: .pending, tags: [], bikes: bikes
+        )
+        let stations: [(String, String, Int, Bool)] = [
+            ("PO", "Port Credit GO", 0, true), ("LO", "Long Branch GO", 6, false), ("MI", "Mimico GO", 10, false),
+            ("EX", "Exhibition GO", 15, true), ("UN", "Union Station GO", 20, true),
+        ]
+        let stops = stations.map { id, name, minutes, isStepFree in
+            let scheduled = departure.addingTimeInterval(TimeInterval(minutes * 60))
+            return TripStop(station: Station(id: id, name: name, isStepFree: isStepFree), scheduled: scheduled, expected: scheduled)
+        }
+        let now = day.date(hour: 12, minute: 40)
+        let update = cancelled
+            ? LiveTripUpdate(isCancelled: true, reportedAt: now)
+            : LiveTripUpdate(expectedDeparture: departure, expectedArrival: trip.scheduledArrival, reportedAt: now)
+        let repository = StubScheduleRepository(
+            tripList: [trip], live: LiveSnapshot(updatedAt: now, updates: [trip.key.tripId: update]), stopList: stops
+        )
+        let model = TripDetailsViewModel(route: route, key: trip.key, repository: repository, clock: FixedClock(now: now))
         await model.load()
         return model
     }

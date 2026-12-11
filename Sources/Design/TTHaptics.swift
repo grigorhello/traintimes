@@ -258,8 +258,10 @@ extension Button {
     /// from an animation. Pass nil only when the action plays a feel of its own (the bell, a day, Swap, Remove, a feature's
     /// Turn on), so one tap never plays two. `scripts/check-button-haptics.sh` fails CI on a `Button` in `Sources/` made
     /// any other way.
+    /// `action` is a plain `() -> Void`, as the views store theirs: a `@MainActor` function type here is implicitly
+    /// `@Sendable` in Swift 6, which a view's stored closure is not (SwiftUI's own init is `@preconcurrency`).
     init(
-        feel moment: HapticMoment?, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void,
+        feel moment: HapticMoment?, role: ButtonRole? = nil, action: @escaping () -> Void,
         @ViewBuilder label: () -> Label
     ) {
         self.init(role: role, action: {

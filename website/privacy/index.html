@@ -36,7 +36,7 @@
 <h2>Train alerts</h2>
 <p>When you turn on your first alert, the app registers with our alert service. It sends an anonymous installation id (a random number made on your iPhone), an Apple push notification token, your iPhone’s 12 or 24-hour setting and your Lock Screen card setting. On iOS 17.2 and later it also sends a token that lets us start your train’s Lock Screen card.</p>
 <p>For each alert, it sends the train, its line and time, your two stations, the days it repeats and whether it’s switched on. We use this only to send you notifications about that train (delays, cancellations, skipped stops, back on time, “On board?”, and a note when the timetable changes a repeating alert’s train) and to run its Lock Screen card, which also tells you “Time to board”. None of it is linked to your name, email or Apple ID.</p>
-<p>When your train’s Lock Screen card starts, the app sends that card’s token. It also tells our alert service when a ride takes the card over (you tapped “I’m on board” or Yes, the ride started by itself, or a wrong train warning came up), when the app was open as the train left, while the app is still checking whether you left with the train, and when you remove the alert. These messages name the train and your two stations, so when a ride starts, our alert service knows a ride started on that train. They never include where you are.</p>
+<p>When your train’s Lock Screen card starts, the app sends that card’s token. It also tells our alert service when a ride takes the card over (you tapped “I’m on board” or Yes, the ride started by itself, or a wrong train warning came up), when the app was open as the train left, while the app is still checking whether you left with the train, when a ride is over that had closed another alerted train’s card (so that card can come back), and when you remove the alert. These messages name the train and your two stations, so our alert service knows when a ride started on that train, and roughly when a ride that closed another train’s card ended. They never include where you are.</p>
 <p>If you turn off Settings › Lock Screen card, we start no cards and send no card updates, and we delete the tokens of the cards that were showing. The token that lets us start a card stays with your installation, unused while the switch is off. Your notifications still come, “On board?” included. “Time to board” is part of the card, so it stops with it.</p>
 <p>Apple delivers the notifications and the Lock Screen card.</p>
 
@@ -61,7 +61,7 @@
 
 <h2>Contact</h2>
 <p>Questions about privacy, or to have feedback you sent deleted: <a href="mailto:support@traintimes.ca">support@traintimes.ca</a></p>
-<p class="muted">Last updated 3 December 2026.</p>
+<p class="muted">Last updated 11 December 2026.</p>
 <footer><a href="/privacy/">Privacy</a><a href="/data/">Schedule and status data</a><a href="/support/">Support</a><p class="muted">Independent app, not affiliated with GO Transit or Metrolinx. Times may differ from station displays.</p></footer>
 </main>
 </body>

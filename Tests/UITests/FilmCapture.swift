@@ -322,6 +322,181 @@ final class FilmCapture: XCTestCase {
         Film.mark("end")
     }
 
+    // MARK: L, M. The Lock Screen card, start to stop (second film)
+
+    /// Locks the simulator and wakes it on the Lock Screen.
+    @MainActor
+    private func lockAndWake() {
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        Film.hold(1.2)
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        Film.mark("lock-screen")
+    }
+
+    /// The first "N min" in a label.
+    private func minutes(in label: String) -> Int? {
+        guard let r = label.range(of: #"(\d+) min"#, options: .regularExpression) else { return nil }
+        return Int(label[r].split(separator: " ")[0])
+    }
+
+    /// Every static text on SpringBoard's screen, read from one snapshot (no element can vanish between finding it and
+    /// reading it, which fails the test).
+    @MainActor
+    private func lockTextList() -> [String] {
+        guard let root = try? XCUIApplication(bundleIdentifier: "com.apple.springboard").snapshot() else { return [] }
+        var out: [String] = []
+        func walk(_ e: XCUIElementSnapshot) {
+            if e.elementType == .staticText, !e.label.isEmpty { out.append(e.label) }
+            e.children.forEach(walk)
+        }
+        walk(root)
+        return out
+    }
+
+    /// The Lock Screen card's minutes ("8 min", "35 min"), if it shows them.
+    @MainActor
+    private func lockMinutesValue() -> Int? {
+        lockTextList().first { $0.range(of: "^[0-9]+ min$", options: .regularExpression) != nil }.flatMap { minutes(in: $0) }
+    }
+
+    @MainActor
+    private func lockTexts() -> String { lockTextList().joined(separator: " | ") }
+
+    /// Answers iOS's "continue to allow Live Activities" question on the card, once per simulator.
+    @MainActor
+    private func allowLiveActivities() {
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Always Allow"]
+        if allow.waitForExistence(timeout: 2.5) {
+            allow.tap()
+            Film.info("live activities: Always Allow tapped")
+        }
+    }
+
+    /// Asks `record.sh` to set the status bar (and the Lock Screen's clock) to this time, 24-hour.
+    static func clock(_ minutesAfterMidnight: Int) {
+        print(String(format: "FILM CLOCK %d:%02d", minutesAfterMidnight / 60, minutesAfterMidnight % 60))
+    }
+
+    /// Follows the Lock Screen card for `seconds`, keeping the clock on the card's own time: the card's "N min" to
+    /// `target` (minutes after midnight) sets the clock to target − N.
+    @MainActor
+    private func followLockCard(_ seconds: TimeInterval, target: Int, shots prefix: String) {
+        var last: Int? = nil
+        var lastTexts = ""
+        let start = Date()
+        var nextShot = 0.0
+        while Date().timeIntervalSince(start) < seconds {
+            let texts = lockTextList()
+            let n = texts.first { $0.range(of: "^[0-9]+ min$", options: .regularExpression) != nil }.flatMap { minutes(in: $0) }
+                ?? (texts.contains("Now") ? 0 : nil)
+            if let n, n != last {
+                last = n
+                Self.clock(target - n)
+                Film.info(String(format: "lock card +%.1f s | %d min", Date().timeIntervalSince(start), n))
+            }
+            let t = Date().timeIntervalSince(start)
+            if t >= nextShot {
+                Film.shot(String(format: "%@-%03.0f", prefix, t))
+                let texts = lockTexts()
+                if texts != lastTexts { Film.info(String(format: "lock texts +%.1f s | %@", t, texts)); lastTexts = texts }
+                nextShot += 10
+            }
+            Film.hold(0.25)
+        }
+    }
+
+    /// Take L: the story train's card on the Lock Screen before it leaves (its countdown and platform, then Boarding now),
+    /// "I'm on board" in the app, and the ride's card. The demo departure starts 10 min before the train
+    /// (`-film.demoLead 600`). The card does not count down while the screen is locked (the app is not in front), so the
+    /// clock is set to the card's time before each look.
+    @MainActor
+    func testL_LockScreen() {
+        let app = Film.app(mockTime: Film.mockTime(16, 54, 30), demoTrains: "departure", extra: ["-film.demoLead", "600"])
+        Film.mark("launch")
+        app.launch()
+        Film.mark("launched")
+        let bell = storyBell(app)
+        XCTAssertTrue(bell.waitForExistence(timeout: 60), "FILM MISSING story bell")
+        let card = trainCard(app, of: bell)
+        Film.hold(2)
+        tap(card, "card")
+        let hero = app.descendants(matching: .any).matching(identifier: "trip.departure").firstMatch
+        XCTAssertTrue(hero.waitForExistence(timeout: 20), "FILM MISSING trip.departure")
+        Film.mark("sheet-up")
+        Film.hold(1.5)
+        if let n = minutes(in: hero.label) { Self.clock(17 * 60 + 5 - n) }
+        Film.info("hero | \(hero.label)")
+        Film.hold(0.8)
+        lockAndWake()
+        allowLiveActivities()
+        if let n = lockMinutesValue() { Self.clock(17 * 60 + 5 - n) }
+        Film.hold(1)
+        Film.info("lock texts | \(lockTexts())")
+        Film.shot("L-departure")
+        Film.hold(6)
+
+        XCUIDevice.shared.press(.home)
+        Film.hold(1.5)
+        if !app.wait(for: .runningForeground, timeout: 2) { app.activate() }
+        Film.mark("back-in-app")
+        let boarding = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Boarding'"), object: hero)
+        Film.info("boarding seen: \(XCTWaiter().wait(for: [boarding], timeout: 60) == .completed)")
+        Film.mark("boarding")
+        Film.info("hero | \(hero.label)")
+        Film.hold(2.5)
+        if let n = minutes(in: hero.label) { Self.clock(17 * 60 + 5 - n) } else { Self.clock(17 * 60 + 5) }
+        Film.hold(0.8)
+        lockAndWake()
+        if let n = lockMinutesValue() { Self.clock(17 * 60 + 5 - n) }
+        Film.hold(1)
+        Film.info("lock texts | \(lockTexts())")
+        Film.shot("L-boarding")
+        Film.hold(6)
+
+        XCUIDevice.shared.press(.home)
+        Film.hold(1.5)
+        if !app.wait(for: .runningForeground, timeout: 2) { app.activate() }
+        Film.mark("back-in-app-2")
+        tap(app.buttons["trip.onboard"], "onboard")
+        let ride = app.descendants(matching: .any).matching(identifier: "trip.ride").firstMatch
+        XCTAssertTrue(ride.waitForExistence(timeout: 20), "FILM MISSING trip.ride")
+        Film.mark("ride-up")
+        Film.hold(2.5)
+        if let n = minutes(in: ride.label) { Self.clock(17 * 60 + 41 - n) }
+        Film.info("ride | \(ride.label)")
+        Film.hold(0.8)
+        lockAndWake()
+        followLockCard(40, target: 17 * 60 + 41, shots: "L-ride")
+        XCUIDevice.shared.press(.home)
+        Film.hold(1.5)
+        app.activate()
+        Film.mark("end")
+    }
+
+    /// Take M: the demo ride (4 min before Port Credit, six times as fast) on the Lock Screen to the arrival at Clarkson:
+    /// the card's countdown, the train moving along its stops, the one alert a minute out, and the arrival.
+    @MainActor
+    func testM_LockScreenArrival() {
+        let app = Film.app(mockTime: Film.mockTime(17, 30, 0), demoTrains: "ride")
+        Film.mark("launch")
+        app.launch()
+        Film.mark("launched")
+        let ride = app.descendants(matching: .any).matching(identifier: "trip.ride").firstMatch
+        XCTAssertTrue(ride.waitForExistence(timeout: 60), "FILM MISSING trip.ride")
+        Film.mark("ride-up")
+        Film.hold(2)
+        if let n = minutes(in: ride.label) { Self.clock(17 * 60 + 41 - n) }
+        Film.info("ride | \(ride.label)")
+        Film.hold(0.8)
+        lockAndWake()
+        allowLiveActivities()
+        followLockCard(150, target: 17 * 60 + 41, shots: "M-ride")
+        XCUIDevice.shared.press(.home)
+        Film.hold(1.5)
+        app.activate()
+        Film.mark("end")
+    }
+
     // MARK: D. The ride to your stop
 
     /// Take 3: the demo ride on the story train from 4 min before Port Credit, six times as fast. It opens by itself at
@@ -340,6 +515,37 @@ final class FilmCapture: XCTestCase {
         for second in stride(from: 0, to: 140, by: 10) {
             Film.info("ride at +\(second) s | \(ride.exists ? ride.label : "gone")")
             if [0, 50, 110, 120].contains(second) { Film.shot("D-ride-\(second)") }
+            Film.hold(10)
+        }
+        Film.mark("end")
+    }
+
+    /// Second film, option B: take C again, but the ride runs on to about 5:30 (the demo ride runs at 6× from the tap
+    /// on "I'm on board"), so the train passes Exhibition, Mimico and Long Branch. The cut speeds it up.
+    @MainActor
+    func testN_RideSteps() {
+        let app = Film.app(mockTime: Film.mockTime(17, 2, 2), demoTrains: "departure")
+        Film.mark("launch")
+        app.launch()
+        Film.mark("launched")
+
+        let bell = storyBell(app)
+        XCTAssertTrue(bell.waitForExistence(timeout: 60), "FILM MISSING story bell")
+        Film.hold(2)
+        tap(trainCard(app, of: bell), "card")
+        let hero = app.descendants(matching: .any).matching(identifier: "trip.departure").firstMatch
+        XCTAssertTrue(hero.waitForExistence(timeout: 20), "FILM MISSING trip.departure")
+        let boarding = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Boarding'"), object: hero)
+        Film.info("boarding seen: \(XCTWaiter().wait(for: [boarding], timeout: 10) == .completed)")
+        Film.hold(0.6)
+
+        tap(app.buttons["trip.onboard"], "onboard")
+        let ride = app.descendants(matching: .any).matching(identifier: "trip.ride").firstMatch
+        XCTAssertTrue(ride.waitForExistence(timeout: 20), "FILM MISSING trip.ride")
+        Film.mark("ride-up")
+        for second in stride(from: 0, to: 260, by: 10) {
+            Film.info("ride at +\(second) s | \(ride.exists ? ride.label : "gone")")
+            if [0, 60, 120, 180, 240].contains(second) { Film.shot("N-ride-\(second)") }
             Film.hold(10)
         }
         Film.mark("end")

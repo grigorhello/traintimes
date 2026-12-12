@@ -1,0 +1,59 @@
+Test Case '-[TrainTimesUITests.FilmCapture testM_LockScreenArrival]' started.
+FILM MARK launch 1797114358.905
+FILM MARK launched 1797114362.599
+FILM MARK ride-up 1797114363.932
+FILM CLOCK 17:30
+FILM INFO ride | Clarkson in, 11 min
+FILM MARK lock-screen 1797114368.495
+FILM CLOCK 17:30
+FILM INFO lock card +0.1 s | 11 min
+FILM SHOT M-ride-000
+FILM INFO lock texts +0.1 s | LW | Clarkson in | Arrives | 11 min | 5:41 PM | Saturday, December 12 | 5:26 PM
+FILM CLOCK 17:31
+FILM INFO lock card +1.0 s | 10 min
+FILM SHOT M-ride-010
+FILM INFO lock texts +10.3 s | LW | Clarkson in | Arrives | 10 min | 5:41 PM | Saturday, December 12 | 5:26 PM
+FILM CLOCK 17:32
+FILM INFO lock card +11.3 s | 9 min
+FILM SHOT M-ride-020
+FILM INFO lock texts +20.2 s | LW | Clarkson in | Arrives | 8 min | 5:41 PM | Saturday, December 12 | 5:26 PM
+FILM CLOCK 17:33
+FILM INFO lock card +20.8 s | 8 min
+FILM SHOT M-ride-030
+FILM INFO lock texts +30.2 s | LW | Clarkson is next | Arrives | 8 min | 5:41 PM | Saturday, December 12 | 5:26 PM
+FILM CLOCK 17:34
+FILM INFO lock card +30.8 s | 7 min
+FILM SHOT M-ride-040
+FILM INFO lock texts +40.2 s | LW | Clarkson is next | Arrives | 7 min | 5:41 PM | Saturday, December 12 | 5:26 PM
+FILM CLOCK 17:35
+FILM INFO lock card +41.1 s | 6 min
+FILM SHOT M-ride-050
+FILM INFO lock texts +50.1 s | LW | Clarkson is next | Arrives | 6 min | 5:41 PM | Saturday, December 12 | 5:27 PM
+FILM CLOCK 17:36
+FILM INFO lock card +50.7 s | 5 min
+FILM SHOT M-ride-060
+FILM INFO lock texts +60.0 s | LW | Clarkson is next | Arrives | 5 min | 5:41 PM | Saturday, December 12 | 5:27 PM
+FILM CLOCK 17:37
+FILM INFO lock card +61.0 s | 4 min
+FILM SHOT M-ride-070
+FILM INFO lock texts +70.3 s | LW | Clarkson is next | Arrives | 4 min | 5:41 PM | Saturday, December 12 | 5:27 PM
+FILM CLOCK 17:38
+FILM INFO lock card +71.3 s | 3 min
+FILM SHOT M-ride-080
+FILM INFO lock texts +80.2 s | LW | Clarkson is next | Arrives | 2 min | 5:41 PM | Saturday, December 12 | 5:27 PM
+FILM CLOCK 17:39
+FILM INFO lock card +80.9 s | 2 min
+FILM SHOT M-ride-090
+FILM CLOCK 17:40
+FILM INFO lock card +91.2 s | 1 min
+FILM SHOT M-ride-100
+FILM INFO lock texts +100.2 s | LW | This is Clarkson | Now | Saturday, December 12 | 5:27 PM
+FILM SHOT M-ride-110
+FILM INFO lock texts +110.1 s | LW | This is Clarkson | Enjoy your evening 🌆 | Saturday, December 12 | 5:28 PM
+FILM SHOT M-ride-120
+FILM INFO lock texts +120.0 s | Saturday, December 12 | 5:28 PM
+FILM SHOT M-ride-130
+FILM SHOT M-ride-140
+FILM MARK end 1797114523.240
+Test Case '-[TrainTimesUITests.FilmCapture testM_LockScreenArrival]' passed (165.255 seconds).
+xcodebuild exit 0

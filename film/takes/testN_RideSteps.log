@@ -1,0 +1,41 @@
+Test Case '-[TrainTimesUITests.FilmCapture testN_RideSteps]' started.
+FILM MARK launch 1797115683.873
+FILM MARK launched 1797115688.033
+FILM TAP card before=1797115694.304 after=1797115696.438 x=232.0 y=411.0 w=300.0 h=118.0
+FILM INFO boarding seen: true
+FILM TAP onboard before=1797115701.489 after=1797115703.789 x=234.0 y=822.0 w=296.0 h=56.0
+FILM MARK ride-up 1797115704.887
+FILM INFO ride at +0 s | Clarkson in, 38 min
+FILM SHOT N-ride-0
+FILM INFO ride at +10 s | Clarkson in, 37 min
+FILM INFO ride at +20 s | Clarkson in, 36 min
+FILM INFO ride at +30 s | Clarkson in, 34 min
+FILM INFO ride at +40 s | Clarkson in, 33 min
+FILM INFO ride at +50 s | Clarkson in, 32 min
+FILM INFO ride at +60 s | Clarkson in, 31 min
+FILM SHOT N-ride-60
+FILM INFO ride at +70 s | Clarkson in, 30 min
+FILM INFO ride at +80 s | Clarkson in, 29 min
+FILM INFO ride at +90 s | Clarkson in, 28 min
+FILM INFO ride at +100 s | Clarkson in, 27 min
+FILM INFO ride at +110 s | Clarkson in, 26 min
+FILM INFO ride at +120 s | Clarkson in, 25 min
+FILM SHOT N-ride-120
+FILM INFO ride at +130 s | Clarkson in, 24 min
+FILM INFO ride at +140 s | Clarkson in, 23 min
+FILM INFO ride at +150 s | Clarkson in, 22 min
+FILM INFO ride at +160 s | Clarkson in, 21 min
+FILM INFO ride at +170 s | Clarkson in, 20 min
+FILM INFO ride at +180 s | Clarkson in, 19 min
+FILM SHOT N-ride-180
+FILM INFO ride at +190 s | Clarkson in, 18 min
+FILM INFO ride at +200 s | Clarkson in, 17 min
+FILM INFO ride at +210 s | Clarkson in, 16 min
+FILM INFO ride at +220 s | Clarkson in, 15 min
+FILM INFO ride at +230 s | Clarkson in, 14 min
+FILM INFO ride at +240 s | Clarkson in, 13 min
+FILM SHOT N-ride-240
+FILM INFO ride at +250 s | Clarkson in, 12 min
+FILM MARK end 1797115969.892
+Test Case '-[TrainTimesUITests.FilmCapture testN_RideSteps]' passed (286.591 seconds).
+xcodebuild exit 0

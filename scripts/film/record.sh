@@ -20,7 +20,7 @@ if [[ "$CLOCK" =~ ^([0-9]{1,2}):([0-9]{2})$ ]]; then
   BAR_TIME=$(printf "2026-12-14T%02d:%s:00.000-05:00" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
 fi
 xcrun simctl status_bar "$UDID" override --time "$BAR_TIME" --dataNetwork wifi --wifiMode active --wifiBars 3 \
-  --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 \
+  --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 --operatorName "" \
   || { echo "status bar override failed for $CLOCK"; exit 1; }
 
 REC=""
@@ -34,6 +34,19 @@ if [[ "$MODE" != "norec" ]]; then
   python3 -c 'import time; print("%.3f" % time.time())' > "$OUT/$TEST.start"
 fi
 
+# A take can move the clock as it plays: each "FILM CLOCK H:MM" line (24-hour) it prints sets the status bar, which is
+# also the Lock Screen's clock, within about half a second.
+LOG="build/film/$TEST.xcodebuild.log"
+: > "$LOG"
+tail -n +1 -F "$LOG" 2>/dev/null | while read -r line; do
+  if [[ "$line" =~ ^FILM\ CLOCK\ ([0-9]{1,2}):([0-9]{2}) ]]; then
+    T=$(printf "2026-12-14T%02d:%s:00.000-05:00" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+    xcrun simctl status_bar "$UDID" override --time "$T" >/dev/null 2>&1
+  fi
+done &
+WATCH=$!
+disown "$WATCH" 2>/dev/null
+
 NSUnbufferedIO=YES TEST_RUNNER_FILM_SHOTS="$SHOTS" xcodebuild test-without-building \
   -project TrainTimes.xcodeproj \
   -scheme TrainTimes \
@@ -41,8 +54,11 @@ NSUnbufferedIO=YES TEST_RUNNER_FILM_SHOTS="$SHOTS" xcodebuild test-without-build
   -destination "id=$UDID" \
   -derivedDataPath build/film-dd \
   -only-testing:"TrainTimesUITests/FilmCapture/$TEST" \
-  > "build/film/$TEST.xcodebuild.log" 2>&1
+  >> "$LOG" 2>&1
 STATUS=$?
+
+kill "$WATCH" 2>/dev/null
+pkill -f "tail -n \+1 -F $LOG" 2>/dev/null
 
 if [[ -n "$REC" ]]; then
   sleep 1

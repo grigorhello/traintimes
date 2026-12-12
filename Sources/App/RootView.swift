@@ -835,6 +835,12 @@ struct RootView: View {
     /// taps "I’m on board" there).
     private func openDepartureFromActivity(boards: Bool) async {
         let key: TripKey
+        if FilmStaging.lead != nil, onBoard.departureDemo != nil {
+            // Film only (`FilmStaging`): the demo's clock starts as its sheet opens, so a take's timing does not hang on
+            // how long the launch took.
+            onBoard.setDemoDeparture(false)
+            onBoard.setDemoDeparture(true)
+        }
         if let demo = onBoard.departureDemo {
             // The demo departure's activity is the one showing (Schedule has no countdown strip since TT-205): its link
             // opens the demo's train, in fixture runs too, where the app has no Live Activity of its own.

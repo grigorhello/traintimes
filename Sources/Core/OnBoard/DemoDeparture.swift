@@ -7,17 +7,18 @@ import Foundation
 /// question ("On board?", TT-231) from 5:16, and the window ends at 5:26. Its strip and Trip details take the place of a real live departure; "I’m on board"
 /// hands over into the demo ride from the demo's time. The timetable is left alone and nothing is kept on device.
 enum DemoDeparture {
-    /// Seconds into the service day, as GTFS counts them.
-    static let startSeconds = 17 * 3600 + 1 * 60
-    static let platformSeconds = 17 * 3600 + 3 * 60
-    static let delaySeconds = 17 * 3600 + 4 * 60
-    /// Ten minutes after the late departure (the question's time, TT-231): the window ends and the demo starts again from
-    /// 5:01 PM.
-    static let endSeconds = 17 * 3600 + 26 * 60
-    static let departureSeconds = 17 * 3600 + 13 * 60
-    static let arrivalSeconds = 17 * 3600 + 43 * 60
-    static let delayMinutes = 3
-    static let platform = "7"
+    /// Seconds into the service day, as GTFS counts them. The film's staging (`FilmStaging`) moves the train onto a real
+    /// train's times; without it these are the demo's own: 5:01, 5:03, 5:04, 5:26, 5:13 and 5:43 PM, 3 min late, platform 7.
+    static let departureSeconds = 17 * 3600 + DemoRide.departureMinute * 60
+    static let arrivalSeconds = 17 * 3600 + DemoRide.arrivalMinute * 60
+    static let startSeconds = departureSeconds - (FilmStaging.lead ?? 12 * 60)
+    /// Posted 10 min before the train's time, or from the start when the demo starts later than that.
+    static let platformSeconds = min(departureSeconds - 10 * 60, startSeconds)
+    static let delaySeconds = departureSeconds - 9 * 60
+    static let delayMinutes = FilmStaging.delay ?? 3
+    /// Ten minutes after the late departure (the question's time, TT-231): the window ends and the demo starts again.
+    static let endSeconds = departureSeconds + (delayMinutes + 10) * 60
+    static let platform = FilmStaging.platform ?? "7"
     /// The demo clock runs this many times as fast as the real one: the 25 minutes take 2.5.
     static let speed = 10.0
 

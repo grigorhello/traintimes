@@ -9,7 +9,7 @@ enum DemoRide {
     static let tripId = "DEMO-LW-1713"
     static let line = Line(id: "LW", name: "Lakeshore West", colorHex: nil)
     /// The demo clock starts here, seconds into the service day as GTFS counts them (5:32 PM).
-    static let startSeconds = 17 * 3600 + 32 * 60
+    static let startSeconds = 17 * 3600 + (minutes[4] - 4) * 60
     /// The demo clock runs this many times as fast as the real one: the 11 minutes take under 2.
     static let speed = 6.0
     /// How long the train stands at each station between the two ends.
@@ -57,13 +57,19 @@ enum DemoRide {
         let minute: Int
     }
 
+    /// The six calls in minutes after 5:00 PM: the film's staging (`FilmStaging`), else the demo's own 5:13 PM train.
+    private static let minutes = FilmStaging.minutes ?? [13, 19, 25, 30, 36, 43]
+    /// When the demo train leaves Union and reaches Clarkson, in minutes after 5:00 PM (the departure demo reads them).
+    static var departureMinute: Int { minutes[0] }
+    static var arrivalMinute: Int { minutes[5] }
+
     private static let calls = [
-        Call(station: Station(id: "UN", name: "Union Station GO"), place: GeoPoint(latitude: 43.645195, longitude: -79.380600), minute: 13),
-        Call(station: Station(id: "EX", name: "Exhibition GO"), place: GeoPoint(latitude: 43.635549, longitude: -79.418927), minute: 19),
-        Call(station: Station(id: "MI", name: "Mimico GO"), place: GeoPoint(latitude: 43.616411, longitude: -79.497762), minute: 25),
-        Call(station: Station(id: "LO", name: "Long Branch GO"), place: GeoPoint(latitude: 43.591317, longitude: -79.546149), minute: 30),
-        Call(station: Station(id: "PO", name: "Port Credit GO"), place: GeoPoint(latitude: 43.555999, longitude: -79.586881), minute: 36),
-        Call(station: Station(id: "CL", name: "Clarkson GO"), place: GeoPoint(latitude: 43.513127, longitude: -79.633206), minute: 43),
+        Call(station: Station(id: "UN", name: "Union Station GO"), place: GeoPoint(latitude: 43.645195, longitude: -79.380600), minute: minutes[0]),
+        Call(station: Station(id: "EX", name: "Exhibition GO"), place: GeoPoint(latitude: 43.635549, longitude: -79.418927), minute: minutes[1]),
+        Call(station: Station(id: "MI", name: "Mimico GO"), place: GeoPoint(latitude: 43.616411, longitude: -79.497762), minute: minutes[2]),
+        Call(station: Station(id: "LO", name: "Long Branch GO"), place: GeoPoint(latitude: 43.591317, longitude: -79.546149), minute: minutes[3]),
+        Call(station: Station(id: "PO", name: "Port Credit GO"), place: GeoPoint(latitude: 43.555999, longitude: -79.586881), minute: minutes[4]),
+        Call(station: Station(id: "CL", name: "Clarkson GO"), place: GeoPoint(latitude: 43.513127, longitude: -79.633206), minute: minutes[5]),
     ]
 
     /// A bend between each pair of stations, so the track is not a straight line.

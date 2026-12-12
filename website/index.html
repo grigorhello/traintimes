@@ -1,25 +1,168 @@
 <!doctype html>
-<html lang="en-CA">
+<!-- data-live is the launch-day switch (D148): "0" while Train Times is not on the App Store yet (the badge shows, does
+     not link, and the note reads "Coming soon. Free for iPhone."), "1" once it is. It is the only change launch needs. -->
+<html lang="en-CA" data-live="0">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Train Times</title>
-<meta name="description" content="Your next GO train, at a glance. Independent app for GO train riders.">
+<title>Train Times · Your next GO train, at a glance</title>
+<meta name="description" content="Live times, delays and platforms for your GO train on one calm timeline. A free iPhone app with no account and no ads.">
+<meta name="theme-color" content="#F6F7FB" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C111B" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://traintimes.ca/">
+<meta property="og:title" content="Train Times · Your next GO train, at a glance">
+<meta property="og:description" content="Live times, delays and platforms for your GO train on one calm timeline. Free for iPhone, no account, no ads.">
+<meta property="og:image" content="https://traintimes.ca/media/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="apple-itunes-app" content="app-id=6832124777">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230C7B53'/%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M36 18 H64 A18 18 0 0 1 82 36 V70 A10 10 0 0 1 72 80 H28 A10 10 0 0 1 18 70 V36 A18 18 0 0 1 36 18 Z M33 30 H67 A5 5 0 0 1 72 35 V47 A5 5 0 0 1 67 52 H33 A5 5 0 0 1 28 47 V35 A5 5 0 0 1 33 30 Z M30 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z M58 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z'/%3E%3Crect fill='%23fff' x='24' y='86' width='52' height='7' rx='3.5'/%3E%3C/svg%3E">
+<link rel="preload" as="image" href="/media/hero.jpg" media="(prefers-color-scheme: light)">
+<link rel="preload" as="image" href="/media/hero-dark.jpg" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="/style.css">
+<script>(function(d){var u=navigator.userAgent;d.className+=' js';d.setAttribute('data-device',/Android/i.test(u)?'android':(/iPhone|iPod|iPad/i.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))?'ios':'desktop')})(document.documentElement)</script>
+<script src="/site.js" defer></script>
 </head>
 <body>
-<main>
-<header>
-<div class="lockup"><svg class="symbol" viewBox="0 0 100 100" role="img" aria-label="Train Times symbol"><path fill="currentColor" fill-rule="evenodd" d="M36 18 H64 A18 18 0 0 1 82 36 V70 A10 10 0 0 1 72 80 H28 A10 10 0 0 1 18 70 V36 A18 18 0 0 1 36 18 Z M33 30 H67 A5 5 0 0 1 72 35 V47 A5 5 0 0 1 67 52 H33 A5 5 0 0 1 28 47 V35 A5 5 0 0 1 33 30 Z M30 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z M58 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z"/><rect fill="currentColor" x="24" y="86" width="52" height="7" rx="3.5"/></svg><span class="wordmark">Train Times</span><span class="tagline">Your next GO train, at a glance.</span></div>
-<div><span class="badge" aria-label="Coming soon on the App Store"><span><small>Coming soon on the</small><strong>App Store</strong></span></span></div>
-<p class="independent">Independent app, not affiliated with GO Transit or Metrolinx. Times may differ from station displays.</p>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 100 100"><path fill="currentColor" fill-rule="evenodd" d="M36 18 H64 A18 18 0 0 1 82 36 V70 A10 10 0 0 1 72 80 H28 A10 10 0 0 1 18 70 V36 A18 18 0 0 1 36 18 Z M33 30 H67 A5 5 0 0 1 72 35 V47 A5 5 0 0 1 67 52 H33 A5 5 0 0 1 28 47 V35 A5 5 0 0 1 33 30 Z M30 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z M58 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z"/><rect fill="currentColor" x="24" y="86" width="52" height="7" rx="3.5"/></symbol>
+  <symbol id="check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="apple" viewBox="0 0 24 24"><path fill="currentColor" d="M16.4 12.7c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.8-3.1-.8-1.6 0-3.1.9-3.9 2.4-1.7 2.9-.4 7.2 1.2 9.5.8 1.2 1.7 2.4 3 2.4 1.2-.1 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.7 1.3 0 2.1-1.2 2.9-2.3.9-1.3 1.3-2.6 1.3-2.7-.1 0-2.8-1.1-2.8-4zM14.2 5.8c.6-.8 1.1-1.9 1-3-1 0-2.1.6-2.8 1.4-.6.7-1.2 1.8-1 2.9 1.1.1 2.2-.5 2.8-1.3z"/></symbol>
+  <symbol id="droid" viewBox="0 0 24 24"><path fill="currentColor" d="M6 9.5h12V17a1.5 1.5 0 0 1-1.5 1.5H16V21a1.25 1.25 0 0 1-2.5 0v-2.5h-3V21A1.25 1.25 0 0 1 8 21v-2.5h-.5A1.5 1.5 0 0 1 6 17zM3.25 9.5A1.25 1.25 0 0 1 4.5 10.75v4.5a1.25 1.25 0 0 1-2.5 0v-4.5A1.25 1.25 0 0 1 3.25 9.5zm17.5 0A1.25 1.25 0 0 1 22 10.75v4.5a1.25 1.25 0 0 1-2.5 0v-4.5a1.25 1.25 0 0 1 1.25-1.25zM15.3 3.6l1-1.5a.3.3 0 0 0-.5-.3l-1.05 1.55a6.7 6.7 0 0 0-5.5 0L8.2 1.8a.3.3 0 0 0-.5.3l1 1.5A5.4 5.4 0 0 0 6 8.3h12a5.4 5.4 0 0 0-2.7-4.7zM9.5 6.5a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5zm5 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5z"/></symbol>
+</svg>
+
+<div class="bar" id="bar"><div class="bar-in">
+  <a class="home-link" href="/" aria-label="Train Times"><svg class="mark" aria-hidden="true"><use href="#mark"/></svg><b>Train Times</b></a>
+  <a class="mini" href="#get" data-cta="bar">Get the app</a>
+</div></div>
+
+<header class="hero" id="hero">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow in" style="--d:0"><i></i>iPhone app for GO train riders</span>
+      <h1><span class="in" style="--d:1">Your next GO train,</span><span class="in accent" style="--d:2">at a glance.</span></h1>
+      <p class="lede in" style="--d:3">See live times, delays and platforms for your train on one calm timeline.</p>
+      <div class="cta in" style="--d:4">
+        <a class="store" data-for="ios desktop" data-cta="hero" href="https://apps.apple.com/app/id6832124777"><img src="/media/app-store-badge.svg" width="168" height="56" alt="Download on the App Store"></a>
+        <span class="note" data-for="ios" data-when="live">Free for iPhone.</span>
+        <span class="note" data-for="ios desktop" data-when="soon">Coming soon. Free for iPhone.</span>
+        <div class="qr" data-for="desktop"><img src="/media/qr.svg" width="84" height="84" alt="QR code to traintimes.ca" loading="lazy"><div><b>Scan with your iPhone</b><span>Android: coming soon</span></div></div>
+        <a class="pill" data-for="android" data-cta="hero" href="#talk"><svg aria-hidden="true"><use href="#droid"/></svg>Android: coming soon</a>
+        <span class="avail" data-for="android"><svg aria-hidden="true"><use href="#apple"/></svg>Available on the App Store for iPhone</span>
+        <span class="fine">Independent app. Not affiliated with GO Transit or Metrolinx.</span>
+      </div>
+      <div class="facts in" style="--d:5">
+        <span class="fact"><svg aria-hidden="true"><use href="#check"/></svg>Free</span>
+        <span class="fact"><svg aria-hidden="true"><use href="#check"/></svg>No account</span>
+        <span class="fact"><svg aria-hidden="true"><use href="#check"/></svg>No ads</span>
+      </div>
+    </div>
+    <div class="stage in" style="--d:3">
+      <div class="phone" id="heroPhone"><div class="screen s-hero"><video muted playsinline loop autoplay preload="auto" aria-label="Train Times showing the next trains from Union Station to Clarkson"><source src="/media/hero-dark.mp4" type="video/mp4" media="(prefers-color-scheme: dark)"><source src="/media/hero.mp4" type="video/mp4"></video></div></div>
+      <span class="chip c1 in popin" style="--d:12" aria-hidden="true"><span class="float"><span class="dot"></span>On time</span></span>
+      <span class="chip c2 in popin" style="--d:15" aria-hidden="true"><span class="float">Platform <span class="plat">3</span></span></span>
+    </div>
+  </div>
 </header>
-<section class="card" style="margin-top:40px">
-<h2 style="margin-top:0">Today's GO trains and delays</h2>
-<p>Your next direct trains on one timeline. Delays are shown as they are reported. Alerts for the trains you watch. No login, no ads.</p>
-</section>
-<footer><a href="/privacy/">Privacy</a><a href="/data/">Schedule and status data</a><a href="/support/">Support</a></footer>
+
+<main class="wrap">
+  <section class="ride" id="ride">
+    <div class="rail" aria-hidden="true"><div class="rail-fill" id="fill"></div><div class="train" id="train"><svg><use href="#mark"/></svg></div></div>
+    <div class="ride-head"><span class="kicker">A quick tour in four stops</span></div>
+
+    <article class="stop" data-stop="bell">
+      <i class="dot"></i>
+      <div class="txt"><div class="time">Stop 1</div><h2>Get a heads-up when <span class="accent">your train is late</span></h2>
+      <p>Tap the bell on the trains you take. If one is running late or is cancelled, your phone lets you know as soon as GO reports it.</p></div>
+      <div class="shot"><div class="phone"><div class="screen s-bell"><video muted playsinline loop preload="none" aria-label="Tapping the bell on a train"><source src="/media/bell-dark.mp4" type="video/mp4" media="(prefers-color-scheme: dark)"><source src="/media/bell.mp4" type="video/mp4"></video></div></div></div>
+    </article>
+    <article class="stop" data-stop="lock">
+      <i class="dot"></i>
+      <div class="txt"><div class="time">Stop 2</div><h2>See your platform <span class="accent">without unlocking your phone</span></h2>
+      <p>About 30 minutes before your train, the countdown and the platform appear on your Lock Screen. Widgets keep your next train on the Home Screen.</p></div>
+      <div class="shot"><div class="phone"><div class="screen"><img src="/media/lock.jpg" width="540" height="1174" alt="The Train Times card on the Lock Screen" loading="lazy"></div></div></div>
+    </article>
+    <article class="stop" data-stop="platform">
+      <i class="dot"></i>
+      <div class="txt"><div class="time">Stop 3</div><h2>Know your platform and <span class="accent">when to board</span></h2>
+      <p>The platform appears as soon as GO posts it, and “Boarding now” shows when your train is waiting at the station.</p></div>
+      <div class="shot"><div class="phone"><div class="screen s-board"><video muted playsinline loop preload="none" aria-label="A train boarding now at platform 3"><source src="/media/board-dark.mp4" type="video/mp4" media="(prefers-color-scheme: dark)"><source src="/media/board.mp4" type="video/mp4"></video></div></div></div>
+    </article>
+    <article class="stop" data-stop="ride">
+      <i class="dot"></i>
+      <div class="txt"><div class="time">Stop 4</div><h2>Sit back, it tells you <span class="accent">when your stop is next</span></h2>
+      <p>Once you’re on board, the app counts down to your stop and gives you a gentle nudge before you arrive.</p></div>
+      <div class="shot"><div class="phone"><div class="screen s-ride"><video muted playsinline loop preload="none" aria-label="The ride screen counting down to Clarkson"><source src="/media/ride-dark.mp4" type="video/mp4" media="(prefers-color-scheme: dark)"><source src="/media/ride.mp4" type="video/mp4"></video></div></div></div>
+    </article>
+  </section>
+
+  <section class="film" id="film" data-stop="film">
+    <h2>See the whole app in 30 seconds</h2>
+    <p>A short film recorded in the real app.</p>
+    <div class="phone" id="filmPhone"><div class="screen s-film"><video src="/media/film.mp4" poster="/media/film.jpg" playsinline preload="none" controls aria-label="A 30 second film of Train Times"></video></div>
+      <button class="play" type="button" aria-label="Play the film"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4l14 8-14 8z"/></svg></button></div>
+  </section>
+
+  <section class="arrive" id="get" data-stop="arrive">
+    <svg class="net" viewBox="0 0 340 250" aria-hidden="true">
+      <path pathLength="1" style="--i:0" stroke="#98002E" d="M170 196 H40"/>
+      <path pathLength="1" style="--i:1" stroke="#EE3124" d="M170 196 H300"/>
+      <path pathLength="1" style="--i:2" stroke="#F57F25" d="M170 196 C120 196 110 150 40 150"/>
+      <path pathLength="1" style="--i:3" stroke="#794500" d="M170 196 C220 196 230 150 300 150"/>
+      <path pathLength="1" style="--i:4" stroke="#00853E" d="M170 196 C170 130 100 120 100 60"/>
+      <path pathLength="1" style="--i:5" stroke="#0099C7" d="M170 196 C170 130 240 120 240 60"/>
+      <path pathLength="1" style="--i:6" stroke="#003767" d="M170 196 V22"/>
+      <g font-family="-apple-system,Inter,sans-serif" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">
+        <g class="tile" style="--i:0"><rect x="28" y="184" width="24" height="24" rx="6" fill="#98002E"/><text x="40" y="200">LW</text></g>
+        <g class="tile" style="--i:1"><rect x="288" y="184" width="24" height="24" rx="6" fill="#EE3124"/><text x="300" y="200">LE</text></g>
+        <g class="tile" style="--i:2"><rect x="28" y="138" width="24" height="24" rx="6" fill="#F57F25"/><text x="40" y="154">MI</text></g>
+        <g class="tile" style="--i:3"><rect x="288" y="138" width="24" height="24" rx="6" fill="#794500"/><text x="300" y="154">ST</text></g>
+        <g class="tile" style="--i:4"><rect x="88" y="48" width="24" height="24" rx="6" fill="#00853E"/><text x="100" y="64">KI</text></g>
+        <g class="tile" style="--i:5"><rect x="228" y="48" width="24" height="24" rx="6" fill="#0099C7"/><text x="240" y="64">RH</text></g>
+        <g class="tile" style="--i:6"><rect x="158" y="10" width="24" height="24" rx="6" fill="#003767"/><text x="170" y="26">BR</text></g>
+      </g>
+      <g class="home"><rect x="138" y="164" width="64" height="64" rx="16" fill="#0C7B53"/><use href="#mark" x="146" y="172" width="48" height="48" color="#fff"/></g>
+    </svg>
+    <span class="kicker">This is your stop</span>
+    <h2>Enjoy the ride.</h2>
+    <p>Train Times covers all seven GO train lines. It’s free, with no account and no ads.</p>
+    <div class="cta">
+      <a class="store" data-for="ios desktop" data-cta="arrive" href="https://apps.apple.com/app/id6832124777"><img src="/media/app-store-badge.svg" width="168" height="56" alt="Download on the App Store" loading="lazy"></a>
+      <span class="note" data-for="ios" data-when="live">Free for iPhone.</span>
+      <span class="note" data-for="ios desktop" data-when="soon">Coming soon. Free for iPhone.</span>
+      <div class="qr" data-for="desktop"><img src="/media/qr.svg" width="84" height="84" alt="QR code to traintimes.ca" loading="lazy"><div><b>Scan with your iPhone</b><span>Android: coming soon</span></div></div>
+      <a class="pill" data-for="android" data-cta="arrive" href="#talk"><svg aria-hidden="true"><use href="#droid"/></svg>Android: coming soon</a>
+      <span class="avail" data-for="android"><svg aria-hidden="true"><use href="#apple"/></svg>Available on the App Store for iPhone</span>
+      <span class="fine">Independent app. Not affiliated with GO Transit or Metrolinx.</span>
+    </div>
+  </section>
+
+  <section class="talk" id="talk">
+    <div>
+      <span class="kicker">Say hello</span>
+      <h2>Have a question or an idea?</h2>
+      <p>Train Times is made by a small independent team, and we read every message. Leave your email if you’d like a reply, or news about Android.</p>
+    </div>
+    <form id="talkForm" novalidate>
+      <textarea name="message" rows="3" maxlength="2000" placeholder="Your message" aria-label="Your message" required></textarea>
+      <input type="email" name="email" maxlength="200" inputmode="email" autocomplete="email" placeholder="Email (optional)" aria-label="Your email">
+      <label class="tick"><input type="checkbox" name="android"> Email me when Android is ready</label>
+      <label class="hp" aria-hidden="true">Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      <button class="notify" type="submit">Send</button>
+      <span class="fine">Or write to <a href="mailto:support@traintimes.ca">support@traintimes.ca</a></span>
+      <p class="fail" role="alert">That didn’t go through. Please try again, or write to <a href="mailto:support@traintimes.ca">support@traintimes.ca</a>.</p>
+    </form>
+    <p class="thanks" role="status">Thank you. We’ll read it soon. 💚</p>
+    <p class="nojs">Write to us at <a href="mailto:support@traintimes.ca">support@traintimes.ca</a>.</p>
+  </section>
+
+  <footer>
+    <nav><a href="/privacy/">Privacy</a><a href="/data/">Schedule and status data</a><a href="/support/">Support</a></nav>
+    <p>Independent app, not affiliated with GO Transit or Metrolinx. Times come from GO Transit’s live data and can differ from station screens.</p>
+  </footer>
 </main>
 </body>
 </html>

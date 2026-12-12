@@ -46,3 +46,34 @@ test('stops taking messages after the daily cap', async () => {
   }
   assert.equal((await call(api, 'POST', '/v1/feedback', message)).status, 429);
 });
+
+// traintimes.ca's "Say hello" form (TT-280, D148).
+const web = { kind: 'feedback', message: 'Lovely site', appVersion: 'web', device: 'Android', osVersion: 'web' };
+const fromSite = (method: string, origin: string, body?: unknown) =>
+  api(new Request('https://alerts.traintimes.ca/v1/feedback', {
+    method, body: body === undefined ? undefined : JSON.stringify(body), headers: { 'content-type': 'application/json', origin },
+  }));
+
+test('answers the website with CORS headers, and no other site', async () => {
+  const preflight = await fromSite('OPTIONS', 'https://traintimes.ca');
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://traintimes.ca');
+  assert.equal(preflight.headers.get('access-control-allow-methods'), 'POST');
+  assert.equal(preflight.headers.get('access-control-allow-headers'), 'content-type');
+  const posted = await fromSite('POST', 'https://www.traintimes.ca', web);
+  assert.equal(posted.status, 204);
+  assert.equal(posted.headers.get('access-control-allow-origin'), 'https://www.traintimes.ca');
+  assert.equal((await fromSite('OPTIONS', 'https://example.com')).headers.get('access-control-allow-origin'), null);
+  assert.equal((await fromSite('POST', 'https://example.com', web)).headers.get('access-control-allow-origin'), null);
+});
+
+test('the Android tick needs an email and may come with no message', async () => {
+  const android = { ...web, kind: 'android', message: '', email: 'rider@example.com' };
+  assert.equal((await fromSite('POST', 'https://traintimes.ca', android)).status, 204);
+  const row = await db.prepare('SELECT kind, message, email, app_version FROM feedback').first<Record<string, unknown>>();
+  assert.deepEqual(row, { kind: 'android', message: '', email: 'rider@example.com', app_version: 'web' });
+  const { email: _, ...noEmail } = android;
+  const refused = await fromSite('POST', 'https://traintimes.ca', noEmail);
+  assert.equal(refused.status, 400);
+  assert.equal(((await refused.json()) as { field: string }).field, 'email');
+});

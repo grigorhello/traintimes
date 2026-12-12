@@ -7,10 +7,16 @@
 <meta name="description" content="Data attribution for Train Times.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230C7B53'/%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M36 18 H64 A18 18 0 0 1 82 36 V70 A10 10 0 0 1 72 80 H28 A10 10 0 0 1 18 70 V36 A18 18 0 0 1 36 18 Z M33 30 H67 A5 5 0 0 1 72 35 V47 A5 5 0 0 1 67 52 H33 A5 5 0 0 1 28 47 V35 A5 5 0 0 1 33 30 Z M30 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z M58 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z'/%3E%3Crect fill='%23fff' x='24' y='86' width='52' height='7' rx='3.5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/style.css">
+<script>(function(d){var u=navigator.userAgent;d.className+=' js';d.setAttribute('data-device',/Android/i.test(u)?'android':(/iPhone|iPod|iPad/i.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))?'ios':'desktop')})(document.documentElement)</script>
+<script src="/site.js" defer></script>
 </head>
 <body>
-<main>
-<nav class="back"><a href="/">Home</a></nav>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="0 0 100 100"><path fill="currentColor" fill-rule="evenodd" d="M36 18 H64 A18 18 0 0 1 82 36 V70 A10 10 0 0 1 72 80 H28 A10 10 0 0 1 18 70 V36 A18 18 0 0 1 36 18 Z M33 30 H67 A5 5 0 0 1 72 35 V47 A5 5 0 0 1 67 52 H33 A5 5 0 0 1 28 47 V35 A5 5 0 0 1 33 30 Z M30 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z M58 66 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z"/><rect fill="currentColor" x="24" y="86" width="52" height="7" rx="3.5"/></symbol></svg>
+<div class="bar show"><div class="bar-in">
+  <a class="home-link" href="/" aria-label="Train Times home"><svg class="mark" aria-hidden="true"><use href="#mark"/></svg><b>Train Times</b></a>
+  <a class="mini" href="/#get">Get the app</a>
+</div></div>
+<main class="doc">
 <h1>Schedule and status data</h1>
 <p>Train times in Train Times come from GO Transit's published schedule, downloaded from Metrolinx open data under the Metrolinx Access and Use Agreement.</p>
 <p>Live times, delays, line notices, platforms and train positions come from Metrolinx's GO Transit open data API. Our own service at alerts.traintimes.ca fetches them for the app, so the app carries no Metrolinx key.</p>
@@ -20,7 +26,10 @@
 <h2>Independent app</h2>
 <p>Train Times is an independent app. It is not affiliated with, endorsed by or sponsored by GO Transit or Metrolinx. Metrolinx does not warrant the information shown in the app.</p>
 <p>Times may differ from station displays. For official service updates, check GO Transit directly.</p>
-<footer><a href="/privacy/">Privacy</a><a href="/data/">Schedule and status data</a><a href="/support/">Support</a><p class="muted">Independent app, not affiliated with GO Transit or Metrolinx. Times may differ from station displays.</p></footer>
+<footer>
+<nav><a href="/privacy/">Privacy</a><a href="/data/">Schedule and status data</a><a href="/support/">Support</a></nav>
+<p>Independent app, not affiliated with GO Transit or Metrolinx. Times come from GO Transit’s live data and can differ from station screens.</p>
+</footer>
 </main>
 </body>
 </html>

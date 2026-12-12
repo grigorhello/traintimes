@@ -351,10 +351,12 @@ final class RideLiveActivity: RideActivityFollowing {
                   !Activity<RideActivityAttributes>.activities.contains(where: { $0.attributes.shows(ride) && Self.isShowing($0.activityState) })
             else { return }
             do {
+                let attributes = RideActivityAttributes(ride: ride, plan: plan, line: line)
                 _ = try Activity.request(
-                    attributes: RideActivityAttributes(ride: ride, plan: plan, line: line),
+                    attributes: attributes,
                     content: ActivityContent(state: content, staleDate: staleDate)
                 )
+                FilmStaging.dump(attributes, content)
                 sentAt = deviceNow
                 startedRide = ride
                 if content.isAlert { alertedRide = ride }
@@ -591,6 +593,7 @@ final class RideLiveActivity: RideActivityFollowing {
         guard let activity = (try? Activity.request(attributes: attributes, content: activityContent, pushType: .token))
             ?? (try? Activity.request(attributes: attributes, content: activityContent))
         else { return }
+        FilmStaging.dump(attributes, content)
         departureStarted.insert(ride)
         departureSentAt = deviceNow
         followToken(of: activity.id)
@@ -752,6 +755,7 @@ final class RideLiveActivity: RideActivityFollowing {
             )
         }
         await activity.update(ActivityContent(state: content, staleDate: staleDate), alertConfiguration: configuration)
+        FilmStaging.dump(activity.attributes, content)
     }
 
     /// Ends the activity with its last content, leaving the Lock Screen at `dismissal`, or at once with none.

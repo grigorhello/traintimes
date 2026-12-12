@@ -36,4 +36,20 @@ enum FilmStaging {
     static var postsPlatforms: Bool {
         UserDefaults.standard.bool(forKey: "film.platforms")
     }
+
+    /// `-film.dumpActivity <folder on the Mac>`: every Live Activity the app starts or updates is also written there as JSON
+    /// (its attributes and state, one file a moment), so the film can draw the same card again at a higher scale
+    /// (`Tests/UnitTests/Film/FilmPlateTests.swift`).
+    nonisolated static func dump(_ attributes: RideActivityAttributes, _ state: RideActivityAttributes.ContentState) {
+        guard let folder = UserDefaults.standard.string(forKey: "film.dumpActivity") else { return }
+        let name = String(format: "activity-%.0f.json", Date().timeIntervalSince1970 * 1000)
+        let moment = FilmActivityMoment(attributes: attributes, state: state)
+        try? JSONEncoder().encode(moment).write(to: URL(fileURLWithPath: folder).appendingPathComponent(name))
+    }
+}
+
+/// One moment of a Live Activity, as `FilmStaging.dump` writes it.
+struct FilmActivityMoment: Codable, Sendable {
+    let attributes: RideActivityAttributes
+    let state: RideActivityAttributes.ContentState
 }

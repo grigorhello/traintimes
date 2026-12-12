@@ -1,47 +1,49 @@
 Test Case '-[TrainTimesUITests.FilmCapture testL_LockScreen]' started.
-FILM MARK launch 1797114548.782
-FILM MARK launched 1797114552.379
-FILM TAP card before=1797114558.289 after=1797114560.028 x=232.0 y=546.0 w=300.0 h=118.0
-FILM MARK sheet-up 1797114561.167
+FILM MARK launch 1797117849.732
+FILM MARK launched 1797117853.745
+FILM TAP card before=1797117860.086 after=1797117862.220 x=232.0 y=546.0 w=300.0 h=118.0
+FILM MARK sheet-up 1797117863.368
 FILM CLOCK 16:56
-FILM INFO hero | 5:05 PM departs in, 9 min, On time, Platform 3
-FILM MARK lock-screen 1797114565.229
+FILM INFO hero | 5:05 PM departs in, 9 min, On time, Platform 7/8
+FILM MARK lock-screen 1797117867.462
 FILM CLOCK 16:56
-FILM INFO lock texts | LW | 5:05 PM from Union | Platform | 9 min | 3 | Saturday, December 12 | 5:29 PM
+FILM INFO lock texts | LW | 5:05 PM from Union | Platform | 9 min | 7/8 | Saturday, December 12 | 6:24 PM
 FILM SHOT L-departure
-FILM MARK back-in-app 1797114577.219
+FILM MARK back-in-app 1797117879.531
 FILM INFO boarding seen: true
-FILM MARK boarding 1797114608.345
-FILM INFO hero | 5:05 PM departs in, 1 min, Boarding now, Platform 3
+FILM MARK boarding 1797117912.613
+FILM INFO hero | 5:05 PM departs in, 1 min, Boarding now, Platform 7/8
 FILM CLOCK 17:04
-FILM MARK lock-screen 1797114613.400
+FILM MARK lock-screen 1797117917.705
 FILM CLOCK 17:04
-FILM INFO lock texts | LW | 5:05 PM from Union | Boarding | 1 min | 3 | Saturday, December 12 | 5:30 PM
+FILM INFO lock texts | LW | 5:05 PM from Union | Boarding | 1 min | 7/8 | Saturday, December 12 | 6:25 PM
 FILM SHOT L-boarding
-FILM MARK back-in-app-2 1797114622.762
-FILM TAP onboard before=1797114624.720 after=1797114626.679 x=234.0 y=822.0 w=296.0 h=56.0
-FILM MARK ride-up 1797114627.742
+FILM MARK back-in-app-2 1797117927.154
+FILM TAP onboard before=1797117929.307 after=1797117931.011 x=234.0 y=822.0 w=296.0 h=56.0
+FILM MARK ride-up 1797117932.148
 FILM CLOCK 17:06
 FILM INFO ride | Clarkson in, 35 min
-FILM MARK lock-screen 1797114632.858
-FILM CLOCK 17:06
-FILM INFO lock card +0.1 s | 35 min
-FILM SHOT L-ride-000
-FILM INFO lock texts +0.1 s | Saturday, December 12 | 5:30 PM | LW | Clarkson in | Arrives | 35 min | 5:41 PM
+FILM MARK lock-screen 1797117937.232
 FILM CLOCK 17:07
-FILM INFO lock card +2.8 s | 34 min
-FILM SHOT L-ride-010
-FILM INFO lock texts +10.0 s | LW | Clarkson in | Arrives | 34 min | 5:41 PM | Saturday, December 12 | 5:30 PM
+FILM INFO lock card +0.1 s | 34 min
+FILM SHOT L-ride-000
+FILM INFO lock texts +0.1 s | LW | Clarkson in | Arrives | 34 min | 5:41 PM | Saturday, December 12 | 6:25 PM
 FILM CLOCK 17:08
-FILM INFO lock card +13.1 s | 33 min
-FILM SHOT L-ride-020
-FILM INFO lock texts +20.0 s | LW | Clarkson in | Arrives | 33 min | 5:41 PM | Saturday, December 12 | 5:30 PM
+FILM INFO lock card +8.8 s | 33 min
+FILM SHOT L-ride-010
+FILM INFO lock texts +10.2 s | LW | Clarkson in | Arrives | 33 min | 5:41 PM | Saturday, December 12 | 6:25 PM
 FILM CLOCK 17:09
-FILM INFO lock card +23.7 s | 32 min
-FILM SHOT L-ride-030
-FILM INFO lock texts +30.3 s | LW | Clarkson in | Arrives | 32 min | 5:41 PM | Saturday, December 12 | 5:31 PM
+FILM INFO lock card +19.2 s | 32 min
+FILM SHOT L-ride-020
+FILM INFO lock texts +20.3 s | LW | Clarkson in | Arrives | 32 min | 5:41 PM | Saturday, December 12 | 6:25 PM
 FILM CLOCK 17:10
-FILM INFO lock card +33.0 s | 31 min
-FILM MARK end 1797114674.944
-Test Case '-[TrainTimesUITests.FilmCapture testL_LockScreen]' passed (127.033 seconds).
+FILM INFO lock card +29.6 s | 31 min
+FILM SHOT L-ride-030
+FILM INFO lock texts +30.4 s | LW | Clarkson in | Arrives | 31 min | 5:41 PM | Saturday, December 12 | 6:26 PM
+FILM CLOCK 17:11
+FILM INFO lock card +39.0 s | 30 min
+FILM SHOT L-ride-040
+FILM INFO lock texts +40.1 s | LW | Clarkson in | Arrives | 30 min | 5:41 PM | Saturday, December 12 | 6:26 PM
+FILM MARK end 1797117980.066
+Test Case '-[TrainTimesUITests.FilmCapture testL_LockScreen]' passed (131.287 seconds).
 xcodebuild exit 0

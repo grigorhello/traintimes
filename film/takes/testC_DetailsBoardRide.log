@@ -1,21 +1,21 @@
 Test Case '-[TrainTimesUITests.FilmCapture testC_DetailsBoardRide]' started.
-FILM MARK launch 1797099418.369
-FILM MARK launched 1797099422.119
+FILM MARK launch 1797117994.014
+FILM MARK launched 1797117998.111
 FILM INFO story card frame (82.0, 352.0000000000003, 300.0, 118.0) | 5:05 PM, Platform 3, ·, in 2 min, 36 min ride, On time, Arrival, 5:41 PM
-FILM MARK settled 1797099424.985
-FILM TAP card before=1797099432.044 after=1797099433.805 x=232.0 y=411.0 w=300.0 h=118.0
-FILM MARK sheet-up 1797099434.948
+FILM MARK settled 1797118001.436
+FILM TAP card before=1797118008.627 after=1797118010.743 x=232.0 y=411.0 w=300.0 h=118.0
+FILM MARK sheet-up 1797118011.887
 FILM SHOT C-details
-FILM INFO hero | 5:05 PM departs in, 2 min, On time, Platform 3
+FILM INFO hero | 5:05 PM departs in, 2 min, On time, Platform 7/8
 FILM INFO boarding seen: true
-FILM MARK boarding 1797099436.282
-FILM INFO hero boarding | 5:05 PM departs in, 1 min, Boarding now, Platform 3
-FILM TAP onboard before=1797099438.943 after=1797099440.494 x=234.0 y=822.0 w=296.0 h=56.0
-FILM MARK ride-up 1797099441.635
+FILM MARK boarding 1797118013.246
+FILM INFO hero boarding | 5:05 PM departs in, 1 min, Boarding now, Platform 7/8
+FILM TAP onboard before=1797118016.154 after=1797118018.390 x=234.0 y=822.0 w=296.0 h=56.0
+FILM MARK ride-up 1797118019.544
 FILM INFO ride | Clarkson in, 38 min
 FILM SHOT C-ride-start
 FILM SHOT C-ride-moving
 FILM INFO ride later | Clarkson in, 34 min
-FILM MARK end 1797099476.024
-Test Case '-[TrainTimesUITests.FilmCapture testC_DetailsBoardRide]' passed (58.030 seconds).
+FILM MARK end 1797118053.982
+Test Case '-[TrainTimesUITests.FilmCapture testC_DetailsBoardRide]' passed (60.336 seconds).
 xcodebuild exit 0

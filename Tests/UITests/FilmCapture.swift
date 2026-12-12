@@ -15,7 +15,7 @@ enum Film {
     /// FILM INFO lines and change them here when the timetable says otherwise.
     static let storyTime = "5:05 PM"
     static let demoMinutes = "5,12,20,27,34,41"
-    static let demoPlatform = "3"
+    static let demoPlatform = "7/8"  // Union posts pairs (D122)
     /// The day the film plays on: a Monday, so the weekday timetable shows.
     static let day = (year: 2026, month: 12, day: 14)
 
@@ -63,6 +63,15 @@ enum Film {
 
     static func hold(_ seconds: TimeInterval) {
         Thread.sleep(forTimeInterval: seconds)
+    }
+
+    /// `<FILM_SHOTS>/../plates`, made if missing: where the app writes each Live Activity moment (`-film.dumpActivity`), for
+    /// `FilmPlateTests` to draw the card again at a higher scale.
+    static func platesFolder() -> String {
+        let shots = ProcessInfo.processInfo.environment["FILM_SHOTS"] ?? NSTemporaryDirectory()
+        let folder = URL(fileURLWithPath: shots).deletingLastPathComponent().appendingPathComponent("plates")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.path
     }
 
     /// Saves a still of the screen as `<FILM_SHOTS>/<name>.png` (the folder comes from `record.sh` through
@@ -411,7 +420,8 @@ final class FilmCapture: XCTestCase {
     /// clock is set to the card's time before each look.
     @MainActor
     func testL_LockScreen() {
-        let app = Film.app(mockTime: Film.mockTime(16, 54, 30), demoTrains: "departure", extra: ["-film.demoLead", "600"])
+        let app = Film.app(mockTime: Film.mockTime(16, 54, 30), demoTrains: "departure",
+                           extra: ["-film.demoLead", "600", "-film.dumpActivity", Film.platesFolder()])
         Film.mark("launch")
         app.launch()
         Film.mark("launched")

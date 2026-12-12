@@ -27,6 +27,11 @@ enum FilmStaging {
         UserDefaults.standard.string(forKey: "film.demoLead").flatMap { Int($0) }
     }
 
+    /// `-film.hideTesting YES`: Settings leaves out its Testing row, which the App Store build does not have.
+    static var hidesTesting: Bool {
+        UserDefaults.standard.bool(forKey: "film.hideTesting")
+    }
+
     /// `-film.platforms YES`: Live data › On time posts a platform on every train, as Mixed and Board do.
     static var postsPlatforms: Bool {
         UserDefaults.standard.bool(forKey: "film.platforms")

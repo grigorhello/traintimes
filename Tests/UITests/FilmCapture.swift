@@ -10,11 +10,12 @@ import XCTest
 /// in points, `FILM INFO` for what is on screen.
 enum Film {
     /// The story's train: its departure from Union as the app writes it, its six calls in minutes after 5:00 PM (Union,
-    /// Exhibition, Mimico, Long Branch, Port Credit, Clarkson), and the platform its Schedule card shows. Check all three
-    /// against `testA_Setup`'s FILM INFO lines and change them here when the timetable says otherwise.
+    /// Exhibition, Mimico, Long Branch, Port Credit, Clarkson), and the platform its Schedule card shows (Live data › On
+    /// time numbers the day's trains 3, 4, 5, 6 in turn: the 5:05 PM gets 3). Check all three against `testA_Setup`'s
+    /// FILM INFO lines and change them here when the timetable says otherwise.
     static let storyTime = "5:05 PM"
     static let demoMinutes = "5,12,20,27,34,41"
-    static let demoPlatform = "4"
+    static let demoPlatform = "3"
     /// The day the film plays on: a Monday, so the weekday timetable shows.
     static let day = (year: 2026, month: 12, day: 14)
 
@@ -47,6 +48,7 @@ enum Film {
             "-film.demoPlatform", demoPlatform,
             "-film.demoDelay", "0",
             "-film.demoLead", "145",
+            "-film.hideTesting", "YES",
         ] + extra
         return app
     }
@@ -95,6 +97,18 @@ final class FilmCapture: XCTestCase {
         let frame = element.frame
         let before = Date().timeIntervalSince1970
         element.tap()
+        print(String(
+            format: "FILM TAP %@ before=%.3f after=%.3f x=%.1f y=%.1f w=%.1f h=%.1f",
+            name, before, Date().timeIntervalSince1970, frame.midX, frame.midY, frame.width, frame.height
+        ))
+    }
+
+    /// Taps the middle of a frame read earlier, with no new query: for the bell capsule's Repeat, which hides 5 s after the
+    /// bell tap, where an element tap's own waits (existence, idle, hit point) land after it has gone.
+    @MainActor
+    private func tap(at frame: CGRect, in app: XCUIApplication, _ name: String) {
+        let before = Date().timeIntervalSince1970
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
         print(String(
             format: "FILM TAP %@ before=%.3f after=%.3f x=%.1f y=%.1f w=%.1f h=%.1f",
             name, before, Date().timeIntervalSince1970, frame.midX, frame.midY, frame.width, frame.height
@@ -236,9 +250,9 @@ final class FilmCapture: XCTestCase {
         tap(bell, "bell")
         let action = app.buttons["alert.capsule.action"]
         XCTAssertTrue(action.waitForExistence(timeout: 15), "FILM MISSING capsule action")
-        Film.info("capsule action frame \(action.frame) | \(action.label)")
-        Film.hold(1.4)
-        tap(action, "repeat")
+        let actionFrame = action.frame
+        Film.hold(0.6)
+        tap(at: actionFrame, in: app, "repeat")
         let days = app.staticTexts["alert.panel.days"]
         XCTAssertTrue(days.waitForExistence(timeout: 15), "FILM MISSING day panel")
         Film.info("day panel | \(days.label)")
@@ -279,24 +293,21 @@ final class FilmCapture: XCTestCase {
         Film.mark("settled")
         Film.hold(5)
 
-        // The card's place is where the film shows the tap; the demo's sheet opens by its link, and its clock starts here.
-        print(String(format: "FILM TAP card before=%.3f after=%.3f x=%.1f y=%.1f w=%.1f h=%.1f",
-                     Date().timeIntervalSince1970, Date().timeIntervalSince1970, card.frame.midX, card.frame.midY, card.frame.width, card.frame.height))
-        app.open(URL(string: "traintimes://departure")!)
-        Film.mark("link-opened")
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        if springboard.buttons["Open"].waitForExistence(timeout: 2) {
-            springboard.buttons["Open"].tap()
-            Film.info("SpringBoard asked to open the link (the film cannot use the sheet's rise from this take)")
-        }
+        // A real tap on the story train's card: in film runs with the demo departure on, the card opens the demo's train
+        // (`RootView`'s `onOpenTrip`), whose clock starts at the tap. (`app.open` of the demo's link relaunches the app on
+        // iOS 26, so its splash came instead of the sheet's rise.)
+        tap(card, "card")
         let hero = app.descendants(matching: .any).matching(identifier: "trip.departure").firstMatch
         XCTAssertTrue(hero.waitForExistence(timeout: 20), "FILM MISSING trip.departure")
         Film.mark("sheet-up")
-        Film.info("hero | \(hero.label)")
-        Film.hold(1.2)
         Film.shot("C-details")
-        Film.hold(3.0)
-        Film.info("hero before boarding | \(hero.label)")
+        Film.info("hero | \(hero.label)")
+        // Boarding now comes 2 min before the train's time, 2.5 s after the tap; "I'm on board" about 2 s after that.
+        let boarding = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Boarding'"), object: hero)
+        Film.info("boarding seen: \(XCTWaiter().wait(for: [boarding], timeout: 10) == .completed)")
+        Film.mark("boarding")
+        Film.info("hero boarding | \(hero.label)")
+        Film.hold(0.6)
 
         tap(app.buttons["trip.onboard"], "onboard")
         let ride = app.descendants(matching: .any).matching(identifier: "trip.ride").firstMatch
@@ -389,8 +400,9 @@ final class FilmCapture: XCTestCase {
         tap(bell, "morning-bell")
         let action = app.buttons["alert.capsule.action"]
         XCTAssertTrue(action.waitForExistence(timeout: 15), "FILM MISSING capsule action")
-        Film.hold(1)
-        tap(action, "morning-repeat")
+        let actionFrame = action.frame
+        Film.hold(0.4)
+        tap(at: actionFrame, in: app, "morning-repeat")
         let days = app.staticTexts["alert.panel.days"]
         Film.info("day panel exists: \(days.waitForExistence(timeout: 15)) | \(days.exists ? days.label : "")")
         Film.hold(1.5)
@@ -404,7 +416,9 @@ final class FilmCapture: XCTestCase {
     /// then "See trains" on the first card lands on its train in Schedule.
     @MainActor
     func testF2_MyTrains() {
-        let app = Film.app(route: Film.morningRoute, mockTime: Film.mockTime(7, 5, 0, dayOffset: 1))
+        // 7:00:30: the saved morning train (7:06 AM in the December timetable) still counts minutes on its card; from 7:05
+        // it reads "Departing".
+        let app = Film.app(route: Film.morningRoute, mockTime: Film.mockTime(7, 0, 30, dayOffset: 1))
         Film.mark("launch")
         app.launch()
         let anyCard = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'schedule.card.'")).firstMatch
@@ -474,8 +488,14 @@ final class FilmCapture: XCTestCase {
         let anyCard = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'schedule.card.'")).firstMatch
         XCTAssertTrue(anyCard.waitForExistence(timeout: 120))
         tap(app.tabBars.buttons[MyTrainsCopy.tab], "cleanup-tab")
+        let empty = app.descendants(matching: .any).matching(identifier: "alerts.empty").firstMatch
         for round in 0..<5 {
             Film.hold(2)
+            // The empty tab shows next trains as cards too: tapping one would save it, so stop once the tab is empty.
+            if empty.exists {
+                Film.info("cleanup: no saved train left after \(round) removed")
+                break
+            }
             let saved = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'alerts.card.'")).firstMatch
             guard saved.waitForExistence(timeout: 6) else {
                 Film.info("cleanup: no saved train left after \(round) removed")

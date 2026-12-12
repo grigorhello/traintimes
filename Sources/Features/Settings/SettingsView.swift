@@ -141,7 +141,7 @@ struct SettingsMainPage: View {
 
                 foot.padding(.top, 22)
 
-                if viewModel.showsTesting {
+                if viewModel.showsTesting, !FilmStaging.hidesTesting {
                     testingRow.padding(.top, 18)
                 }
             }

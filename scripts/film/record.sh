@@ -13,8 +13,15 @@ OUT="film/takes"
 mkdir -p "$OUT/shots" build/film
 SHOTS="$(cd "$OUT/shots" && pwd)"
 
-xcrun simctl status_bar "$UDID" override --time "$CLOCK" --dataNetwork wifi --wifiMode active --wifiBars 3 \
-  --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+# simctl on Xcode 27 refuses some plain clock strings ("5:00") but takes an ISO date with milliseconds; the status bar
+# shows only its hour and minute.
+BAR_TIME="$CLOCK"
+if [[ "$CLOCK" =~ ^([0-9]{1,2}):([0-9]{2})$ ]]; then
+  BAR_TIME=$(printf "2026-12-14T%02d:%s:00.000-05:00" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+fi
+xcrun simctl status_bar "$UDID" override --time "$BAR_TIME" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+  --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 \
+  || { echo "status bar override failed for $CLOCK"; exit 1; }
 
 REC=""
 if [[ "$MODE" != "norec" ]]; then

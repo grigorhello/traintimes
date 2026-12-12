@@ -412,7 +412,15 @@ struct RootView: View {
                 ScheduleView(
                     viewModel: schedule,
                     stations: stations,
-                    onOpenTrip: { openTrip($0) },
+                    onOpenTrip: { key in
+                        // Film only (`FilmStaging`): with the demo departure on, a train card opens the demo's train (moved
+                        // onto the story train's times), so the film's tap on the card raises the sheet that boards.
+                        if FilmStaging.lead != nil, onBoard.departureDemo != nil {
+                            Task { await openDepartureFromActivity(boards: false) }
+                        } else {
+                            openTrip(key)
+                        }
+                    },
                     onOpenLineNotice: { router.present(.lineNotices) },
                     bells: bells,
                     onBoard: onBoard,

@@ -42,16 +42,23 @@ enum DemoDeparture {
             )
         }
 
-        /// Fresh live data from a feed that posts platforms: on time, then 3 min late.
+        /// Fresh live data from a feed that posts platforms: on time, then 3 min late. In the film (`FilmStaging`) the train
+        /// also stands at its platform from 2 min before it leaves, so Trip details reads Boarding now (since TT-233 Boarding
+        /// needs the train feed's position, which the demo's own play has none of).
         func live(at now: Date) -> LiveSnapshot {
             let delay = delay(at: now)
+            let leaves = day.gtfsTime(DemoDeparture.departureSeconds).addingTimeInterval(delay)
             let update = LiveTripUpdate(
-                expectedDeparture: day.gtfsTime(DemoDeparture.departureSeconds).addingTimeInterval(delay),
+                expectedDeparture: leaves,
                 expectedArrival: day.gtfsTime(DemoDeparture.arrivalSeconds).addingTimeInterval(delay),
                 delayMinutes: Int(delay / 60),
                 reportedAt: now
             )
-            return LiveSnapshot(updatedAt: now, hasPlatformSource: true, updates: [DemoRide.tripId: update])
+            var fixes: [String: OriginFix] = [:]
+            if FilmStaging.lead != nil, now >= leaves.addingTimeInterval(-2 * 60), now < leaves {
+                fixes[DemoRide.tripId] = OriginFix(metres: 120, reportedAt: now)
+            }
+            return LiveSnapshot(updatedAt: now, hasPlatformSource: true, updates: [DemoRide.tripId: update], originFixes: fixes)
         }
 
         /// The demo ride's six stops; expected times once the train runs late.

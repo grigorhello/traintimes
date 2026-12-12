@@ -7,9 +7,12 @@ from what this records; the job on the Mac is to record seven takes of the real 
 
 - `Tests/UITests/FilmCapture.swift`: the takes. Each test launches the app on real GO data (no `TT_FIXTURES`) with Mock
   time on Monday 14 December 2026 and drives it: waits, taps, scrolls. It prints lines that start with `FILM`.
-- `Sources/Core/OnBoard/FilmStaging.swift` and four small edits (`DemoRide`, `DemoDeparture`, `DemoScheduleRepository`,
-  `RootView.openDepartureFromActivity`): launch arguments `-film.*` that move the app's demo ride and demo departure onto
-  the story train's real times and post a platform on every on-time train. Without the arguments nothing changes.
+- `Sources/Core/OnBoard/FilmStaging.swift` and small edits (`DemoRide`, `DemoDeparture`, `DemoScheduleRepository`,
+  `RootView.openDepartureFromActivity` and its Schedule `onOpenTrip`, `SettingsView`): launch arguments `-film.*` that
+  move the app's demo ride and demo departure onto the story train's real times, place the demo train at its platform
+  from 2 min before it leaves (Boarding now needs a position since TT-233), open the demo departure from a real tap on a
+  train card, post a platform on every on-time train and leave out the Settings › Testing row. Without the arguments
+  nothing changes.
 - `scripts/film/build.sh <udid>`: builds once into `build/film-dd`.
 - `scripts/film/record.sh <udid> <test> <status bar time> [norec]`: records one take into `film/takes/`.
 
@@ -58,7 +61,7 @@ Union Station GO to Clarkson GO: the all-stops train at 5:05 PM calling at Exhib
    - `scripts/film/record.sh $UDID testD_RideToYourStop 5:33`
    - `scripts/film/record.sh $UDID testE_FeaturePages 5:42`
    - `scripts/film/record.sh $UDID testF1_SaveMorningTrain 7:00 norec`
-   - `scripts/film/record.sh $UDID testF2_MyTrains 7:05`
+   - `scripts/film/record.sh $UDID testF2_MyTrains 7:00`
    - `scripts/film/record.sh $UDID testG_Welcome 5:00`
 5. Check each take from its log (no `FILM MISSING`, the test passed) and its stills, against "What each take must show".
    Fix and record again where one is off (a wait too short, an element named differently, a label that does not match).
@@ -85,7 +88,7 @@ to Union Station GO), every train "On time" with a platform number.
   Fri on; the tick closes it. Then two slow scrolls to later trains and the Schedule tab brings the list back to Now.
   Stills: `B-schedule`, `B-day-panel`, `B-bell-on`.
 - **C** `testC_DetailsBoardRide`: Schedule with the story train "in 2 min" and its bell on; the Trip details sheet rises
-  (no SpringBoard "Open" dialog; if one comes, say so) reading "5:05 PM departs in" over "2 min", the platform pill with
+  from a real tap on the story train's card, reading "5:05 PM departs in" over "2 min", the platform pill with
   `demoPlatform`, "On time"; about 2 s after the sheet is up it turns to "Boarding now" (the minutes go to 1 at the same
   moment); "I'm on board" is tapped about 2 to 3 s after that and the ride takes the sheet's place ("You're on the
   5:05 PM", "Clarkson in", the six stops with the story train's times); about 14 s later the train leaves Union on the

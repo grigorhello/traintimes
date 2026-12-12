@@ -1,0 +1,14 @@
+Test Case '-[TrainTimesUITests.FilmCapture testG_Welcome]' started.
+FILM MARK launch 1797100479.757
+FILM MARK launched 1797100482.777
+FILM MARK welcome 1797100483.906
+FILM SHOT G-welcome
+FILM TAP choose before=1797100494.191 after=1797100494.762 x=201.0 y=770.0 w=362.0 h=52.0
+FILM SHOT G-lines
+FILM TAP line before=1797100499.636 after=1797100499.964 x=201.0 y=253.3 w=362.0 h=60.0
+FILM SHOT G-stations
+FILM TAP station before=1797100504.857 after=1797100505.197 x=201.0 y=445.3 w=362.0 h=52.0
+FILM INFO schedule.from exists: true | Optional(Union Station GO)
+FILM MARK end 1797100513.637
+Test Case '-[TrainTimesUITests.FilmCapture testG_Welcome]' passed (34.167 seconds).
+xcodebuild exit 0

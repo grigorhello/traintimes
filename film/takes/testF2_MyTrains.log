@@ -1,0 +1,13 @@
+Test Case '-[TrainTimesUITests.FilmCapture testF2_MyTrains]' started.
+FILM MARK launch 1797100290.305
+FILM MARK settled 1797100295.465
+FILM TAP mytrains-tab before=1797100303.629 after=1797100305.898 x=201.0 y=822.0 w=94.0 h=54.0
+FILM INFO alerts.root exists: true
+FILM INFO my train alerts.card.20261215-LW-1856 | (20.0, 158.0, 362.0, 165.0) | 7:06 AM, Express, Platform 5, ·, in 5 min, 26 min ride, On time, Arrival, 7:32 AM, Mon to Fri
+FILM INFO my train alerts.card.20261215-LW-1127 | (20.0, 367.0, 362.0, 165.0) | 5:05 PM, Platform 3, ·, Today, 36 min ride, On time, Arrival, 5:41 PM, Mon to Fri
+FILM SHOT F-my-trains
+FILM TAP see-trains before=1797100316.509 after=1797100317.727 x=315.2 y=297.0 w=113.7 h=44.0
+FILM SHOT F-landed
+FILM MARK end 1797100323.867
+Test Case '-[TrainTimesUITests.FilmCapture testF2_MyTrains]' passed (33.961 seconds).
+xcodebuild exit 0

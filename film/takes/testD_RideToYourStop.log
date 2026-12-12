@@ -1,0 +1,25 @@
+Test Case '-[TrainTimesUITests.FilmCapture testD_RideToYourStop]' started.
+FILM MARK launch 1797099499.579
+FILM MARK launched 1797099503.287
+FILM MARK ride-up 1797099504.516
+FILM INFO ride at +0 s | Clarkson in, 11 min
+FILM SHOT D-ride-0
+FILM INFO ride at +10 s | Clarkson in, 10 min
+FILM INFO ride at +20 s | Clarkson in, 9 min
+FILM INFO ride at +30 s | Clarkson in, 8 min
+FILM INFO ride at +40 s | Clarkson is next, 7 min
+FILM INFO ride at +50 s | Clarkson is next, 6 min
+FILM SHOT D-ride-50
+FILM INFO ride at +60 s | Clarkson is next, 5 min
+FILM INFO ride at +70 s | Clarkson is next, 4 min
+FILM INFO ride at +80 s | Clarkson is next, 3 min
+FILM INFO ride at +90 s | Clarkson is next, 2 min
+FILM INFO ride at +100 s | Arriving at Clarkson, 1 min
+FILM INFO ride at +110 s | This is Clarkson, Rest well 😌
+FILM SHOT D-ride-110
+FILM INFO ride at +120 s | This is Clarkson, Rest well 😌
+FILM SHOT D-ride-120
+FILM INFO ride at +130 s | gone
+FILM MARK end 1797099648.406
+Test Case '-[TrainTimesUITests.FilmCapture testD_RideToYourStop]' passed (149.289 seconds).
+xcodebuild exit 0

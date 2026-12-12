@@ -1,0 +1,27 @@
+Test Case '-[TrainTimesUITests.FilmCapture testE_FeaturePages]' started.
+FILM MARK launch 1797099932.213
+FILM TAP settings-tab before=1797099942.578 after=1797099944.908 x=287.0 y=822.0 w=94.0 h=54.0
+FILM SHOT E-settings
+FILM TAP feature-lock_card before=1797099953.294 after=1797099954.059 x=201.0 y=479.0 w=362.0 h=56.0
+FILM INFO page intro.lock_card exists: true
+FILM MARK page-lock_card 1797099955.206
+FILM SHOT E-lock_card
+FILM TAP back-lock_card before=1797099969.480 after=1797099970.361 x=38.0 y=84.0 w=44.0 h=44.0
+FILM TAP feature-widgets before=1797099973.407 after=1797099974.141 x=201.0 y=536.0 w=362.0 h=56.0
+FILM INFO page intro.widgets exists: true
+FILM MARK page-widgets 1797099975.280
+FILM SHOT E-widgets
+FILM TAP back-widgets before=1797099987.563 after=1797099988.425 x=38.0 y=84.0 w=44.0 h=44.0
+FILM TAP feature-auto_ride before=1797099991.473 after=1797099992.242 x=201.0 y=422.0 w=362.0 h=56.0
+FILM INFO page intro.auto_ride exists: true
+FILM MARK page-auto_ride 1797099993.357
+FILM SHOT E-auto_ride
+FILM TAP back-auto_ride before=1797100005.635 after=1797100006.513 x=38.0 y=84.0 w=44.0 h=44.0
+FILM TAP feature-nearest_station before=1797100009.548 after=1797100010.293 x=201.0 y=365.0 w=362.0 h=56.0
+FILM INFO page intro.nearest_station exists: true
+FILM MARK page-nearest_station 1797100011.453
+FILM SHOT E-nearest_station
+FILM TAP back-nearest_station before=1797100023.727 after=1797100024.613 x=38.0 y=84.0 w=44.0 h=44.0
+FILM MARK end 1797100026.423
+Test Case '-[TrainTimesUITests.FilmCapture testE_FeaturePages]' passed (94.645 seconds).
+xcodebuild exit 0

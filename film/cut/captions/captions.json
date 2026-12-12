@@ -1,0 +1,45 @@
+{
+ "size": 76,
+ "weight": 600,
+ "tracking": -0.024,
+ "ink": "#0F1319",
+ "accent": "#0C7B53",
+ "lines": {
+  "c1a": {
+   "html": "Your next train."
+  },
+  "c1b": {
+   "html": "<b>To the minute.</b>"
+  },
+  "c2a": {
+   "html": "Tap the bell."
+  },
+  "c2b": {
+   "html": "<b>Delays find you.</b>"
+  },
+  "c3a": {
+   "html": "Know your platform."
+  },
+  "c3b": {
+   "html": "<b>Know when to board.</b>"
+  },
+  "c4a": {
+   "html": "Relax."
+  },
+  "c4b": {
+   "html": "<b>It knows your stop.</b>"
+  },
+  "c5a": {
+   "html": "Your platform."
+  },
+  "c5b": {
+   "html": "<b>No unlocking.</b>"
+  },
+  "c6a": {
+   "html": "Your commute,"
+  },
+  "c6b": {
+   "html": "<b>remembered.</b>"
+  }
+ }
+}

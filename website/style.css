@@ -92,6 +92,7 @@ html[data-live="0"] [data-when=live],html[data-live="1"] [data-when=soon]{displa
 .s-bell{background-image:url(/media/bell.jpg)}
 .s-board{background-image:url(/media/board.jpg)}
 .s-ride{background-image:url(/media/ride.jpg)}
+@media (prefers-color-scheme:dark){.s-hero{background-image:url(/media/hero-dark.jpg)}.s-bell{background-image:url(/media/bell-dark.jpg)}.s-board{background-image:url(/media/board-dark.jpg)}.s-ride{background-image:url(/media/ride-dark.jpg)}}
 .s-film{background-image:url(/media/film.jpg)}
 .hero .stage{position:relative;margin-top:36px;display:flex;justify-content:center;perspective:1200px}
 .hero .phone{width:min(74vw,320px);will-change:transform}

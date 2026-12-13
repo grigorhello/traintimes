@@ -32,8 +32,9 @@
       capture_exceptions: true,
       disable_session_recording: false,
       session_recording: { maskAllInputs: true, maskTextSelector: '.talk form' },
+      /* before the first $pageview, so every event carries them */
+      loaded: function (p) { p.register({ device: device, site: 'web' }); },
     });
-    window.posthog.register({ device: device, site: 'web' });
     ph = window.posthog;
     queue.splice(0).forEach(function (e) { ph.capture(e[0], e[1]); });
   }

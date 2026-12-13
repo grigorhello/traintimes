@@ -64,7 +64,7 @@ h1 span{display:block;white-space:nowrap}
 
 /* the App Store badge: Apple's artwork, unmodified */
 .store{display:inline-flex;border-radius:12px;transition:transform .25s var(--pop);-webkit-tap-highlight-color:transparent}
-.store img{display:block;height:56px;width:auto}
+.store img{display:block;height:56px;width:auto;aspect-ratio:119.66407/40}
 html[data-live="0"]:not(.js) .store{pointer-events:none}
 .avail{align-items:center;gap:6px;font-size:15px;font-weight:600;color:var(--ink2)}
 .avail svg{width:16px;height:16px}

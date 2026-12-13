@@ -138,11 +138,11 @@ the page is idle. Its rules differ from the app's on purpose:
 
 | Event | When | Properties |
 |---|---|---|
-| `web_cta_clicked` | The App Store badge (or, on Android, "Android: coming soon", which opens the form with the Android box ticked), or the top bar's "Get the app" | `device`; `place`: `hero`, `bar`, `arrive`; `live` (false while the app is not on the App Store yet: the badge then shows "Coming soon" again instead of opening it) |
+| `web_cta_clicked` | The App Store badge (or, on Android, "Android is on the way", which opens the form with the Android box ticked), the top bar's button, or, before launch, the line "Want a note on launch day? Say hello below." under a badge (TT-281, D149: it opens the form with the launch box ticked) | `device`; `place`: `hero`, `bar`, `arrive`, and `hero_note`, `arrive_note` for the line; `live` (false while the app is not on the App Store yet: the badge then shows "Coming soon" again instead of opening it) |
 | `web_stop_viewed` | A part of the home page comes into view, once per page load | `stop`: `bell`, `lock`, `platform`, `ride` (the four stops on the rail), `film`, `arrive` (the "This is your stop" section with the button) |
 | `web_film_played` | The 30 s film starts (again after it finished) | none |
 | `web_film_finished` | The film reached its end | none |
-| `web_feedback_sent` | The "Say hello" form was stored by the alert server | `has_email`, `android_news` ("Email me when Android is ready" ticked) |
+| `web_feedback_sent` | The "Say hello" form was stored by the alert server | `has_email`, `android_news` ("Email me when Android is ready" ticked), `launch_news` ("Email me when Train Times is on the App Store" ticked: an iPhone or a computer before launch, TT-281) |
 | `web_qr_shown` | A computer's QR code came into view, once per page load | none |
 
 Dashboard: [Train Times · Website](https://us.posthog.com/project/737150/dashboard/2498068). Insights: `efeC1J6a`

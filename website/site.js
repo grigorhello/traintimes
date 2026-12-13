@@ -58,9 +58,9 @@
         var note = el.parentNode.querySelector('.note[data-when=soon]');
         if (note) { note.classList.remove('nudge'); void note.offsetWidth; note.classList.add('nudge'); }
       }
-      if (el.classList.contains('pill')) {
-        // Android: take the visitor to the form with "Email me when Android is ready" ticked.
-        var tick = document.querySelector('#talkForm [name=android]');
+      if (el.classList.contains('pill') || el.classList.contains('later')) {
+        // Android's pill and the launch-day line take the visitor to the form with its "Email me when …" box ticked.
+        var tick = document.querySelector('#talkForm [name=news]');
         if (tick && !tick.checked) { tick.checked = true; tick.dispatchEvent(new Event('change')); }
         setTimeout(function () { var em = document.querySelector('#talkForm [name=email]'); if (em) em.focus({ preventScroll: true }); }, reduce ? 0 : 600);
       }
@@ -144,10 +144,12 @@
   measure();
 
   // ---- Say hello: posts to the alert server's /v1/feedback (D148). The message is needed unless the visitor only
-  // asks for Android news, which needs an email.
+  // ticks the box, which needs an email. The box asks for Android news, or, on an iPhone or a computer while the app
+  // is not out yet, for a note on launch day (kind 'launch', TT-281, D149).
   var talk = document.getElementById('talk'), form = document.getElementById('talkForm');
-  var msg = form.elements.message, email = form.elements.email, android = form.elements.android, send = form.querySelector('.notify');
-  function rules() { email.required = android.checked; msg.required = !android.checked; }
+  var news = device === 'android' || live ? 'android' : 'launch';
+  var msg = form.elements.message, email = form.elements.email, android = form.elements.news, send = form.querySelector('.notify');
+  function rules() { email.required = android.checked; msg.required = !android.checked; email.placeholder = android.checked ? 'Email' : 'Email (optional)'; }
   android.addEventListener('change', rules);
   rules();
   form.addEventListener('submit', function (e) {
@@ -157,7 +159,7 @@
     if (!form.reportValidity()) return;
     if (form.elements.website.value) { talk.classList.add('done'); return; }
     var body = {
-      kind: android.checked ? 'android' : 'feedback',
+      kind: android.checked ? news : 'feedback',
       message: msg.value,
       appVersion: 'web',
       device: device,
@@ -170,7 +172,7 @@
     }).then(function (res) {
       if (!res.ok) throw new Error(res.status);
       talk.classList.add('done');
-      track('web_feedback_sent', { has_email: !!email.value, android_news: android.checked });
+      track('web_feedback_sent', { has_email: !!email.value, android_news: android.checked && news === 'android', launch_news: android.checked && news === 'launch' });
     }).catch(function () {
       talk.classList.add('failed');
     }).then(function () { send.disabled = false; });

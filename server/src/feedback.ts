@@ -2,11 +2,12 @@
 // D1; read them in the Cloudflare dashboard (D1 › traintimes-alerts › feedback) or with `wrangler d1 execute`. No account
 // or installation id: the message, an optional reply email, and the app version, iPhone model and iOS version.
 //
-//   POST /v1/feedback   { kind: 'feedback' | 'question' | 'android', message, email?, appVersion, device, osVersion }
+//   POST /v1/feedback   { kind: 'feedback' | 'question' | 'android' | 'launch', message, email?, appVersion, device, osVersion }
 //
 // The website sends `appVersion: 'web'`, `osVersion: 'web'` and `device` 'iPhone', 'Android' or 'Computer'. Its
-// "Email me when Android is ready" tick sends `kind: 'android'`, which needs an email and may come with no message
-// (stored as ''). Only the website's two origins get CORS headers, so no other site can post from a visitor's browser.
+// "Email me when Android is ready" tick sends `kind: 'android'`, and before the app is out an iPhone or computer visitor's
+// "Email me when Train Times is on the App Store" sends `kind: 'launch'` (TT-281, D149); both need an email and may
+// come with no message (stored as ''). Only the website's two origins get CORS headers, so no other site can post from a visitor's browser.
 
 const MAX_MESSAGE = 2000;
 /** All messages a day, against a script flooding the table on the free plan. */
@@ -55,8 +56,8 @@ async function store(request: Request, db: D1Database, now: number): Promise<Res
   let row: (string | null)[];
   try {
     const kind = input.kind;
-    if (kind !== 'feedback' && kind !== 'question' && kind !== 'android') throw new Invalid('kind');
-    const android = kind === 'android';
+    if (kind !== 'feedback' && kind !== 'question' && kind !== 'android' && kind !== 'launch') throw new Invalid('kind');
+    const android = kind === 'android' || kind === 'launch';
     const message = field(input.message, 'message', MAX_MESSAGE, android) ?? '';
     const email = field(input.email, 'email', 200, !android);
     if (email !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Invalid('email');

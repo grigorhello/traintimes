@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- data-live is the launch-day switch (D148): "0" while Train Times is not on the App Store yet (the badge shows, does
-     not link, and the note reads "Coming soon. Free for iPhone."), "1" once it is. It is the only change launch needs. -->
+     not link, the note reads "Coming soon. Free for iPhone." and the form's tick offers a note on launch day, TT-281,
+     D149), "1" once it is. It is the only change launch needs. -->
 <html lang="en-CA" data-live="0">
 <head>
 <meta charset="utf-8">
@@ -36,7 +37,7 @@
 
 <div class="bar" id="bar"><div class="bar-in">
   <a class="home-link" href="/" aria-label="Train Times"><svg class="mark" aria-hidden="true"><use href="#mark"/></svg><b>Train Times</b></a>
-  <a class="mini" href="#get" data-cta="bar">Get the app</a>
+  <a class="mini" href="#get" data-cta="bar"><span data-when="live">Get the app</span><span data-when="soon">Coming soon to iPhone</span></a>
 </div></div>
 
 <header class="hero" id="hero">
@@ -44,14 +45,16 @@
     <div>
       <span class="eyebrow in" style="--d:0"><i></i>iPhone app for GO train riders</span>
       <h1><span class="in" style="--d:1">Your next GO train,</span><span class="in accent" style="--d:2">at a glance.</span></h1>
-      <p class="lede in" style="--d:3">See live times, delays and platforms for your train on one calm timeline.</p>
+      <p class="lede in" style="--d:3">See live times, delays and platforms for your train on one calm timeline, on all seven GO train lines.</p>
       <div class="cta in" style="--d:4">
         <a class="store" data-for="ios desktop" data-cta="hero" href="https://apps.apple.com/app/id6832124777"><img src="/media/app-store-badge.svg" width="168" height="56" alt="Download on the App Store"></a>
         <span class="note" data-for="ios" data-when="live">Free for iPhone.</span>
         <span class="note" data-for="ios desktop" data-when="soon">Coming soon. Free for iPhone.</span>
+        <a class="later" data-for="ios desktop" data-when="soon" data-cta="hero_note" href="#talk">Want a note on launch day? Say hello below.</a>
         <div class="qr" data-for="desktop"><img src="/media/qr.svg" width="84" height="84" alt="QR code to traintimes.ca" loading="lazy"><div><b>Scan with your iPhone</b><span>Android: coming soon</span></div></div>
-        <a class="pill" data-for="android" data-cta="hero" href="#talk"><svg aria-hidden="true"><use href="#droid"/></svg>Android: coming soon</a>
-        <span class="avail" data-for="android"><svg aria-hidden="true"><use href="#apple"/></svg>Available on the App Store for iPhone</span>
+        <a class="pill" data-for="android" data-cta="hero" href="#talk"><svg aria-hidden="true"><use href="#droid"/></svg><span>Android is on the way.<small>Email me when it’s ready</small></span></a>
+        <span class="avail" data-for="android" data-when="soon"><svg aria-hidden="true"><use href="#apple"/></svg>Coming soon to iPhone, free.</span>
+        <span class="avail" data-for="android" data-when="live"><svg aria-hidden="true"><use href="#apple"/></svg>Available on the App Store for iPhone</span>
         <span class="fine">Independent app. Not affiliated with GO Transit or Metrolinx.</span>
       </div>
       <div class="facts in" style="--d:5">
@@ -75,25 +78,25 @@
 
     <article class="stop" data-stop="bell">
       <i class="dot"></i>
-      <div class="txt"><div class="time">Stop 1</div><h2>Get a heads-up when <span class="accent">your train is late</span></h2>
+      <div class="txt"><div class="time">Stop 1 · Before you leave</div><h2>Get a <span class="nb">heads-up</span> when <span class="accent">your train is late</span></h2>
       <p>Tap the bell on the trains you take. If one is running late or is cancelled, your phone lets you know as soon as GO reports it.</p></div>
       <div class="shot"><div class="phone"><div class="screen s-bell"><video muted playsinline loop preload="none" aria-label="Tapping the bell on a train"><source src="/media/bell-dark.mp4" type="video/mp4" media="(prefers-color-scheme: dark)"><source src="/media/bell.mp4" type="video/mp4"></video></div></div></div>
     </article>
     <article class="stop" data-stop="lock">
       <i class="dot"></i>
-      <div class="txt"><div class="time">Stop 2</div><h2>See your platform <span class="accent">without unlocking your phone</span></h2>
+      <div class="txt"><div class="time">Stop 2 · On your way</div><h2>Your train on your Lock Screen, <span class="accent">without unlocking your phone</span></h2>
       <p>About 30 minutes before your train, the countdown and the platform appear on your Lock Screen. Widgets keep your next train on the Home Screen.</p></div>
       <div class="shot"><div class="phone"><div class="screen"><img src="/media/lock.jpg" width="540" height="1174" alt="The Train Times card on the Lock Screen" loading="lazy"></div></div></div>
     </article>
     <article class="stop" data-stop="platform">
       <i class="dot"></i>
-      <div class="txt"><div class="time">Stop 3</div><h2>Know your platform and <span class="accent">when to board</span></h2>
+      <div class="txt"><div class="time">Stop 3 · At the station</div><h2>Know your platform and <span class="accent">when to board</span></h2>
       <p>The platform appears as soon as GO posts it, and “Boarding now” shows when your train is waiting at the station.</p></div>
       <div class="shot"><div class="phone"><div class="screen s-board"><video muted playsinline loop preload="none" aria-label="A train boarding now, with its platform"><source src="/media/board-dark.mp4" type="video/mp4" media="(prefers-color-scheme: dark)"><source src="/media/board.mp4" type="video/mp4"></video></div></div></div>
     </article>
     <article class="stop" data-stop="ride">
       <i class="dot"></i>
-      <div class="txt"><div class="time">Stop 4</div><h2>Sit back, it tells you <span class="accent">when your stop is next</span></h2>
+      <div class="txt"><div class="time">Stop 4 · On board</div><h2>Sit back, it tells you <span class="accent">when your stop is next</span></h2>
       <p>Once you’re on board, the app counts down to your stop and gives you a gentle nudge before you arrive.</p></div>
       <div class="shot"><div class="phone"><div class="screen s-ride"><video muted playsinline loop preload="none" aria-label="The ride screen counting down to Clarkson"><source src="/media/ride-dark.mp4" type="video/mp4" media="(prefers-color-scheme: dark)"><source src="/media/ride.mp4" type="video/mp4"></video></div></div></div>
     </article>
@@ -133,9 +136,11 @@
       <a class="store" data-for="ios desktop" data-cta="arrive" href="https://apps.apple.com/app/id6832124777"><img src="/media/app-store-badge.svg" width="168" height="56" alt="Download on the App Store" loading="lazy"></a>
       <span class="note" data-for="ios" data-when="live">Free for iPhone.</span>
       <span class="note" data-for="ios desktop" data-when="soon">Coming soon. Free for iPhone.</span>
+        <a class="later" data-for="ios desktop" data-when="soon" data-cta="arrive_note" href="#talk">Want a note on launch day? Say hello below.</a>
       <div class="qr" data-for="desktop"><img src="/media/qr.svg" width="84" height="84" alt="QR code to traintimes.ca" loading="lazy"><div><b>Scan with your iPhone</b><span>Android: coming soon</span></div></div>
-      <a class="pill" data-for="android" data-cta="arrive" href="#talk"><svg aria-hidden="true"><use href="#droid"/></svg>Android: coming soon</a>
-      <span class="avail" data-for="android"><svg aria-hidden="true"><use href="#apple"/></svg>Available on the App Store for iPhone</span>
+      <a class="pill" data-for="android" data-cta="arrive" href="#talk"><svg aria-hidden="true"><use href="#droid"/></svg><span>Android is on the way.<small>Email me when it’s ready</small></span></a>
+      <span class="avail" data-for="android" data-when="soon"><svg aria-hidden="true"><use href="#apple"/></svg>Coming soon to iPhone, free.</span>
+        <span class="avail" data-for="android" data-when="live"><svg aria-hidden="true"><use href="#apple"/></svg>Available on the App Store for iPhone</span>
       <span class="fine">Independent app. Not affiliated with GO Transit or Metrolinx.</span>
     </div>
   </section>
@@ -144,12 +149,12 @@
     <div>
       <span class="kicker">Say hello</span>
       <h2>Have a question or an idea?</h2>
-      <p>Train Times is made by a small independent team, and we read every message. Leave your email if you’d like a reply, or news about Android.</p>
+      <p>Train Times is made by a small independent team, and we read every message. Leave your email if you’d like a reply.</p>
     </div>
     <form id="talkForm" novalidate>
       <textarea name="message" rows="3" maxlength="2000" placeholder="Your message" aria-label="Your message" required></textarea>
       <input type="email" name="email" maxlength="200" inputmode="email" autocomplete="email" placeholder="Email (optional)" aria-label="Your email">
-      <label class="tick"><input type="checkbox" name="android"> Email me when Android is ready</label>
+      <label class="tick"><input type="checkbox" name="news"> <span data-for="ios desktop" data-when="soon">Email me when Train Times is on the App Store</span><span data-for="ios desktop" data-when="live">Email me when Android is ready</span><span data-for="android">Email me when Android is ready</span></label>
       <label class="hp" aria-hidden="true">Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
       <button class="notify" type="submit">Send</button>
       <span class="fine">Or write to <a href="mailto:support@traintimes.ca">support@traintimes.ca</a></span>

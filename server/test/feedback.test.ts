@@ -76,4 +76,8 @@ test('the Android tick needs an email and may come with no message', async () =>
   const refused = await fromSite('POST', 'https://traintimes.ca', noEmail);
   assert.equal(refused.status, 400);
   assert.equal(((await refused.json()) as { field: string }).field, 'email');
+  // "Email me when Train Times is on the App Store" (TT-281, D149) follows the same rule.
+  assert.equal((await fromSite('POST', 'https://traintimes.ca', { ...android, kind: 'launch' })).status, 204);
+  assert.equal((await fromSite('POST', 'https://traintimes.ca', { ...noEmail, kind: 'launch' })).status, 400);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM feedback WHERE kind = 'launch'").first<{ n: number }>())?.n, 1);
 });

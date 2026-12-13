@@ -130,7 +130,7 @@ html[data-live="0"] [data-when=live],html[data-live="1"] [data-when=soon]{displa
 .train{position:absolute;left:50%;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--accent);color:var(--on-accent);
   display:grid;place-items:center;box-shadow:0 0 0 5px var(--canvas),0 6px 16px -4px var(--glow);z-index:2}
 .train svg{width:18px;height:18px}
-html:not(.js) .rail-fill,html:not(.js) .train,html:not(.js) .stop video{display:none}
+html:not(.js) .rail-fill,html:not(.js) .train{display:none}
 .stop{position:relative;padding:44px 0 44px 52px}
 .stop .dot{position:absolute;left:13px;top:54px;width:15px;height:15px;border-radius:50%;background:var(--canvas);border:3px solid var(--hairline);z-index:1;
   transition:border-color .3s,background .3s,transform .5s var(--pop)}

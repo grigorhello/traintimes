@@ -1,4 +1,4 @@
-// traintimes.ca (TT-280, D148): analytics on every page, and the home page's button by device, rail, clips, film and
+// traintimes.ca (TT-280, D148): analytics on every page, and the home page's button by device, rail, film and
 // "Say hello" form. No framework and no build step. The head's inline script has already set `html.js` and
 // `data-device` (ios, android or desktop); `data-live` on <html> is the launch-day switch.
 (function () {
@@ -70,17 +70,25 @@
   // ---- Staged hero
   requestAnimationFrame(function () { requestAnimationFrame(function () { hero.classList.add('go'); }); });
 
-  // ---- Clips play only while on screen; with reduced motion they stay paused, with controls.
-  var clips = [].slice.call(document.querySelectorAll('.stop video, #heroPhone video'));
-  if (reduce) {
-    clips.forEach(function (v) { v.removeAttribute('autoplay'); v.pause(); v.controls = true; v.preload = 'metadata'; });
-  } else if ('IntersectionObserver' in window) {
-    var vo = new IntersectionObserver(function (es) {
-      es.forEach(function (e) {
-        if (e.isIntersecting) { var p = e.target.play(); if (p && p.catch) p.catch(function () {}); } else e.target.pause();
-      });
-    }, { threshold: 0.45 });
-    clips.forEach(function (v) { vo.observe(v); });
+  // ---- The phones (TT-282, D150): each loops an animated WebP, so no video player or play button ever shows (Safari
+  // draws one over a muted video in Low Power Mode). A phone shows its still first; its animation is put in once the
+  // page has loaded and the phone is near the screen, so it never slows the first paint. Under Reduce Motion the stills stay.
+  if (!reduce) {
+    var anims = [].slice.call(document.querySelectorAll('picture[data-anim]'));
+    var animate = function (pic) {
+      var n = pic.getAttribute('data-anim'); pic.removeAttribute('data-anim');
+      pic.querySelector('source').srcset = '/media/' + n + '-dark.webp';
+      pic.querySelector('img').src = '/media/' + n + '.webp';
+    };
+    var startAnims = function () {
+      if (!('IntersectionObserver' in window)) { anims.forEach(animate); return; }
+      var ao = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) { ao.unobserve(e.target); animate(e.target); } });
+      }, { rootMargin: '400px 0px' });
+      anims.forEach(function (a) { ao.observe(a); });
+    };
+    if (document.readyState === 'complete') setTimeout(startAnims, 800);
+    else addEventListener('load', function () { setTimeout(startAnims, 800); });
   }
 
   // ---- Sections arrive; each stop is counted once when it comes into view.

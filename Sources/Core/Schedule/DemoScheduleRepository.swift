@@ -38,6 +38,9 @@ struct DemoScheduleRepository: ScheduleRepository {
         // Live data › Mixed and Board post a platform on every train; Board's next train needs one to read Boarding
         // (TT-233, D114). Its position at the platform comes with the live status below.
         let feed = activeMockLive
+        if FilmStaging.postsPlatforms {
+            return FilmStaging.platforms(trips, from: route.from.id)
+        }
         if feed == .mixed || feed == .boarding || (feed == .onTime && FilmStaging.postsPlatforms) {
             return MockLiveFeed.withPlatforms(trips)
         }
@@ -113,6 +116,7 @@ struct DemoScheduleRepository: ScheduleRepository {
     }
 
     func lineNotices(for line: Line) async throws -> [LineNotice] {
+        if FilmStaging.hidesNotices { return [] }
         guard mode() == .delays || activeMockLive == .mixed else { return try await base.lineNotices(for: line) }
         let now = clock.now
         // A new id each hour, so a dismissed demo notice comes back for the next test.

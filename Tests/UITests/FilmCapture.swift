@@ -316,6 +316,7 @@ final class FilmCapture: XCTestCase {
         Film.info("boarding seen: \(XCTWaiter().wait(for: [boarding], timeout: 10) == .completed)")
         Film.mark("boarding")
         Film.info("hero boarding | \(hero.label)")
+        Film.shot("C-boarding")
         Film.hold(0.6)
 
         tap(app.buttons["trip.onboard"], "onboard")

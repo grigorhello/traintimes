@@ -694,6 +694,192 @@ final class FilmCapture: XCTestCase {
         Film.mark("end")
     }
 
+    // MARK: S. The App Store screenshots' stills (not filmed)
+
+    /// The stills of the App Store screenshots, in one pass: every screen shows the story train on the same platform
+    /// (`-film.stationPlatforms`: Union's pair on Schedule and My trains too) and the status bar's clock is on the moment
+    /// the screen itself tells. Run with "norec" after `testZ_Cleanup` (no train saved yet), and run `testZ_Cleanup` again
+    /// after it: it saves the story train and a morning train. Stills: `S-*`.
+    @MainActor
+    func testS_StoreStills() {
+        let station = ["-film.stationPlatforms", "YES"]
+
+        // 1. Monday 5:00 PM: Schedule, the bell's capsule, the days, the bell on, My trains with the one train.
+        var app = Film.app(mockTime: Film.mockTime(17, 0, 2), extra: station)
+        Self.clock(17 * 60)
+        app.launch()
+        var bell = storyBell(app)
+        XCTAssertTrue(bell.waitForExistence(timeout: 120), "FILM MISSING story bell")
+        Film.info("S story card | \(trainCard(app, of: bell).label)")
+        Film.info("S story bell | \(bell.label)")
+        Film.hold(6.5)
+        printCards(app)
+        Film.shot("S-schedule")
+        // The capsule hides 5 s after the bell tap: one still, then Repeat at once.
+        tap(bell, "bell")
+        var action = app.buttons["alert.capsule.action"]
+        XCTAssertTrue(action.waitForExistence(timeout: 15), "FILM MISSING capsule action")
+        var actionFrame = action.frame
+        Film.hold(0.7)
+        Film.shot("S-bell-capsule")
+        tap(at: actionFrame, in: app, "repeat")
+        var days = app.staticTexts["alert.panel.days"]
+        XCTAssertTrue(days.waitForExistence(timeout: 15), "FILM MISSING day panel")
+        Film.info("S day panel | \(days.label)")
+        Film.hold(1.7)
+        Film.shot("S-day-panel")
+        tap(app.buttons["alert.panel.done"], "done")
+        Film.hold(3.5)
+        Film.info("S story bell after | \(bell.label)")
+        Film.shot("S-bell-on")
+        tap(app.tabBars.buttons[MyTrainsCopy.tab], "mytrains-tab")
+        var root = app.descendants(matching: .any).matching(identifier: "alerts.root").firstMatch
+        Film.info("S alerts.root exists: \(root.waitForExistence(timeout: 15))")
+        Film.hold(2.5)
+        Film.shot("S-mytrains-one")
+        app.terminate()
+
+        // 2. The next morning, 7:00 AM at Clarkson: a morning train saved Mon to Fri, then My trains with both.
+        app = Film.app(route: Film.morningRoute, mockTime: Film.mockTime(7, 0, 2, dayOffset: 1), extra: station)
+        Self.clock(7 * 60)
+        app.launch()
+        let anyBell = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'schedule.bell.' AND label BEGINSWITH 'Alert for'")).firstMatch
+        XCTAssertTrue(anyBell.waitForExistence(timeout: 120), "FILM MISSING morning bells")
+        Film.hold(5)
+        printCards(app)
+        Film.shot("S-morning")
+        let bells = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'schedule.bell.' AND label BEGINSWITH 'Alert for'")).allElementsBoundByIndex
+        let window = app.windows.firstMatch.frame
+        if let morningBell = bells.first(where: { $0.frame.midY > window.height * 0.42 && $0.frame.midY < window.height * 0.86 }) {
+            Film.info("S morning bell \(morningBell.identifier) | \(morningBell.label)")
+            tap(morningBell, "morning-bell")
+            action = app.buttons["alert.capsule.action"]
+            XCTAssertTrue(action.waitForExistence(timeout: 15), "FILM MISSING capsule action")
+            actionFrame = action.frame
+            Film.hold(0.4)
+            tap(at: actionFrame, in: app, "morning-repeat")
+            days = app.staticTexts["alert.panel.days"]
+            Film.info("S day panel exists: \(days.waitForExistence(timeout: 15)) | \(days.exists ? days.label : "")")
+            Film.hold(1.5)
+            tap(app.buttons["alert.panel.done"], "morning-done")
+            Film.hold(3.5)
+            Film.shot("S-morning-saved")
+        } else {
+            XCTFail("FILM MISSING a morning bell on screen")
+        }
+        tap(app.tabBars.buttons[MyTrainsCopy.tab], "mytrains-tab")
+        root = app.descendants(matching: .any).matching(identifier: "alerts.root").firstMatch
+        Film.info("S alerts.root exists: \(root.waitForExistence(timeout: 15))")
+        Film.hold(2.5)
+        for card in app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'alerts.card.'")).allElementsBoundByIndex {
+            Film.info("S my train (morning) \(card.identifier) | \(card.label)")
+        }
+        Film.shot("S-mytrains-am")
+        app.terminate()
+
+        // 3. Monday 5:00 PM again: My trains with both trains, the story train four minutes away.
+        app = Film.app(mockTime: Film.mockTime(17, 0, 20), extra: station)
+        Self.clock(17 * 60)
+        app.launch()
+        bell = storyBell(app)
+        XCTAssertTrue(bell.waitForExistence(timeout: 120), "FILM MISSING story bell")
+        Film.hold(5)
+        tap(app.tabBars.buttons[MyTrainsCopy.tab], "mytrains-tab")
+        root = app.descendants(matching: .any).matching(identifier: "alerts.root").firstMatch
+        Film.info("S alerts.root exists: \(root.waitForExistence(timeout: 15))")
+        Film.hold(2.5)
+        for card in app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'alerts.card.'")).allElementsBoundByIndex {
+            Film.info("S my train (evening) \(card.identifier) | \(card.label)")
+        }
+        Film.shot("S-mytrains-pm")
+        app.terminate()
+
+        // 4. Monday 5:02 PM: the story train's Trip details, Boarding now, on board, the ride leaving Union.
+        app = Film.app(mockTime: Film.mockTime(17, 2, 2), demoTrains: "departure", extra: station)
+        Self.clock(17 * 60 + 2)
+        app.launch()
+        bell = storyBell(app)
+        XCTAssertTrue(bell.waitForExistence(timeout: 120), "FILM MISSING story bell")
+        Film.hold(5)
+        Film.info("S story card at 5:02 | \(trainCard(app, of: bell).label)")
+        Film.shot("S-schedule-502")
+        tap(trainCard(app, of: bell), "card")
+        let hero = app.descendants(matching: .any).matching(identifier: "trip.departure").firstMatch
+        XCTAssertTrue(hero.waitForExistence(timeout: 20), "FILM MISSING trip.departure")
+        // The demo's clock runs ten times as fast from the tap: "2 min, On time" for about 2.5 s, then "1 min, Boarding
+        // now" for about 6 s, so each still is taken as soon as its state is up.
+        Film.shot("S-details")
+        Film.info("S hero | \(hero.label)")
+        let boarding = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Boarding'"), object: hero)
+        Film.info("S boarding seen: \(XCTWaiter().wait(for: [boarding], timeout: 20) == .completed)")
+        Self.clock(17 * 60 + 4)
+        Film.hold(1.0)
+        Film.shot("S-boarding")
+        Film.info("S hero boarding | \(hero.label)")
+        tap(app.buttons["trip.onboard"], "onboard")
+        var ride = app.descendants(matching: .any).matching(identifier: "trip.ride").firstMatch
+        XCTAssertTrue(ride.waitForExistence(timeout: 20), "FILM MISSING trip.ride")
+        Film.hold(2.5)
+        rideStill("S-ride-start", ride)
+        Film.hold(26)
+        rideStill("S-ride-moving", ride)
+        app.terminate()
+
+        // 5. The ride from 4 min before Port Credit to Clarkson, six times as fast: mid ride, "Clarkson is next", the arrival.
+        app = Film.app(mockTime: Film.mockTime(17, 30, 0), demoTrains: "ride", extra: station)
+        Self.clock(17 * 60 + 30)
+        app.launch()
+        ride = app.descendants(matching: .any).matching(identifier: "trip.ride").firstMatch
+        XCTAssertTrue(ride.waitForExistence(timeout: 60), "FILM MISSING trip.ride")
+        Film.hold(2.5)
+        rideStill("S-ride-far", ride)
+        var sawNext = false
+        var sawNextLater = false
+        let start = Date()
+        while Date().timeIntervalSince(start) < 150 {
+            guard ride.exists else { break }
+            let label = ride.label
+            if label.contains("This is") {
+                Self.clock(17 * 60 + 41)
+                Film.hold(0.9)
+                Film.info("S ride arrived | \(ride.exists ? ride.label : "gone")")
+                Film.shot("S-ride-arrived")
+                break
+            }
+            if label.contains("is next") {
+                if !sawNext {
+                    sawNext = true
+                    rideStill("S-ride-next", ride)
+                } else if !sawNextLater, let n = minutes(in: label), n <= 3 {
+                    sawNextLater = true
+                    rideStill("S-ride-next-3", ride)
+                }
+            }
+            Film.hold(0.4)
+        }
+        Film.hold(1)
+        app.terminate()
+    }
+
+    /// A still of the ride with the status bar's clock on the moment the ride's own minutes tell (the train reaches
+    /// Clarkson at 5:41 PM): tries again when the minutes turn while the clock is being set.
+    @MainActor
+    private func rideStill(_ name: String, _ ride: XCUIElement) {
+        for _ in 0..<4 {
+            let before = ride.label
+            guard let n = minutes(in: before) else { break }
+            Self.clock(17 * 60 + 41 - n)
+            Film.hold(0.9)
+            if ride.label == before {
+                Film.shot(name)
+                Film.info("S \(name) | \(before)")
+                return
+            }
+        }
+        Film.shot(name)
+        Film.info("S \(name) without a matched clock | \(ride.label)")
+    }
+
     // MARK: Z. Cleanup (not filmed)
 
     /// Run last. Removes every saved train through its Trip details, so nothing of the film stays on the alert server.

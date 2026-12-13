@@ -110,3 +110,12 @@ to Union Station GO), every train "On time" with a platform number.
 - **G** `testG_Welcome`: a first launch: the welcome with its picture of the lines drawing itself, "Choose your line",
   the list of lines, Lakeshore West, the stations, Clarkson, and Schedule opens on Union Station GO to Clarkson GO.
   Stills: `G-welcome`, `G-lines`, `G-stations`.
+
+## The App Store screenshots' stills (take S)
+
+`testS_StoreStills` saves the stills the App Store screenshots are made from (`film/takes/shots/S-*.png`), with no video:
+`scripts/film/record.sh $UDID testZ_Cleanup 4:55 norec`, then `scripts/film/record.sh $UDID testS_StoreStills 5:00 norec`,
+then `testZ_Cleanup` again (the take saves the story train and a morning train on the alert server). It launches the app
+five times with `-film.stationPlatforms YES` (`FilmStaging.stationPlatforms`): Union posts pairs on Schedule and My
+trains too, the story train's "7/8" as on its Lock Screen card and Trip details; any other station posts 2. The take
+sets the status bar's clock itself (`FILM CLOCK` lines), so each still's clock is the moment its screen tells.

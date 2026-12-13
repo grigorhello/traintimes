@@ -39,7 +39,7 @@ struct DemoScheduleRepository: ScheduleRepository {
         // (TT-233, D114). Its position at the platform comes with the live status below.
         let feed = activeMockLive
         if feed == .mixed || feed == .boarding || (feed == .onTime && FilmStaging.postsPlatforms) {
-            return MockLiveFeed.withPlatforms(trips)
+            return FilmStaging.stationPlatforms(MockLiveFeed.withPlatforms(trips), from: route.from)
         }
         guard mode() == .awaitingPlatform else { return trips }
         return awaitingPlatform(trips, on: day)

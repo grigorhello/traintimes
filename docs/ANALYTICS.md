@@ -123,6 +123,31 @@ was tapped.
 Demo rides (Settings › Testing) only exist in TestFlight and Debug builds, and their rides say `demo: true`; filter
 `channel = appstore` for real riders.
 
+## Website (traintimes.ca, TT-280, D148)
+
+The site sends to the same project 737150 through posthog-js (`website/site.js`), only from traintimes.ca, loaded once
+the page is idle. Its rules differ from the app's on purpose:
+
+- **Cookieless:** `persistence: 'memory'`, so nothing is stored in the browser and no banner is needed. Each page load
+  is a new anonymous id: count visits, not returning visitors. `person_profiles: 'never'`, no `identify`.
+- **On:** `$pageview` and `$pageleave` (scroll depth: `$prev_pageview_max_scroll_percentage`), web vitals
+  (`$web_vitals`), session replay (inputs and the whole "Say hello" form masked), heatmaps and JS errors
+  (`$exception`). Autocapture is off: the events below say what was tapped.
+- **Never on an event:** the form's message or email. Every event carries `device` (`ios`: iPhone and iPad, `android`,
+  `desktop`) and `site: web` (super properties); PostHog's `$lib` is `web`, so the app's dashboards are unchanged.
+
+| Event | When | Properties |
+|---|---|---|
+| `web_cta_clicked` | The App Store badge (or, on Android, "Android: coming soon", which opens the form with the Android box ticked), or the top bar's "Get the app" | `device`; `place`: `hero`, `bar`, `arrive`; `live` (false while the app is not on the App Store yet: the badge then shows "Coming soon" again instead of opening it) |
+| `web_stop_viewed` | A part of the home page comes into view, once per page load | `stop`: `bell`, `lock`, `platform`, `ride` (the four stops on the rail), `film`, `arrive` (the "This is your stop" section with the button) |
+| `web_film_played` | The 30 s film starts (again after it finished) | none |
+| `web_film_finished` | The film reached its end | none |
+| `web_feedback_sent` | The "Say hello" form was stored by the alert server | `has_email`, `android_news` ("Email me when Android is ready" ticked) |
+| `web_qr_shown` | A computer's QR code came into view, once per page load | none |
+
+Dashboard: "Train Times · Website" (link below once made): visitors by device, button taps by device and place, the
+stop reach funnel (`web_stop_viewed` bell → lock → platform → ride → film → arrive), film plays and finishes.
+
 ## Adding an event
 
 1. Add a factory to `AnalyticsEvent` in `Sources/Core/Analytics/Analytics.swift` and call `Analytics.track` where the

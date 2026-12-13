@@ -110,7 +110,7 @@ CREATE INDEX IF NOT EXISTS activities_service_date ON activities (service_date);
 CREATE TABLE IF NOT EXISTS feedback (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   created_at INTEGER NOT NULL,      -- epoch ms
-  kind TEXT NOT NULL,               -- 'feedback' or 'question'
+  kind TEXT NOT NULL,               -- 'feedback', 'question' or 'android' (the website's Android list, D148)
   message TEXT NOT NULL,
   email TEXT,
   app_version TEXT NOT NULL,        -- '1.0 (45)'

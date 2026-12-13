@@ -1,0 +1,10 @@
+Test Case '-[TrainTimesUITests.StoreShots testSchedule]' started.
+FILM INFO card | 6:10 AM, Platform 9/10, 34 min ride, On time, Departed, Arrival, 6:44 AM
+FILM INFO card | 6:40 AM, Platform 11/12, 34 min ride, On time, Departed, Arrival, 7:14 AM
+FILM INFO card | 7:17 AM, Platform 5/6, 35 min ride, On time, Departed, Arrival, 7:52 AM
+FILM INFO card | 7:47 AM, Platform 3/4, 35 min ride, On time, Departed, Arrival, 8:22 AM
+FILM INFO card | 8:17 AM, Platform 9/10, 35 min ride, On time, Departed, Arrival, 8:52 AM
+FILM INFO card | 8:47 AM, Platform 11/12, 35 min ride, On time, Departed, Arrival, 9:22 AM
+FILM SHOT S-schedule
+Test Case '-[TrainTimesUITests.StoreShots testSchedule]' passed (16.217 seconds).
+xcodebuild exit 0

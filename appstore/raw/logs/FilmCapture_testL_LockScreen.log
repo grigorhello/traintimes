@@ -1,0 +1,48 @@
+Test Case '-[TrainTimesUITests.FilmCapture testL_LockScreen]' started.
+FILM MARK launch 1797141354.374
+FILM MARK launched 1797141358.420
+FILM TAP card before=1797141364.699 after=1797141366.813 x=251.0 y=546.0 w=338.0 h=118.0
+FILM MARK sheet-up 1797141367.919
+FILM CLOCK 16:56
+FILM INFO hero | 5:05 PM departs in, 9 min, On time, Platform 7/8
+FILM MARK lock-screen 1797141372.257
+FILM INFO live activities: Always Allow tapped
+FILM CLOCK 16:57
+FILM INFO lock texts | LW | 5:05 PM from Union | Platform | 8 min | 7/8 | Sunday, December 13 | 12:56 AM
+FILM SHOT L-departure
+FILM MARK back-in-app 1797141384.316
+FILM INFO boarding seen: true
+FILM MARK boarding 1797141417.392
+FILM INFO hero | 5:05 PM departs in, 1 min, Boarding now, Platform 7/8
+FILM CLOCK 17:04
+FILM MARK lock-screen 1797141422.490
+FILM CLOCK 17:04
+FILM INFO lock texts | LW | 5:05 PM from Union | Boarding | 1 min | 7/8 | Sunday, December 13 | 12:57 AM
+FILM SHOT L-boarding
+FILM MARK back-in-app-2 1797141431.970
+FILM TAP onboard before=1797141434.118 after=1797141435.874 x=253.0 y=904.0 w=334.0 h=56.0
+FILM MARK ride-up 1797141436.974
+FILM CLOCK 17:06
+FILM INFO ride | Clarkson in, 35 min
+FILM MARK lock-screen 1797141442.054
+FILM CLOCK 17:07
+FILM INFO lock card +0.1 s | 34 min
+FILM SHOT L-ride-000
+FILM INFO lock texts +0.1 s | LW | Clarkson in | Arrives | 34 min | 5:41 PM | Sunday, December 13 | 12:57 AM
+FILM CLOCK 17:08
+FILM INFO lock card +8.9 s | 33 min
+FILM SHOT L-ride-010
+FILM INFO lock texts +10.3 s | LW | Clarkson in | Arrives | 33 min | 5:41 PM | Sunday, December 13 | 12:57 AM
+FILM CLOCK 17:09
+FILM INFO lock card +19.3 s | 32 min
+FILM SHOT L-ride-020
+FILM INFO lock texts +20.1 s | LW | Clarkson in | Arrives | 32 min | 5:41 PM | Sunday, December 13 | 12:57 AM
+FILM CLOCK 17:10
+FILM INFO lock card +28.4 s | 31 min
+FILM SHOT L-ride-030
+FILM INFO lock texts +30.2 s | LW | Clarkson in | Arrives | 31 min | 5:41 PM | Sunday, December 13 | 12:57 AM
+FILM CLOCK 17:11
+FILM INFO lock card +38.9 s | 30 min
+FILM MARK end 1797141484.354
+Test Case '-[TrainTimesUITests.FilmCapture testL_LockScreen]' passed (131.146 seconds).
+xcodebuild exit 0

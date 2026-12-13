@@ -1,0 +1,102 @@
+Test Case '-[TrainTimesUITests.FilmCapture testF1_SaveMorningTrain]' started.
+FILM INFO card schedule.card.20261215-LW-1004 | 5:24 AM, Platform 2, 36 min ride, On time, Departed, Arrival, 6:00 AM
+FILM INFO card schedule.card.20261215-LW-1604 | 5:54 AM, Platform 3, 36 min ride, On time, Departed, Arrival, 6:30 AM
+FILM INFO card schedule.card.20261215-LW-1006 | 6:24 AM, Platform 2, 36 min ride, On time, Departed, Arrival, 7:00 AM
+FILM INFO card schedule.card.20261215-LW-1854 | 6:36 AM, Express, Platform 3, 26 min ride, On time, Departed, Arrival, 7:02 AM
+FILM INFO card schedule.card.20261215-LW-1756 | 6:51 AM, Express, Platform 2, 26 min ride, On time, Departed, Arrival, 7:17 AM
+FILM INFO card schedule.card.20261215-LW-1306 | 6:58 AM, Platform 3, 36 min ride, On time, Departed, Arrival, 7:34 AM
+FILM INFO card schedule.card.20261215-LW-1856 | 7:06 AM, Express, Platform 2, ·, in 5 min, 26 min ride, On time, Arrival, 7:32 AM
+FILM INFO card schedule.card.20261215-LW-1256 | 7:21 AM, Express, Platform 3, 26 min ride, On time, Arrival, 7:47 AM
+FILM INFO card schedule.card.20261215-LW-1108 | 7:28 AM, Platform 2, 36 min ride, On time, Arrival, 8:04 AM
+FILM INFO card schedule.card.20261215-LW-1858 | 7:36 AM, Express, Platform 3, 26 min ride, On time, Arrival, 8:02 AM
+FILM INFO card schedule.card.20261215-LW-1758 | 7:52 AM, Express, Platform 2, 26 min ride, On time, Arrival, 8:18 AM
+FILM INFO card schedule.card.20261215-LW-1308 | 7:59 AM, Platform 3, 35 min ride, On time, Arrival, 8:34 AM
+FILM INFO card schedule.card.20261215-LW-1860 | 8:06 AM, Express, Platform 2, 26 min ride, On time, Arrival, 8:32 AM
+FILM INFO card schedule.card.20261215-LW-1258 | 8:21 AM, Express, Platform 3, 26 min ride, On time, Arrival, 8:47 AM
+FILM INFO card schedule.card.20261215-LW-1110 | 8:28 AM, Platform 2, 36 min ride, On time, Arrival, 9:04 AM
+FILM INFO card schedule.card.20261215-LW-1960 | 8:38 AM, Express, Platform 3, 26 min ride, On time, Arrival, 9:04 AM
+FILM INFO card schedule.card.20261215-LW-1310 | 8:44 AM, Platform 2, 36 min ride, On time, Arrival, 9:20 AM
+FILM INFO card schedule.card.20261215-LW-1610 | 9:08 AM, Platform 3, 37 min ride, On time, Arrival, 9:45 AM
+FILM INFO card schedule.card.20261215-LW-1012 | 9:38 AM, Platform 2, 37 min ride, On time, Arrival, 10:15 AM
+FILM INFO card schedule.card.20261215-LW-1612 | 10:08 AM, Platform 3, 37 min ride, On time, Arrival, 10:45 AM
+FILM INFO card schedule.card.20261215-LW-1014 | 10:38 AM, Platform 2, 37 min ride, On time, Arrival, 11:15 AM
+FILM INFO card schedule.card.20261215-LW-1614 | 11:08 AM, Platform 3, 37 min ride, On time, Arrival, 11:45 AM
+FILM INFO card schedule.card.20261215-LW-1016 | 11:38 AM, Platform 2, 37 min ride, On time, Arrival, 12:15 PM
+FILM INFO card schedule.card.20261215-LW-1716 | 12:08 PM, Platform 3, 37 min ride, On time, Arrival, 12:45 PM
+FILM INFO card schedule.card.20261215-LW-1018 | 12:38 PM, Platform 2, 37 min ride, On time, Arrival, 1:15 PM
+FILM INFO card schedule.card.20261215-LW-1618 | 1:08 PM, Platform 3, 37 min ride, On time, Arrival, 1:45 PM
+FILM INFO card schedule.card.20261215-LW-1020 | 1:38 PM, Platform 2, 37 min ride, On time, Arrival, 2:15 PM
+FILM INFO card schedule.card.20261215-LW-1620 | 2:08 PM, Platform 3, 37 min ride, On time, Arrival, 2:45 PM
+FILM INFO card schedule.card.20261215-LW-1022 | 2:38 PM, Platform 2, 37 min ride, On time, Arrival, 3:15 PM
+FILM INFO card schedule.card.20261215-LW-1622 | 3:08 PM, Platform 3, 37 min ride, On time, Arrival, 3:45 PM
+FILM INFO card schedule.card.20261215-LW-1024 | 3:38 PM, Platform 2, 37 min ride, On time, Arrival, 4:15 PM
+FILM INFO card schedule.card.20261215-LW-1624 | 4:09 PM, Platform 3, 39 min ride, On time, Arrival, 4:48 PM
+FILM INFO card schedule.card.20261215-LW-1026 | 4:39 PM, Platform 2, 36 min ride, On time, Arrival, 5:15 PM
+FILM INFO card schedule.card.20261215-LW-1626 | 5:07 PM, Platform 3, 38 min ride, On time, Arrival, 5:45 PM
+FILM INFO card schedule.card.20261215-LW-1028 | 5:39 PM, Platform 2, 36 min ride, On time, Arrival, 6:15 PM
+FILM INFO card schedule.card.20261215-LW-1628 | 6:07 PM, Platform 3, 38 min ride, On time, Arrival, 6:45 PM
+FILM INFO card schedule.card.20261215-LW-1030 | 6:37 PM, Platform 2, 38 min ride, On time, Arrival, 7:15 PM
+FILM INFO card schedule.card.20261215-LW-1630 | 7:08 PM, Platform 3, 37 min ride, On time, Arrival, 7:45 PM
+FILM INFO card schedule.card.20261215-LW-1032 | 7:37 PM, Platform 2, 38 min ride, On time, Arrival, 8:15 PM
+FILM INFO card schedule.card.20261215-LW-1732 | 8:07 PM, Platform 3, 38 min ride, On time, Arrival, 8:45 PM
+FILM INFO card schedule.card.20261215-LW-1034 | 8:37 PM, Platform 2, 38 min ride, On time, Arrival, 9:15 PM
+FILM INFO card schedule.card.20261215-LW-1634 | 9:07 PM, Platform 3, 38 min ride, On time, Arrival, 9:45 PM
+FILM INFO card schedule.card.20261215-LW-1036 | 9:37 PM, Platform 2, 38 min ride, On time, Arrival, 10:15 PM
+FILM INFO card schedule.card.20261215-LW-1636 | 10:07 PM, Platform 3, 38 min ride, On time, Arrival, 10:45 PM
+FILM INFO card schedule.card.20261215-LW-1038 | 10:37 PM, Platform 2, 38 min ride, On time, Arrival, 11:15 PM
+FILM INFO card schedule.card.20261215-LW-1040 | 11:37 PM, Platform 3, 38 min ride, On time, Arrival, 12:15 AM
+FILM INFO bell schedule.bell.20261215-LW-1004 | Alert for 5:24 AM train
+FILM INFO bell schedule.bell.20261215-LW-1604 | Alert for 5:54 AM train
+FILM INFO bell schedule.bell.20261215-LW-1006 | Alert for 6:24 AM train
+FILM INFO bell schedule.bell.20261215-LW-1854 | Alert for 6:36 AM train
+FILM INFO bell schedule.bell.20261215-LW-1756 | Alert for 6:51 AM train
+FILM INFO bell schedule.bell.20261215-LW-1306 | Alert for 6:58 AM train
+FILM INFO bell schedule.bell.20261215-LW-1856 | Alert for 7:06 AM train
+FILM INFO bell schedule.bell.20261215-LW-1256 | Alert for 7:21 AM train
+FILM INFO bell schedule.bell.20261215-LW-1108 | Alert for 7:28 AM train
+FILM INFO bell schedule.bell.20261215-LW-1858 | Alert for 7:36 AM train
+FILM INFO bell schedule.bell.20261215-LW-1758 | Alert for 7:52 AM train
+FILM INFO bell schedule.bell.20261215-LW-1308 | Alert for 7:59 AM train
+FILM INFO bell schedule.bell.20261215-LW-1860 | Alert for 8:06 AM train
+FILM INFO bell schedule.bell.20261215-LW-1258 | Alert for 8:21 AM train
+FILM INFO bell schedule.bell.20261215-LW-1110 | Alert for 8:28 AM train
+FILM INFO bell schedule.bell.20261215-LW-1960 | Alert for 8:38 AM train
+FILM INFO bell schedule.bell.20261215-LW-1310 | Alert for 8:44 AM train
+FILM INFO bell schedule.bell.20261215-LW-1610 | Alert for 9:08 AM train
+FILM INFO bell schedule.bell.20261215-LW-1012 | Alert for 9:38 AM train
+FILM INFO bell schedule.bell.20261215-LW-1612 | Alert for 10:08 AM train
+FILM INFO bell schedule.bell.20261215-LW-1014 | Alert for 10:38 AM train
+FILM INFO bell schedule.bell.20261215-LW-1614 | Alert for 11:08 AM train
+FILM INFO bell schedule.bell.20261215-LW-1016 | Alert for 11:38 AM train
+FILM INFO bell schedule.bell.20261215-LW-1716 | Alert for 12:08 PM train
+FILM INFO bell schedule.bell.20261215-LW-1018 | Alert for 12:38 PM train
+FILM INFO bell schedule.bell.20261215-LW-1618 | Alert for 1:08 PM train
+FILM INFO bell schedule.bell.20261215-LW-1020 | Alert for 1:38 PM train
+FILM INFO bell schedule.bell.20261215-LW-1620 | Alert for 2:08 PM train
+FILM INFO bell schedule.bell.20261215-LW-1022 | Alert for 2:38 PM train
+FILM INFO bell schedule.bell.20261215-LW-1622 | Alert for 3:08 PM train
+FILM INFO bell schedule.bell.20261215-LW-1024 | Alert for 3:38 PM train
+FILM INFO bell schedule.bell.20261215-LW-1624 | Alert for 4:09 PM train
+FILM INFO bell schedule.bell.20261215-LW-1026 | Alert for 4:39 PM train
+FILM INFO bell schedule.bell.20261215-LW-1626 | Alert for 5:07 PM train
+FILM INFO bell schedule.bell.20261215-LW-1028 | Alert for 5:39 PM train
+FILM INFO bell schedule.bell.20261215-LW-1628 | Alert for 6:07 PM train
+FILM INFO bell schedule.bell.20261215-LW-1030 | Alert for 6:37 PM train
+FILM INFO bell schedule.bell.20261215-LW-1630 | Alert for 7:08 PM train
+FILM INFO bell schedule.bell.20261215-LW-1032 | Alert for 7:37 PM train
+FILM INFO bell schedule.bell.20261215-LW-1732 | Alert for 8:07 PM train
+FILM INFO bell schedule.bell.20261215-LW-1034 | Alert for 8:37 PM train
+FILM INFO bell schedule.bell.20261215-LW-1634 | Alert for 9:07 PM train
+FILM INFO bell schedule.bell.20261215-LW-1036 | Alert for 9:37 PM train
+FILM INFO bell schedule.bell.20261215-LW-1636 | Alert for 10:07 PM train
+FILM INFO bell schedule.bell.20261215-LW-1038 | Alert for 10:37 PM train
+FILM INFO bell schedule.bell.20261215-LW-1040 | Alert for 11:37 PM train
+FILM INFO morning bell schedule.bell.20261215-LW-1856 | Alert for 7:06 AM train
+FILM TAP morning-bell before=1797141993.420 after=1797141995.258 x=396.0 y=419.3 w=48.0 h=48.0
+FILM TAP morning-repeat before=1797141997.934 after=1797142001.285 x=323.0 y=835.0 w=81.3 h=44.0
+FILM INFO day panel exists: false | 
+/Users/grigorgrigoryan/Documents/Personal/TrainTimes-film/Tests/UITests/FilmCapture.swift:103: error: -[TrainTimesUITests.FilmCapture testF1_SaveMorningTrain] : failed - FILM MISSING morning-done
+FILM SHOT F1-morning-saved
+FILM INFO morning bell after | Alert for 7:21 AM train
+Test Case '-[TrainTimesUITests.FilmCapture testF1_SaveMorningTrain]' failed (222.238 seconds).
+xcodebuild exit 65

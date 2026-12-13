@@ -1,0 +1,8 @@
+Test Case '-[TrainTimesUITests.FilmCapture testZ_Cleanup]' started.
+FILM TAP cleanup-tab before=1797142255.550 after=1797142257.935 x=220.0 y=904.0 w=94.0 h=54.0
+FILM INFO cleanup: removing alerts.card.20261215-LW-1856 | 7:06 AM, Express, Platform 2, ·, Tomorrow, 26 min ride, Scheduled, Arrival, 7:32 AM, Once
+FILM INFO cleanup: removing alerts.card.20261214-LW-1127 | 5:05 PM, Platform 7/8, ·, in 9 min, 36 min ride, On time, Arrival, 5:41 PM, Mon to Fri
+FILM INFO cleanup: no saved train left after 2 removed
+FILM INFO cleanup: empty tab shows: true
+Test Case '-[TrainTimesUITests.FilmCapture testZ_Cleanup]' passed (36.108 seconds).
+xcodebuild exit 0

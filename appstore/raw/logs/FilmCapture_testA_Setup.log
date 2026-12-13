@@ -1,0 +1,423 @@
+Test Case '-[TrainTimesUITests.FilmCapture testA_Setup]' started.
+FILM SHOT A-schedule
+FILM INFO card schedule.card.20261214-LW-1005 | 6:10 AM, Platform 9/10, 34 min ride, On time, Departed, Arrival, 6:44 AM
+FILM INFO card schedule.card.20261214-LW-1605 | 6:40 AM, Platform 11/12, 34 min ride, On time, Departed, Arrival, 7:14 AM
+FILM INFO card schedule.card.20261214-LW-1007 | 7:17 AM, Platform 5/6, 35 min ride, On time, Departed, Arrival, 7:52 AM
+FILM INFO card schedule.card.20261214-LW-1607 | 7:47 AM, Platform 3/4, 35 min ride, On time, Departed, Arrival, 8:22 AM
+FILM INFO card schedule.card.20261214-LW-1009 | 8:17 AM, Platform 9/10, 35 min ride, On time, Departed, Arrival, 8:52 AM
+FILM INFO card schedule.card.20261214-LW-1609 | 8:47 AM, Platform 11/12, 35 min ride, On time, Departed, Arrival, 9:22 AM
+FILM INFO card schedule.card.20261214-LW-1011 | 9:17 AM, Platform 5/6, 35 min ride, On time, Departed, Arrival, 9:52 AM
+FILM INFO card schedule.card.20261214-LW-1611 | 9:47 AM, Platform 3/4, 35 min ride, On time, Departed, Arrival, 10:22 AM
+FILM INFO card schedule.card.20261214-LW-1013 | 10:17 AM, Platform 9/10, 35 min ride, On time, Departed, Arrival, 10:52 AM
+FILM INFO card schedule.card.20261214-LW-1613 | 10:47 AM, Platform 11/12, 35 min ride, On time, Departed, Arrival, 11:22 AM
+FILM INFO card schedule.card.20261214-LW-1015 | 11:17 AM, Platform 5/6, 35 min ride, On time, Departed, Arrival, 11:52 AM
+FILM INFO card schedule.card.20261214-LW-1715 | 11:47 AM, Platform 3/4, 35 min ride, On time, Departed, Arrival, 12:22 PM
+FILM INFO card schedule.card.20261214-LW-1017 | 12:17 PM, Platform 9/10, 35 min ride, On time, Departed, Arrival, 12:52 PM
+FILM INFO card schedule.card.20261214-LW-1617 | 12:47 PM, Platform 11/12, 35 min ride, On time, Departed, Arrival, 1:22 PM
+FILM INFO card schedule.card.20261214-LW-1019 | 1:17 PM, Platform 5/6, 35 min ride, On time, Departed, Arrival, 1:52 PM
+FILM INFO card schedule.card.20261214-LW-1619 | 1:47 PM, Platform 3/4, 35 min ride, On time, Departed, Arrival, 2:22 PM
+FILM INFO card schedule.card.20261214-LW-1021 | 2:17 PM, Platform 9/10, 35 min ride, On time, Departed, Arrival, 2:52 PM
+FILM INFO card schedule.card.20261214-LW-1621 | 2:47 PM, Platform 11/12, 35 min ride, On time, Departed, Arrival, 3:22 PM
+FILM INFO card schedule.card.20261214-LW-1023 | 3:17 PM, Platform 5/6, 35 min ride, On time, Departed, Arrival, 3:52 PM
+FILM INFO card schedule.card.20261214-LW-1323 | 3:35 PM, Platform 3/4, 35 min ride, On time, Departed, Arrival, 4:10 PM
+FILM INFO card schedule.card.20261214-LW-1873 | 3:50 PM, Express, Platform 9/10, 25 min ride, On time, Departed, Arrival, 4:15 PM
+FILM INFO card schedule.card.20261214-LW-1775 | 3:59 PM, Express, Platform 11/12, 25 min ride, On time, Departed, Arrival, 4:24 PM
+FILM INFO card schedule.card.20261214-LW-1125 | 4:05 PM, Platform 5/6, 36 min ride, On time, Departed, Arrival, 4:41 PM
+FILM INFO card schedule.card.20261214-LW-1675 | 4:20 PM, Express, Platform 3/4, 25 min ride, On time, Departed, Arrival, 4:45 PM
+FILM INFO card schedule.card.20261214-LW-1075 | 4:29 PM, Express, Platform 9/10, 25 min ride, On time, Departed, Arrival, 4:54 PM
+FILM INFO card schedule.card.20261214-LW-1325 | 4:35 PM, Platform 11/12, 36 min ride, On time, Departed, Arrival, 5:11 PM
+FILM INFO card schedule.card.20261214-LW-1875 | 4:50 PM, Express, Platform 5/6, 25 min ride, On time, Departed, Arrival, 5:15 PM
+FILM INFO card schedule.card.20261214-LW-1977 | 4:59 PM, Express, Platform 3/4, ·, in 3 min, 25 min ride, On time, Arrival, 5:24 PM
+FILM INFO card schedule.card.20261214-LW-1127 | 5:05 PM, Platform 7/8, 36 min ride, On time, Arrival, 5:41 PM
+FILM INFO card schedule.card.20261214-LW-1877 | 5:20 PM, Express, Platform 11/12, 25 min ride, On time, Arrival, 5:45 PM
+FILM INFO card schedule.card.20261214-LW-1077 | 5:29 PM, Express, Platform 5/6, 25 min ride, On time, Arrival, 5:54 PM
+FILM INFO card schedule.card.20261214-LW-1327 | 5:35 PM, Platform 3/4, 36 min ride, On time, Arrival, 6:11 PM
+FILM INFO card schedule.card.20261214-LW-1879 | 5:50 PM, Express, Platform 9/10, 25 min ride, On time, Arrival, 6:15 PM
+FILM INFO card schedule.card.20261214-LW-1627 | 5:53 PM, Platform 11/12, 35 min ride, On time, Arrival, 6:28 PM
+FILM INFO card schedule.card.20261214-LW-1029 | 6:17 PM, Platform 5/6, 36 min ride, On time, Arrival, 6:53 PM
+FILM INFO card schedule.card.20261214-LW-1729 | 6:47 PM, Platform 3/4, 36 min ride, On time, Arrival, 7:23 PM
+FILM INFO card schedule.card.20261214-LW-1031 | 7:17 PM, Platform 9/10, 36 min ride, On time, Arrival, 7:53 PM
+FILM INFO card schedule.card.20261214-LW-1631 | 7:47 PM, Platform 11/12, 36 min ride, On time, Arrival, 8:23 PM
+FILM INFO card schedule.card.20261214-LW-1033 | 8:17 PM, Platform 5/6, 36 min ride, On time, Arrival, 8:53 PM
+FILM INFO card schedule.card.20261214-LW-1633 | 8:47 PM, Platform 3/4, 36 min ride, On time, Arrival, 9:23 PM
+FILM INFO card schedule.card.20261214-LW-1035 | 9:17 PM, Platform 9/10, 36 min ride, On time, Arrival, 9:53 PM
+FILM INFO card schedule.card.20261214-LW-1635 | 9:47 PM, Platform 11/12, 36 min ride, On time, Arrival, 10:23 PM
+FILM INFO card schedule.card.20261214-LW-1037 | 10:17 PM, Platform 5/6, 36 min ride, On time, Arrival, 10:53 PM
+FILM INFO card schedule.card.20261214-LW-1637 | 10:47 PM, Platform 3/4, 36 min ride, On time, Arrival, 11:23 PM
+FILM INFO card schedule.card.20261214-LW-1239 | 11:04 PM, Platform 9/10, 36 min ride, On time, Arrival, 11:40 PM
+FILM INFO card schedule.card.20261214-LW-1639 | 11:47 PM, Platform 11/12, 36 min ride, On time, Arrival, 12:23 AM
+FILM INFO bell schedule.bell.20261214-LW-1005 | Alert for 6:10 AM train
+FILM INFO bell schedule.bell.20261214-LW-1605 | Alert for 6:40 AM train
+FILM INFO bell schedule.bell.20261214-LW-1007 | Alert for 7:17 AM train
+FILM INFO bell schedule.bell.20261214-LW-1607 | Alert for 7:47 AM train
+FILM INFO bell schedule.bell.20261214-LW-1009 | Alert for 8:17 AM train
+FILM INFO bell schedule.bell.20261214-LW-1609 | Alert for 8:47 AM train
+FILM INFO bell schedule.bell.20261214-LW-1011 | Alert for 9:17 AM train
+FILM INFO bell schedule.bell.20261214-LW-1611 | Alert for 9:47 AM train
+FILM INFO bell schedule.bell.20261214-LW-1013 | Alert for 10:17 AM train
+FILM INFO bell schedule.bell.20261214-LW-1613 | Alert for 10:47 AM train
+FILM INFO bell schedule.bell.20261214-LW-1015 | Alert for 11:17 AM train
+FILM INFO bell schedule.bell.20261214-LW-1715 | Alert for 11:47 AM train
+FILM INFO bell schedule.bell.20261214-LW-1017 | Alert for 12:17 PM train
+FILM INFO bell schedule.bell.20261214-LW-1617 | Alert for 12:47 PM train
+FILM INFO bell schedule.bell.20261214-LW-1019 | Alert for 1:17 PM train
+FILM INFO bell schedule.bell.20261214-LW-1619 | Alert for 1:47 PM train
+FILM INFO bell schedule.bell.20261214-LW-1021 | Alert for 2:17 PM train
+FILM INFO bell schedule.bell.20261214-LW-1621 | Alert for 2:47 PM train
+FILM INFO bell schedule.bell.20261214-LW-1023 | Alert for 3:17 PM train
+FILM INFO bell schedule.bell.20261214-LW-1323 | Alert for 3:35 PM train
+FILM INFO bell schedule.bell.20261214-LW-1873 | Alert for 3:50 PM train
+FILM INFO bell schedule.bell.20261214-LW-1775 | Alert for 3:59 PM train
+FILM INFO bell schedule.bell.20261214-LW-1125 | Alert for 4:05 PM train
+FILM INFO bell schedule.bell.20261214-LW-1675 | Alert for 4:20 PM train
+FILM INFO bell schedule.bell.20261214-LW-1075 | Alert for 4:29 PM train
+FILM INFO bell schedule.bell.20261214-LW-1325 | Alert for 4:35 PM train
+FILM INFO bell schedule.bell.20261214-LW-1875 | Alert for 4:50 PM train
+FILM INFO bell schedule.bell.20261214-LW-1977 | Alert for 4:59 PM train
+FILM INFO bell schedule.bell.20261214-LW-1127 | Alert for 5:05 PM train
+FILM INFO bell schedule.bell.20261214-LW-1877 | Alert for 5:20 PM train
+FILM INFO bell schedule.bell.20261214-LW-1077 | Alert for 5:29 PM train
+FILM INFO bell schedule.bell.20261214-LW-1327 | Alert for 5:35 PM train
+FILM INFO bell schedule.bell.20261214-LW-1879 | Alert for 5:50 PM train
+FILM INFO bell schedule.bell.20261214-LW-1627 | Alert for 5:53 PM train
+FILM INFO bell schedule.bell.20261214-LW-1029 | Alert for 6:17 PM train
+FILM INFO bell schedule.bell.20261214-LW-1729 | Alert for 6:47 PM train
+FILM INFO bell schedule.bell.20261214-LW-1031 | Alert for 7:17 PM train
+FILM INFO bell schedule.bell.20261214-LW-1631 | Alert for 7:47 PM train
+FILM INFO bell schedule.bell.20261214-LW-1033 | Alert for 8:17 PM train
+FILM INFO bell schedule.bell.20261214-LW-1633 | Alert for 8:47 PM train
+FILM INFO bell schedule.bell.20261214-LW-1035 | Alert for 9:17 PM train
+FILM INFO bell schedule.bell.20261214-LW-1635 | Alert for 9:47 PM train
+FILM INFO bell schedule.bell.20261214-LW-1037 | Alert for 10:17 PM train
+FILM INFO bell schedule.bell.20261214-LW-1637 | Alert for 10:47 PM train
+FILM INFO bell schedule.bell.20261214-LW-1239 | Alert for 11:04 PM train
+FILM INFO bell schedule.bell.20261214-LW-1639 | Alert for 11:47 PM train
+FILM INFO story bell schedule.bell.20261214-LW-1127 | Alert for 5:05 PM train
+FILM INFO story card schedule.card.20261214-LW-1127 | 5:05 PM, Platform 7/8, 36 min ride, On time, Arrival, 5:41 PM
+FILM TAP setup-bell-on before=1797140560.861 after=1797140562.567 x=396.0 y=512.7 w=48.0 h=48.0
+FILM INFO notifications: no iOS dialog (already answered)
+FILM INFO capsule exists: false
+FILM INFO story bell now | Alert on for 5:05 PM train
+FILM TAP setup-bell-off-again before=1797140601.727 after=1797140603.521 x=396.0 y=512.7 w=48.0 h=48.0
+FILM INFO story bell left | Alert for 5:05 PM train
+FILM TAP setup-card before=1797140613.152 after=1797140615.198 x=251.0 y=538.7 w=338.0 h=118.0
+FILM SHOT A-trip-details
+FILM INFO trip text  | LW
+FILM INFO trip text trip.title | Lakeshore West
+FILM INFO trip text  | No bikes, Accessible coach: 5th from the locomotive
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | 5:05 PM departs in
+FILM INFO trip text  | 7 min
+FILM INFO trip text  | On time
+FILM INFO trip text  | No bikes
+FILM INFO trip text  | Accessible coach: 5th from the locomotive
+FILM INFO trip text  | Union Station GO
+FILM INFO trip text  | 5:05 PM
+FILM INFO trip text  | Exhibition GO
+FILM INFO trip text  | 5:12 PM
+FILM INFO trip text  | 2 more stops
+FILM INFO trip text  | Port Credit GO
+FILM INFO trip text  | 5:34 PM
+FILM INFO trip text  | Clarkson GO
+FILM INFO trip text  | 5:41 PM
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 7/8
+FILM INFO trip text  | LW
+FILM INFO trip text schedule.line | Lakeshore West
+FILM INFO trip text  | AUTO
+FILM INFO trip text  | 4°
+FILM INFO trip text  | 6:10 AM
+FILM INFO trip text  | 34 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 6:44 AM
+FILM INFO trip text  | 6:40 AM
+FILM INFO trip text  | 34 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 7:14 AM
+FILM INFO trip text  | 7:17 AM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 7:52 AM
+FILM INFO trip text  | 7:47 AM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 8:22 AM
+FILM INFO trip text  | 8:17 AM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 8:52 AM
+FILM INFO trip text  | 8:47 AM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 9:22 AM
+FILM INFO trip text  | 9:17 AM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 9:52 AM
+FILM INFO trip text  | 9:47 AM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 10:22 AM
+FILM INFO trip text  | 10:17 AM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 10:52 AM
+FILM INFO trip text  | 10:47 AM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 11:22 AM
+FILM INFO trip text  | 11:17 AM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 11:52 AM
+FILM INFO trip text  | 11:47 AM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 12:22 PM
+FILM INFO trip text  | 12:17 PM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 12:52 PM
+FILM INFO trip text  | 12:47 PM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 1:22 PM
+FILM INFO trip text  | 1:17 PM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 1:52 PM
+FILM INFO trip text  | 1:47 PM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 2:22 PM
+FILM INFO trip text  | 2:17 PM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 2:52 PM
+FILM INFO trip text  | 2:47 PM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 3:22 PM
+FILM INFO trip text  | 3:17 PM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 3:52 PM
+FILM INFO trip text  | 3:35 PM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 4:10 PM
+FILM INFO trip text  | 3:50 PM
+FILM INFO trip text  | 25 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 4:15 PM
+FILM INFO trip text  | 3:59 PM
+FILM INFO trip text  | 25 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 4:24 PM
+FILM INFO trip text  | 4:05 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 4:41 PM
+FILM INFO trip text  | 4:20 PM
+FILM INFO trip text  | 25 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 4:45 PM
+FILM INFO trip text  | 4:29 PM
+FILM INFO trip text  | 25 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 4:54 PM
+FILM INFO trip text  | 4:35 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 5:11 PM
+FILM INFO trip text  | 4:50 PM
+FILM INFO trip text  | 25 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 5:15 PM
+FILM INFO trip text  | 4:59 PM
+FILM INFO trip text  | 25 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Departed
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 5:24 PM
+FILM INFO trip text  | 5:05 PM
+FILM INFO trip text  | ·
+FILM INFO trip text  | in 2 min
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 5:41 PM
+FILM INFO trip text  | 5:20 PM
+FILM INFO trip text  | 25 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 5:45 PM
+FILM INFO trip text  | 5:29 PM
+FILM INFO trip text  | 25 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 5:54 PM
+FILM INFO trip text  | 5:35 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 6:11 PM
+FILM INFO trip text  | 5:50 PM
+FILM INFO trip text  | 25 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 6:15 PM
+FILM INFO trip text  | 5:53 PM
+FILM INFO trip text  | 35 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 6:28 PM
+FILM INFO trip text  | 6:17 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 6:53 PM
+FILM INFO trip text  | 6:47 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 7:23 PM
+FILM INFO trip text  | 7:17 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 7:53 PM
+FILM INFO trip text  | 7:47 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 8:23 PM
+FILM INFO trip text  | 8:17 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 8:53 PM
+FILM INFO trip text  | 8:47 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 9:23 PM
+FILM INFO trip text  | 9:17 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 9:53 PM
+FILM INFO trip text  | 9:47 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 10:23 PM
+FILM INFO trip text  | 10:17 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 10:53 PM
+FILM INFO trip text  | 10:47 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 11:23 PM
+FILM INFO trip text  | 11:04 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 11:40 PM
+FILM INFO trip text  | 11:47 PM
+FILM INFO trip text  | 36 min ride
+FILM INFO trip text  | On time
+FILM INFO trip text  | Arrival
+FILM INFO trip text  | 12:23 AM
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 9/10
+FILM INFO trip text  | Platform
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 5/6
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 3/4
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 9/10
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 11/12
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 5/6
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 3/4
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 9/10
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 11/12
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 5/6
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 3/4
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 9/10
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 11/12
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 5/6
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 3/4
+FILM INFO trip text  | Platform
+FILM INFO trip text  | 9/10
+FILM INFO trip text  | Platform
+xcodebuild exit 143

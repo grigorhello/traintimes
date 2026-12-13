@@ -1,0 +1,23 @@
+Test Case '-[TrainTimesUITests.FilmCapture testB_TimelineAndBell]' started.
+FILM MARK launch 1797141220.214
+FILM MARK launched 1797141224.063
+FILM INFO story card frame (82.0, 396.66666666666725, 338.0, 117.99999999999994) | 5:05 PM, Platform 7/8, ·, in 4 min, 36 min ride, On time, Arrival, 5:41 PM
+FILM INFO story bell frame (372.0, 405.66666666666725, 48.0, 48.0) | Alert for 5:05 PM train
+FILM MARK settled 1797141230.067
+FILM SHOT B-schedule
+FILM TAP bell before=1797141238.692 after=1797141240.294 x=396.0 y=429.7 w=48.0 h=48.0
+FILM TAP repeat before=1797141243.113 after=1797141245.993 x=322.7 y=835.0 w=81.3 h=44.0
+FILM INFO day panel | 5:05 PM · Mon to Fri
+FILM SHOT B-day-panel
+FILM TAP done before=1797141252.280 after=1797141253.880 x=390.0 y=775.0 w=44.0 h=44.0
+FILM INFO story bell after | Alert on for 5:05 PM train
+FILM SHOT B-bell-on
+FILM MARK bell-finished 1797141258.059
+FILM MARK scroll-start 1797141258.068
+FILM MARK scroll-end 1797141263.146
+FILM MARK scroll-start 1797141264.362
+FILM MARK scroll-end 1797141270.874
+FILM TAP back-to-now before=1797141274.561 after=1797141277.734 x=134.0 y=904.0 w=94.0 h=54.0
+FILM MARK end 1797141281.744
+Test Case '-[TrainTimesUITests.FilmCapture testB_TimelineAndBell]' passed (61.872 seconds).
+xcodebuild exit 0

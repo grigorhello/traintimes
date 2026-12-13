@@ -133,6 +133,7 @@ struct Shot {
     var adjust: ((Double, inout Cam) -> Void)? = nil   // derived camera values (focus follows a point, macro falloff)
     var minTop: Double = 0                     // the frame never shows the screen above this (points): 48 hides the status bar
     var plate: Plate? = nil                    // a sharper drawing of part of the screen, for close-ups
+    var still: CIImage? = nil                  // a lossless still of the screen used in place of the take's frames
     var reader: FrameReader? = nil
 
     func takeTime(_ t: Double) -> Double {
@@ -317,8 +318,11 @@ func effectiveCam(_ shot: Shot, _ t: Double) -> Cam {
 }
 
 func renderShot(_ shot: inout Shot, _ t: Double, background: CIImage) -> CIImage {
-    if shot.reader == nil { shot.reader = try! FrameReader(shot.take, from: shot.takeTime(shot.start)) }
-    let src = shot.reader!.frame(at: shot.takeTime(t))
+    let src: CIImage
+    if let still = shot.still { src = still } else {
+        if shot.reader == nil { shot.reader = try! FrameReader(shot.take, from: shot.takeTime(shot.start)) }
+        src = shot.reader!.frame(at: shot.takeTime(t))
+    }
     let cam = effectiveCam(shot, t)
     let s = BASE * cam.zoom
     // Scale with Lanczos (sharper when pushing in), then put the look point at the frame's centre (CI has a bottom-left origin).

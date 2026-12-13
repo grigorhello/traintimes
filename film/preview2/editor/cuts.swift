@@ -1,5 +1,6 @@
 // The three options for the second preview, cut from real takes. Run: ./opts <A|B|C|all> [web]
 import Foundation
+import CoreImage
 
 let TK = "/Users/grigorgrigoryan/Documents/Personal/TrainTimes-film/film/takes/"
 let takeB = Take(TK + "testB_TimelineAndBell.mov")
@@ -40,30 +41,44 @@ let APP2 = cam(198, 461, 1.066)
 
 // MARK: A · Start to stop (the Lock Screen card)
 
+// The 4:56 Lock Screen as the take's own lossless screenshot (the cloud's 3D opening is built from the same file), and the
+// card drawn again by the app at 16 px a point, lined up with it (FilmPlateTests; top-left at 14, 644 pt, 374 pt wide).
+let stillL = CIImage(contentsOf: URL(fileURLWithPath: TK + "shots/L-departure.png"))!
+let plateL = CIImage(contentsOf: URL(fileURLWithPath: TK + "plates/render/departure-9min@16x.png"))!
+
+/// The body starts here: the macro has ended and the whole Lock Screen stands at zoom 1.0.
+let A_BODY = 2.2
+
 func optionA() -> Film {
     let endA1 = cam(201, 437, 1.0)
-    var a1 = Shot(take: takeL, start: 0, end: 2.6, time: [(0, 21.0), (2.6, 23.6)], cam: [
-        CamKey(t: 0, cam: cam(344, 710, 3.6)),
-        CamKey(t: 2.2, cam: endA1, ease: INTRO),
-        CamKey(t: 2.6, cam: cam(201, 438, 1.003), ease: .linear)])
-    a1.adjust = macro(344, 710, zStart: 3.6, end: endA1, until: 2.2, sharpPt: 40)
-    let a2 = Shot(take: takeL, start: 2.6, end: 5.4, time: [(2.6, 69.2), (5.4, 72.0)], cam: [
-        CamKey(t: 2.6, cam: cam(201, 460, 1.06)), CamKey(t: 5.4, cam: cam(201, 461, 1.066), ease: .linear)])
-    var a3 = Shot(take: takeC, start: 5.4, end: 8.6, time: [(5.4, 24.4), (8.6, 27.6)], cam: [
-        CamKey(t: 5.4, cam: APP), CamKey(t: 8.6, cam: APP2, ease: .linear)])
+    // 0-2.2 macro on the platform pair, pulled back to the whole screen; 2.2-2.7 held still, no caption; cut at 3.4.
+    var a1 = Shot(take: takeL, start: 0, end: 3.4, time: [(0, 0)], cam: [
+        CamKey(t: 0, cam: cam(334, 710, 3.6)),
+        CamKey(t: A_BODY, cam: endA1, ease: INTRO)])
+    a1.still = stillL
+    a1.adjust = macro(334, 710, zStart: 3.6, end: endA1, until: A_BODY, sharpPt: 40)
+    a1.plate = Plate(image: plateL, scale: 16, x: 14, y: 644)
+    // 5:04, Boarding, 1 min (a stretch of the take with no Control Centre hint changing at the top).
+    let a2 = Shot(take: takeL, start: 3.4, end: 6.0, time: [(3.4, 73.4), (6.0, 75.6)], cam: [
+        CamKey(t: 3.4, cam: cam(201, 460, 1.06)), CamKey(t: 6.0, cam: cam(201, 461, 1.066), ease: .linear)])
+    // In the app: 1 min, Boarding now; "I'm on board" lifts at 8.15 (take 28.57); the ride sheet follows.
+    var a3 = Shot(take: takeC, start: 6.0, end: 9.2, time: [(6.0, 26.42), (9.2, 29.62)], cam: [
+        CamKey(t: 6.0, cam: APP), CamKey(t: 9.2, cam: APP2, ease: .linear)])
     a3.minTop = 48
-    let a4 = Shot(take: takeL, start: 8.6, end: 12.2, time: [(8.6, 88.8), (12.2, 94.2)], cam: [
-        CamKey(t: 8.6, cam: cam(201, 437, 1.0)), CamKey(t: 12.2, cam: cam(201, 452, 1.04), ease: .linear)])
-    let a5 = Shot(take: takeM, start: 12.2, end: 20.8, time: [(12.2, 103.5), (16.4, 107.7), (17.4, 114.9), (20.8, 118.3)], cam: [
-        CamKey(t: 12.2, cam: cam(201, 437, 1.0)), CamKey(t: 16.8, cam: cam(201, 445, 1.02), ease: .linear),
-        CamKey(t: 17.7, cam: cam(201, 470, 1.06), ease: PUSH), CamKey(t: 20.8, cam: cam(201, 468, 1.07), ease: .linear)])
-    return Film(name: "A", duration: 20.8, shots: [a1, a2, a3, a4, a5],
+    // On the ride: 5:07, Clarkson in 34 min. Lock Screen frames stay below the status bar (1.06x and up).
+    let a4 = Shot(take: takeL, start: 9.2, end: 12.8, time: [(9.2, 93.4), (12.8, 95.5)], cam: [
+        CamKey(t: 9.2, cam: cam(201, 460, 1.06)), CamKey(t: 12.8, cam: cam(201, 462, 1.09), ease: .linear)])
+    // The arrival: 5:39 2 min, then (sped up) 5:40 Arriving 1 min, then 5:41 This is Clarkson, Now (take 125.75).
+    let a5 = Shot(take: takeM, start: 12.8, end: 21.4, time: [(12.8, 112.9), (16.9, 117.0), (17.9, 125.3), (21.4, 128.8)], cam: [
+        CamKey(t: 12.8, cam: cam(201, 460, 1.06)), CamKey(t: 17.3, cam: cam(201, 460, 1.07), ease: .linear),
+        CamKey(t: 18.2, cam: cam(201, 464, 1.12), ease: PUSH), CamKey(t: 21.4, cam: cam(201, 464, 1.125), ease: .linear)])
+    return Film(name: "A", duration: 21.4, shots: [a1, a2, a3, a4, a5],
         captions: [
-            Caption(text: "Your platform, at a glance.", t0: 1.0, t1: 5.1, y: 1150, style: .light, left: 66),
-            Caption(text: "Then it rides with you.", t0: 9.0, t1: 12.05, y: 1130, style: .light, left: 66),
-            Caption(text: "Right to your stop.", t0: 17.4, t1: 20.7, y: 1150, style: .light, left: 66),
+            Caption(text: "Your platform, at a glance.", t0: 2.7, t1: 5.9, y: 1150, style: .light, left: 66),
+            Caption(text: "Then it rides with you.", t0: 9.6, t1: 12.65, y: 1130, style: .light, left: 66),
+            Caption(text: "Right to your stop.", t0: 17.8, t1: 21.3, y: 1150, style: .light, left: 66),
         ],
-        touches: [Touch(t: 7.55, x: 234, y: 822, shot: 2)],
+        touches: [Touch(t: 8.15, x: 234, y: 822, shot: 2)],
         sweeps: [Sweep(t0: 0.15, dur: 0.6, angle: 20, width: 130, alpha: 0.12)])
 }
 
@@ -124,6 +139,21 @@ let CBX = 443 + (34 - 198) * 2.3368, CBY = 960 + (668 - 461) * 2.3368
 let CBY2 = 960 + (690 - 461) * 2.3368, CBY3 = 960 + (700 - 461) * 2.3368
 let CCX = 443 + (98 - 198) * 2.3368, CCY = 960 + (338 - 461) * 2.3368
 
+let FINAL = URL(fileURLWithPath: "/Users/grigorgrigoryan/Documents/Personal/TrainTimes-film/film/preview2/final")
+if CommandLine.arguments.count > 1, ["body", "full"].contains(CommandLine.arguments[1]) {
+    try FileManager.default.createDirectory(at: FINAL, withIntermediateDirectories: true)
+    var film = optionA()
+    if CommandLine.arguments[1] == "body" {
+        // The film from A_BODY to the end; its frame 0 saved exactly as rendered.
+        try render(&film, to: FINAL.appendingPathComponent("A-body.mp4"), bitrate: 41_000_000, from: A_BODY,
+                   frameStills: [0: FINAL.appendingPathComponent("A-body-first.png")])
+        print("wrote A-body.mp4")
+    } else {
+        try render(&film, to: FINAL.appendingPathComponent("A-recorded-opening.mp4"), bitrate: 34_000_000)
+        print("wrote A-recorded-opening.mp4")
+    }
+    exit(0)
+}
 let which = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "all"
 let web = CommandLine.arguments.contains("web")
 let outDir = URL(fileURLWithPath: CommandLine.arguments.count > 2 && !web ? CommandLine.arguments[2] : "out")

@@ -68,10 +68,11 @@ func optionA() -> Film {
     // On the ride: 5:07, Clarkson in 34 min. Lock Screen frames stay below the status bar (1.06x and up).
     let a4 = Shot(take: takeL, start: 9.2, end: 12.8, time: [(9.2, 93.4), (12.8, 95.5)], cam: [
         CamKey(t: 9.2, cam: cam(201, 460, 1.06)), CamKey(t: 12.8, cam: cam(201, 462, 1.09), ease: .linear)])
-    // The arrival: 5:39 2 min, then (sped up) 5:40 Arriving 1 min, then 5:41 This is Clarkson, Now (take 125.75).
-    let a5 = Shot(take: takeM, start: 12.8, end: 21.4, time: [(12.8, 112.9), (16.9, 117.0), (17.9, 125.3), (21.4, 128.8)], cam: [
+    // The arrival: 5:39 2 min, then (sped up) 5:40 Arriving 1 min, then 5:41 This is Clarkson, Now (take 125.75). The
+    // recording holds a half-drawn "1" from 125.83 to 126.17 (no frames came during the clock's turn): passed in 2 frames.
+    let a5 = Shot(take: takeM, start: 12.8, end: 21.4, time: [(12.8, 112.9), (16.9, 117.0), (17.9, 125.3), (18.43, 125.83), (18.5, 126.17), (21.4, 129.07)], cam: [
         CamKey(t: 12.8, cam: cam(201, 460, 1.06)), CamKey(t: 17.3, cam: cam(201, 460, 1.07), ease: .linear),
-        CamKey(t: 18.2, cam: cam(201, 464, 1.12), ease: PUSH), CamKey(t: 21.4, cam: cam(201, 464, 1.125), ease: .linear)])
+        CamKey(t: 18.2, cam: cam(201, 462, 1.11), ease: PUSH), CamKey(t: 21.4, cam: cam(201, 462, 1.115), ease: .linear)])
     return Film(name: "A", duration: 21.4, shots: [a1, a2, a3, a4, a5],
         captions: [
             Caption(text: "Your platform, at a glance.", t0: 2.7, t1: 5.9, y: 1150, style: .light, left: 66),

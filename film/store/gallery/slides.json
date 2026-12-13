@@ -1,0 +1,10 @@
+[
+  {"id": "01-lock-screen", "shot": "raw/L-departure.png", "caption": "Your platform,|*on your Lock Screen.*",
+   "card": {"crop": [44, 2156, 1232, 302], "width": 1216, "radius": 66}},
+  {"id": "02-heads-up", "shot": "raw/B-day-panel.png", "caption": "A heads-up when|*your train is late.*"},
+  {"id": "03-delays", "shot": "raw/S-delays-demo.png", "caption": "Live delays|*and cancellations.*"},
+  {"id": "04-timeline", "shot": "raw/S-schedule.png", "caption": "Your next trains,|*on one calm timeline.*"},
+  {"id": "05-boarding", "shot": "build/C-boarding-504.png", "caption": "Know your platform|*and when to board.*"},
+  {"id": "06-your-stop", "shot": "build/D-ride-50-535.png", "caption": "It tells you when|*your stop is next.*"},
+  {"id": "07-my-trains", "shot": "raw/F-my-trains.png", "caption": "Your commute,|*remembered.*"}
+]

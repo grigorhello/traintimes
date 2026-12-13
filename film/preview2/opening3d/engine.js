@@ -5,7 +5,8 @@ import opentype from 'opentype';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 export { THREE, opentype };
 
-export const W = 886, H = 1920;
+const _QS = new URLSearchParams(location.search);
+export const W = +(_QS.get('w') || 886), H = +(_QS.get('h') || 1920);   // output size; the header loop asks for 21:9
 const canvas = document.getElementById('c');
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.setSize(W, H, false);

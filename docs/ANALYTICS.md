@@ -145,8 +145,10 @@ the page is idle. Its rules differ from the app's on purpose:
 | `web_feedback_sent` | The "Say hello" form was stored by the alert server | `has_email`, `android_news` ("Email me when Android is ready" ticked) |
 | `web_qr_shown` | A computer's QR code came into view, once per page load | none |
 
-Dashboard: "Train Times · Website" (link below once made): visitors by device, button taps by device and place, the
-stop reach funnel (`web_stop_viewed` bell → lock → platform → ride → film → arrive), film plays and finishes.
+Dashboard: [Train Times · Website](https://us.posthog.com/project/737150/dashboard/2498068). Insights: `efeC1J6a`
+visitors a day by system (`$pageview` on traintimes.ca, unique, by `$os`), `X5TDnYwq` button taps by `device`,
+`tiCXzb0i` how far down visitors get (home page `$pageview`, then `web_stop_viewed` bell → lock → platform → ride →
+film → arrive, within an hour), `aZDdNeIk` film plays and finishes.
 
 ## Adding an event
 

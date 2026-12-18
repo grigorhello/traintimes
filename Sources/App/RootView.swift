@@ -55,6 +55,8 @@ struct RootView: View {
     private let wrongTrain: WrongTrain?
     /// The wrong train check (TT-251, D127, `AppDelegate.wrongTrainCheck`); nil in fixture runs, previews and snapshots.
     private let wrongTrainCheck: WrongTrainCheck?
+    /// iOS's rating prompt at a good moment (TT-287, D153, `AppDelegate.rating`); nil in previews and snapshots.
+    private let rating: RatingPrompt?
     /// The widget file (TT-182, D107); nil in fixture runs. Kept in state so it stays the writer made beside the settings,
     /// alert rules and recent routes the screens change: SwiftUI makes `RootView` again now and then, and a writer made
     /// then held copies of its own that nothing changes, so a Time format change or a new alert wrote the same file
@@ -65,6 +67,7 @@ struct RootView: View {
     private let clock: any AppClock
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.feedbackSender) private var feedbackSender
 
     init(
         router: AppRouter = AppRouter(),
@@ -85,6 +88,7 @@ struct RootView: View {
         wrongTrain: WrongTrain? = nil,
         wrongTrainCheck: WrongTrainCheck? = nil,
         lockCard: LockCardStore = LockCardStore(defaults: nil),
+        rating: RatingPrompt? = nil,
         feedbackNudge: FeedbackNudge = .app(),
         direction: DirectionDependencies = .app()
     ) {
@@ -184,6 +188,7 @@ struct RootView: View {
         self.autoRideWake = autoRideWake
         self.wrongTrain = wrongTrain
         self.wrongTrainCheck = wrongTrainCheck
+        self.rating = rating
         _widgetFile = State(
             initialValue: dependencies.widgetData.flatMap {
                 WidgetFileWriter.app(
@@ -218,6 +223,7 @@ struct RootView: View {
             // Schedule's time away is kept here, whichever tab is shown, so the Schedule tab coming back after more than
             // 10 min in the background goes back to Now (TT-222, TT-246). Not during the welcome, which has no Schedule.
             .onChange(of: scenePhase) { _, phase in
+                if phase == .background { rating?.wentToBackground() }
                 if phase == .background, schedule.route != nil { schedule.wentToBackground() }
             }
     }
@@ -236,6 +242,12 @@ struct RootView: View {
         }
     }
 
+    /// The sheets' feedback sender, noting a sent message for the rating prompt (TT-287, D153).
+    private var ratingFeedbackSender: any FeedbackSending {
+        guard let rating else { return feedbackSender }
+        return RatingNotingFeedbackSender(base: feedbackSender, rating: rating)
+    }
+
     /// The welcome until the first route, then the tabs; the splash over both on a cold start with a saved route.
     private var tabs: some View {
         ZStack {
@@ -249,6 +261,9 @@ struct RootView: View {
                     .environment(\.directionLook, direction)
                     .environment(\.autoRideStrip, autoRideStrip)
                     .environment(\.rideOpening, rideOpening)
+                    // The rating prompt, and the feedback a sheet sends holding it back for 14 days (TT-287, D153).
+                    .environment(\.ratingPrompt, rating)
+                    .environment(\.feedbackSender, ratingFeedbackSender)
                     .environment(\.scheduleCovered, router.presentedSheet != nil || router.selectedTab != .schedule)
                     .environment(\.visibleTab, router.presentedSheet == nil ? router.selectedTab : nil)
                     .transition(.opacity.animation(.easeInOut(duration: 0.3)))
@@ -311,6 +326,8 @@ struct RootView: View {
         // bell that was tapped turns on (TT-190).
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
+            // A day of use, and after the background an arrival, for the rating prompt (TT-287, D153).
+            rating?.opened()
             closeEndedRide()
             // A ride restored in the background gets its Live Activity now, with the app in front (TT-174).
             liveActivity?.sceneDidBecomeActive()

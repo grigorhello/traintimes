@@ -39,6 +39,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// The wrong train check (TT-251, D127): what raises the warning for real trains, with the phone locked too; nil in
     /// fixture runs, previews and the unit test host.
     lazy var wrongTrainCheck = WrongTrainCheck.app(presenter: wrongTrain, ride: ride, location: location)
+    /// iOS's rating prompt at a good moment (TT-287, D153): it follows the app's rides and wrong train warnings from launch,
+    /// also with the phone locked; Schedule asks it.
+    lazy var rating = RatingPrompt.app()
 
     func application(
         _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -57,6 +60,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         WrongTrainFineIntent.fine = { [weak self] train in self?.wrongTrain.fine(for: Ride(train), surface: .card) }
         nudge.follow(ride)
         wrongTrain.follow(ride)
+        // A ride that reached your stop on time leaves the rating prompt a moment; a wrong train warning, Not on it and the
+        // undo by itself spoil the day for it (TT-287, D153). Demo rides and warnings never count.
+        rating.follow(ride)
+        wrongTrain.warned = { [weak self] warning in
+            if !warning.isDemo { self?.rating.markBadDay() }
+        }
         autoRide?.follow(ride)
         // The wrong train check (TT-251, D127) reads the watch's and the ride's fixes, follows the rides the rider starts,
         // and holds a ride's left-the-line end while it warns or follows another train. A warning with no ride declines
@@ -187,6 +196,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if let running = ride.ride, running != shown { return }
         guard ride.end(.notOnIt, surface: .card) != nil else { return }
         AutoRideStore(defaults: .standard).recordNotOnIt(at: Date())
+        // Before the launch's restore the engine sends no ending, so the rating prompt hears it here (TT-287).
+        rating.markBadDay()
     }
 
     /// A notification arriving while the app is open is not shown (D39), but Recent updates lists it (TT-143).

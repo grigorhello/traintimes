@@ -34,6 +34,8 @@ app sends and what each property means.
   `wrong_train_warned`, `wrong_train_answered` and `wrong_train_checked` (TT-251) carry no station, line, trip or place.
   "Trains from …" is the rider's tap, so its `route_set` carries its stations like any route they pick. The share of
   `fine` answers is the false-alarm gauge, and `wrong_train_checked` its denominator.
+- **Money back reminder (TT-289, D155):** a late ride is kept on the phone only, so `late_ride_noted` and the
+  `refund_*` events carry no station, line, trip or time: the minutes late and whether it was the demo.
 - App Store privacy label: Identifiers › Device ID and Usage Data › Product Interaction, for Analytics, not linked to the
   user, not used for tracking, so no tracking prompt (`docs/APP-STORE.md`). A new kind of data needs a new label entry.
 
@@ -76,6 +78,11 @@ no longer sent; its row stays because older data has it.
 | `wrong_train_answered` | The first way a wrong train warning ended, once per warning (TT-250, D127) | `answer`: `fine`, `trains`, `end_ride`, `expired`, `withdrawn` (the ride ended otherwise, or the check took it back when the phone moved with the rider's train, TT-251); `surface` on `fine` and `trains` only: `card` (Lock Screen or island), `ride`, `schedule`, `notification`; `seconds` (whole seconds it was up); `demo` |
 | `wrong_train_checked` | A wrong train check closed, once per train per day (TT-251, D127; today's trains kept on device as trip ids, no place); a check that closed for a gate, an automatic start on another train, a declined or cancelled train or a watch that stopped sends nothing (an automatic start on the rider’s own train closes it as `with_train`) | `outcome`: `warned`, `with_train` (the phone moved with the rider's train), `no_match` (it moved, and no other train was proven), `stayed` (it never left the station: walked away, or the time ran out at it); `source`: `alert`, `on_board`, `departure`; `seconds` (whole seconds from the phone's first moving fix to the verdict, on `warned` and `with_train`) |
 | `arrival_wish_lock_screen` | The arrival wish went onto the Live Activity at your stop (Lock Screen and expanded island), once per ride (TT-229, D108); `arrival_wish_shown` stays the ride screen's | `wish`, `period`, `demo` |
+| `late_ride_noted` | A ride ended at your stop 15 min or more after its scheduled arrival there, by the ride's own measure, and was kept for the money back strip (TT-289, D155) | `minutes_late` (rounded down), `demo` (the demo ride with Settings › Testing › Arrives late) |
+| `refund_strip_shown` | The money back strip showed on Schedule, once per arrival it shows on (TT-289) | `demo` |
+| `refund_strip_answered` | The strip's See how or Not now (TT-289) | `answer`: `see_how` (opens the sheet), `not_now` (hides it 3 days; the second one ends it); `demo` |
+| `refund_claim_opened` | The sheet's "Claim on GO’s site" opened traintimes.ca/refund, which forwards to GO's claim page (TT-289) | `demo` |
+| `refund_details_copied` | The sheet's "Copy trip details" put the trip on the pasteboard (TT-289) | `demo` |
 | `detection_asked` | Retired in TT-243 (D120). Train detection asked "On the train to Clarkson?" (TT-230) | `where`: `app` (Schedule's question), `background` (the notification); `evidence`: `stops` (stopped with the train at stations), `moving` (moved with it on a stretch with no stop between) |
 | `detection_answered` | Retired in TT-243 (D120). Yes or No on Schedule's "On the 5:13 PM train?" | `answer`: `yes`, `no` |
 | `directions_opened` | The Directions button in Trip details opened a maps app (TT-188; `app` and `asked` since TT-276, D144) | `app`: `apple`, `google`, `waze`; `asked` (true when "Open directions in" showed first) |
@@ -144,6 +151,7 @@ the page is idle. Its rules differ from the app's on purpose:
 | `web_film_finished` | The film reached its end | none |
 | `web_feedback_sent` | The "Say hello" form was stored by the alert server | `has_email`, `android_news` ("Email me when Android is ready" ticked), `launch_news` ("Email me when Train Times is on the App Store" ticked: an iPhone or a computer before launch, TT-281) |
 | `web_qr_shown` | A computer's QR code came into view, once per page load | none |
+| `web_refund_opened` | traintimes.ca/refund opened, the app's "Claim on GO’s site" (TT-289, D155); analytics start at once there and the page goes on to GO's claim page once the event is sent, 1.5 s at most | none |
 
 Dashboard: [Train Times · Website](https://us.posthog.com/project/737150/dashboard/2498068). Insights: `efeC1J6a`
 visitors a day by system (`$pageview` on traintimes.ca, unique, by `$os`), `X5TDnYwq` button taps by `device`,

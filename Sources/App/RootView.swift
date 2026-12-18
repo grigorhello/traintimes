@@ -55,6 +55,9 @@ struct RootView: View {
     private let wrongTrain: WrongTrain?
     /// The wrong train check (TT-251, D127, `AppDelegate.wrongTrainCheck`); nil in fixture runs, previews and snapshots.
     private let wrongTrainCheck: WrongTrainCheck?
+    /// The money back reminder (TT-289, D155, `AppDelegate.lateRides`): its strip on Schedule from the arrival after a late
+    /// ride; nil in previews and snapshots.
+    private let lateRides: LateRides?
     /// The widget file (TT-182, D107); nil in fixture runs. Kept in state so it stays the writer made beside the settings,
     /// alert rules and recent routes the screens change: SwiftUI makes `RootView` again now and then, and a writer made
     /// then held copies of its own that nothing changes, so a Time format change or a new alert wrote the same file
@@ -84,6 +87,7 @@ struct RootView: View {
         autoRideWake: AutoRideWake? = nil,
         wrongTrain: WrongTrain? = nil,
         wrongTrainCheck: WrongTrainCheck? = nil,
+        lateRides: LateRides? = nil,
         lockCard: LockCardStore = LockCardStore(defaults: nil),
         feedbackNudge: FeedbackNudge = .app(),
         direction: DirectionDependencies = .app()
@@ -132,7 +136,8 @@ struct RootView: View {
             declines: ScheduleDependencies.isFixtureRun(environment) ? nil : .standard,
             autoRide: autoRide,
             autoRideStore: autoRideStore,
-            wrongTrain: wrongTrain
+            wrongTrain: wrongTrain,
+            lateRides: lateRides
         )
         // The strip shows while Automatic ride reads on, as the Settings switch does.
         let strip = AutoRideStrip(store: autoRideStore) { [weak settings] in
@@ -184,6 +189,7 @@ struct RootView: View {
         self.autoRideWake = autoRideWake
         self.wrongTrain = wrongTrain
         self.wrongTrainCheck = wrongTrainCheck
+        self.lateRides = lateRides
         _widgetFile = State(
             initialValue: dependencies.widgetData.flatMap {
                 WidgetFileWriter.app(
@@ -248,6 +254,7 @@ struct RootView: View {
                     .environment(\.feedbackNudge, feedbackNudge)
                     .environment(\.directionLook, direction)
                     .environment(\.autoRideStrip, autoRideStrip)
+                    .environment(\.lateRides, lateRides)
                     .environment(\.rideOpening, rideOpening)
                     .environment(\.scheduleCovered, router.presentedSheet != nil || router.selectedTab != .schedule)
                     .environment(\.visibleTab, router.presentedSheet == nil ? router.selectedTab : nil)
@@ -299,10 +306,11 @@ struct RootView: View {
         // Demo trains › Ride (TT-172) and › Departure (TT-177), while chosen, in TestFlight and Debug builds only: the demo
         // ride plays at once (TT-243: its question went with train detection); the demo departure plays from 5:01 PM.
         // Leaving Departure also stops the ride it handed over to.
-        // Settings › Testing › Wrong train (TT-250): turned on or off while Ride is chosen, the demo ride starts again.
-        .task(id: DemoPlay(trains: demoTrains, wrongTrain: demoWrongTrain)) {
+        // Settings › Testing › Wrong train (TT-250) and Arrives late (TT-289): turned on or off while Ride is chosen, the
+        // demo ride starts again.
+        .task(id: DemoPlay(trains: demoTrains, wrongTrain: demoWrongTrain, late: demoLate)) {
             onBoard.setDemoDeparture(demoTrains == .departure)
-            await onBoard.setDemo(demoTrains == .ride, wrongTrain: demoWrongTrain)
+            await onBoard.setDemo(demoTrains == .ride, wrongTrain: demoWrongTrain, late: demoLate)
         }
         // Mock time (TT-158): the timeline starts again at the new present, as a relaunch would.
         .onChange(of: settings.mockTime) { Task { await schedule.restart() } }
@@ -531,6 +539,8 @@ struct RootView: View {
             .task(id: scenePhase) {
                 guard scenePhase == .active, arrives else { return }
                 arrives = false
+                // A late ride noted before this arrival shows its money back strip from now on (TT-289, D155).
+                lateRides?.arrived()
                 await openRideOnArrival()
             }
     }
@@ -768,10 +778,16 @@ struct RootView: View {
         BuildChannel.showsTesting && settings.demoWrongTrain
     }
 
-    /// What the demo plays: its task starts again when either changes.
+    /// Settings › Testing › Demo trains › Ride › Arrives late (TT-289), in a build that shows Settings › Testing.
+    private var demoLate: Bool {
+        BuildChannel.showsTesting && settings.demoLate
+    }
+
+    /// What the demo plays: its task starts again when any of them changes.
     private struct DemoPlay: Equatable {
         let trains: DemoTrains
         let wrongTrain: Bool
+        let late: Bool
     }
 
     /// The wrong train warning's card or notification was tapped (TT-250, D127): ride mode while a ride runs, where the

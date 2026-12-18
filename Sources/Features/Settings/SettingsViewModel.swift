@@ -156,6 +156,7 @@ final class SettingsViewModel {
             if newValue.makesLiveStatus { settings.mockLive = .off }
             if newValue != .departure { settings.demoAutoRide = .off }
             if newValue != .ride { settings.demoWrongTrain = false }
+            if newValue != .ride { settings.demoLate = false }
             if newValue != .ride, newValue != .departure { settings.demoExpress = false }
         }
     }
@@ -177,6 +178,14 @@ final class SettingsViewModel {
     }
 
     var showsDemoWrongTrain: Bool { demoTrains == .ride }
+
+    /// Settings › Testing › Demo trains › Ride › Arrives late (TT-289, D155): the demo ride reaches Clarkson 18 min late and
+    /// the money back strip shows at the next arrival. Shows with Ride, beside Wrong train; turning it on or off starts the
+    /// ride again.
+    var demoLate: Bool {
+        get { settings.demoLate }
+        set { settings.demoLate = newValue }
+    }
 
     /// Settings › Testing › Demo trains › Depart › Automatic ride (TT-242, D120): the demo watch decides whether the phone
     /// left with the demo departure's train. The switch shows with Depart only.
@@ -798,6 +807,7 @@ final class SettingsViewModel {
         if demoAutoRideOn { parts.append(String(localized: "settings.demo_auto_ride")) }
         // Wrong train counts only under Ride: with another mode its stored choice plays nothing.
         if showsDemoWrongTrain, demoWrongTrain { parts.append(String(localized: "settings.demo_wrong_train")) }
+        if showsDemoWrongTrain, demoLate { parts.append(String(localized: "settings.demo_late")) }
         if let live = mockLive.labelKey {
             let word = String(localized: String.LocalizationValue(live))
             parts.append(String(format: String(localized: "settings.live_data.value"), word))
@@ -813,6 +823,7 @@ final class SettingsViewModel {
         demoTrains = .off
         demoExpress = false
         demoWrongTrain = false
+        demoLate = false
         demoAutoRide = .off
         mockLive = .off
         if storedDemoPlace != nil { demoPlace = nil }

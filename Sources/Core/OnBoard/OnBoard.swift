@@ -65,6 +65,11 @@ final class OnBoard {
     private(set) var playsWrongTrainDemo = false
     /// How long into the demo ride the warning comes (real time).
     private let wrongTrainDelay: Duration
+    /// Settings › Testing › Demo trains › Ride › Arrives late (TT-289): the demo ride reaches Clarkson 18 min late.
+    private(set) var playsLateDemo = false
+    /// The money back reminder (TT-289, D155, `AppDelegate.lateRides`), which follows each demo ride too; nil in previews
+    /// and tests that need none.
+    let lateRides: LateRides?
     @ObservationIgnored private var wrongTrainRaise: Task<Void, Never>?
 
     init(
@@ -88,8 +93,10 @@ final class OnBoard {
             OnBoard.demoWatch(session: $0, mode: $1, onBoard: $2)
         },
         wrongTrain: WrongTrain? = nil,
-        wrongTrainDelay: Duration = DemoRide.wrongTrainDelay
+        wrongTrainDelay: Duration = DemoRide.wrongTrainDelay,
+        lateRides: LateRides? = nil
     ) {
+        self.lateRides = lateRides
         self.wrongTrain = wrongTrain
         self.wrongTrainDelay = wrongTrainDelay
         self.autoRide = autoRide
@@ -193,13 +200,16 @@ final class OnBoard {
     /// Demo trains › Ride turned on or off: the demo ride starts at once from 5:32 PM (TT-243: the question before it went
     /// with train detection); off, it stops and leaves the app's engine as it was. `wrongTrain` (Settings › Testing › Wrong
     /// train, TT-250): the ride starts from Union at 5:13 PM and about 10 s later raises the wrong train warning; turning it
-    /// on or off while the demo ride plays starts the ride again, its warning ending with the old one.
-    func setDemo(_ isOn: Bool, wrongTrain plays: Bool = false) async {
+    /// on or off while the demo ride plays starts the ride again, its warning ending with the old one. `late` (Arrives
+    /// late, TT-289): the ride reaches Clarkson 18 min late (the session reads the setting); turned on or off, the ride starts
+    /// again.
+    func setDemo(_ isOn: Bool, wrongTrain plays: Bool = false, late: Bool = false) async {
         playsDemo = isOn
         if isOn {
-            if demo != nil, !demoIsHandOff, plays != playsWrongTrainDemo { stopDemo() }
+            if demo != nil, !demoIsHandOff, plays != playsWrongTrainDemo || late != playsLateDemo { stopDemo() }
             guard demo == nil else { return }
             playsWrongTrainDemo = plays
+            playsLateDemo = late
             let session = makeDemo(plays ? DemoRide.wrongTrainStart() : nil)
             demo = session.engine
             followDemo(session.engine)
@@ -229,6 +239,7 @@ final class OnBoard {
         demoNudge = makeDemoNudge()
         demoNudge?.follow(engine)
         wrongTrain?.followDemo(engine)
+        lateRides?.followDemo(engine)
     }
 
     // MARK: Wrong train (TT-250, D127)
@@ -312,6 +323,7 @@ final class OnBoard {
         }
         demoNudge?.stop()
         demoNudge = handOffNudge
+        lateRides?.followDemo(handOff.engine)
         demo?.end()
         demo = handOff.engine
         demoIsHandOff = true

@@ -21,7 +21,7 @@ SNAPSHOT_TESTING_VERSION = '1.19.7'
 # posthog-ios, the app's one runtime dependency: anonymous product analytics (TT-208, D92).
 POSTHOG_VERSION = '3.97.1'
 # The app's version; the widget extension's must match it, or App Store Connect refuses the upload (TT-174).
-MARKETING_VERSION = '1.0'
+MARKETING_VERSION = '1.0.1'
 
 FileUtils.rm_rf(PROJECT_PATH)
 project = Xcodeproj::Project.new(PROJECT_PATH, false, 77)

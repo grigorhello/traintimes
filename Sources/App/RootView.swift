@@ -202,6 +202,9 @@ struct RootView: View {
         writesWidgetFile(opensRideByItself(watchesAutoRide(followsRides(tabs))))
             // Each screen the rider sees, named by us (TT-208, D92): SwiftUI has no view controllers worth naming.
             .onChange(of: analyticsScreen, initial: true) { _, screen in Analytics.screen(screen) }
+            // Only while on screen (TT-285): a launch iOS makes in the background names no screen and sends nothing that
+            // says the rider saw it.
+            .onChange(of: scenePhase, initial: true) { _, phase in Analytics.sceneChanged(onScreen: phase != .background) }
             // A before-departure card lives only while its alert is switched on (TT-240, D118): a bell turned off, an
             // alert removed or paused ends its card at the tap, and Undo brings it back. The automatic ride's watch stops
             // with its alert too (TT-242).
@@ -835,6 +838,8 @@ struct RootView: View {
     /// taps "I’m on board" there).
     private func openDepartureFromActivity(boards: Bool) async {
         let key: TripKey
+        // Yes is counted once per train per day (TT-285); the demo's train every time, as it is not kept.
+        let answers: UserDefaults? = onBoard.departureDemo == nil ? UserDefaults.standard : nil
         if let demo = onBoard.departureDemo {
             // The demo departure's activity is the one showing (Schedule has no countdown strip since TT-205): its link
             // opens the demo's train, in fixture runs too, where the app has no Live Activity of its own.
@@ -848,7 +853,7 @@ struct RootView: View {
         }
         guard boards else { return }
         // Yes on the card's question (TT-231, D110; the card has no other link to boarding).
-        Analytics.track(.departureQuestionAnswered(yes: true, surface: .card))
+        DepartureQuestion.count(key, yes: true, surface: .card, in: answers)
         await board(key)
     }
 

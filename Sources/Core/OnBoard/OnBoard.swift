@@ -449,7 +449,7 @@ final class OnBoard {
         haptics.play(.onBoard)
         isAccepting = true
         defer { isAccepting = false }
-        Analytics.track(.departureQuestionAnswered(yes: true, surface: .schedule))
+        DepartureQuestion.count(ask.ride.tripKey, yes: true, surface: .schedule, in: ask.isDemo ? nil : declines)
         let started: Bool
         if ask.isDemo {
             started = await handOffDemo(source: .departure)

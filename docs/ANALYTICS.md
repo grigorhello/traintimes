@@ -9,8 +9,9 @@ app sends and what each property means.
 - Only **Release builds** send: TestFlight and the App Store. Debug builds, Xcode previews, unit and UI tests send nothing.
   A build sends only when `POSTHOG_PROJECT_TOKEN` in `Config/App.xcconfig` is set (the token is public by design: it can
   only send events).
-- Every event carries `channel` (`testflight` or `appstore`) and PostHog's own device properties (app version and build,
-  iOS version, iPhone model, locale, a random anonymous id per install).
+- Every event but `Application Installed` (which every build so far sends without it) carries `channel` (`testflight`
+  or `appstore`) and PostHog's own device properties (app version and build, iOS version, iPhone model, locale, a random
+  anonymous id per install).
 - Claude reads it through PostHog's MCP connector (`https://mcp.posthog.com/mcp`, TT-210), signed in as Grigor in
   claude.ai, so any project thread can query it: project **737150** ("Default project"), timezone UTC.
 
@@ -208,6 +209,46 @@ add `channel = appstore` to see real riders only.
 `route_set` with `restored` is a route from before analytics, counted once at launch: it counts toward activation like a
 first route.
 
+## Dashboard: Train Times · Launch (TT-286)
+
+[Train Times · Launch](https://us.posthog.com/project/737150/dashboard/2528617), pinned. It counts real riders only, for
+the launch push (from Mon Jan 4, 2027) and its day-90 gate on **Mar 22, 2027: 1,000 weekly riders, 40 % of activated
+riders still riding in week 4, 50 ratings at 4.5 or better**. Ratings are read in App Store Connect by hand; they are not
+in PostHog.
+
+**Definitions** (Grigor's first-riders plan, 2026-12-18):
+
+- **Real riders:** App Store installs outside the cohort
+  [Internal installs](https://us.posthog.com/project/737150/cohorts/838359) (`838359`, static): Grigor's phones, App
+  Review's and every TestFlight install. Every app tile filters `cohort 838359 not_in` and `channel is_not testflight`.
+  `Application Installed` arrives without `channel`, so on that event `is_not` keeps it and the cohort is what leaves a
+  TestFlight install out.
+- **Weekly riders:** installs with `Application Opened` in the last 7 days.
+- **Activated:** an install with `notification_permission` `allowed` and `alert_saved` `is_on` both within 24 h of its
+  first `Application Installed`. iOS asks on the first bell tap and the alert is saved right after, so in the funnel the
+  permission comes first.
+- **Still riding in week 4:** an activated install with `Application Opened` 21 to 28 days after installing (the fourth
+  week, install day being day 1). Counted only for installs 28 days old or more.
+
+| Insight | Id | Shows |
+|---|---|---|
+| Launch gate: weekly riders and week-4 retention | `pJdCpKZq` | SQL, one row: weekly riders (last 7 days) against 1,000, activated installs whose week 4 is over, how many still rode in it, and the share against 40 % (empty until the first activated install is 28 days old) |
+| Weekly riders against the 1,000 line | `9re94pi3` | `Application Opened`, weekly active, per day since Dec 14, with a goal line at 1,000 |
+| New installs per day | `SQvg39ah` | Unique installs with `Application Installed` per day |
+| Install to first saved train with notifications, within 24 h | `4BTsRLkI` | Funnel `Application Installed` → `route_set` (`is_first`) → `notification_permission` (`allowed`) → `alert_saved` (`is_on`), ordered, 24 h window |
+| Week-4 retention of activated riders, by install week | `Sb3b4AuE` | SQL table per install week (Monday): installs, activated and its share, activated past week 4, still riding in week 4 and its share |
+| Rides per week | `j6Nank8t` | `ride_started` (`demo` not true): rides and riders who rode, per week |
+| traintimes.ca: App Store button taps | `JMmCd8nO` | `web_cta_clicked` per day by `device`. The site is cookieless, so this tile cannot leave our own visits out |
+
+**Internal installs:** when Grigor reinstalls, a new test phone appears or App Review installs again, add the install
+to the cohort (`cohorts-partial-update` on `838359` with a `query` selecting its `person_id` by `distinct_id`). The
+morning check names an install that looks internal (Grigor's iPhone model and town, or App Review's San Jose) so it can be
+added. Added on Dec 18: App Review `01a270b9-3596…`, `01a270b9-3ccb…` (Dec 13), Grigor `01a27648-e526…` (Dec 14),
+`01a28b08-5693…` (his reinstall on Dec 18), and the three TestFlight installs.
+
+**Still to come:** the share (TT-290, TT-291) and money-back (TT-289) tickets add their events' tiles here in their own
+PRs.
+
 ## Morning check (TT-210)
 
 A scheduled task wakes the TT-210 project thread every day at 8:13 AM Toronto time. It reads yesterday (the Toronto
@@ -232,6 +273,8 @@ calendar day) with this dictionary, mostly through `execute-sql` on `events`, an
 Rides with `demo: true` are left out. It posts in that thread: one line of totals (installs, opens), then up to three
 findings, each with the number behind it, how many installs it comes from and a proposed ticket (title and one line), or
 "Nothing unusual yesterday". A finding already posted in the last 7 days comes back only if it grew. On Mondays it adds the
-week: riders, routes set, activation and day 1/7/30 retention against the week before. With fewer than 20 installs a
-finding is one person's behaviour, so it names it as such and gives no rates. It files and fixes nothing: Grigor says yes
-to a proposal and a ticket thread takes it.
+week: riders, routes set, activation and day 1/7/30 retention against the week before. On Mondays it also opens with the
+launch gate in one line, from `pJdCpKZq` (TT-286): "Gate: N weekly riders of 1,000 · week 4: X of Y activated still riding
+(Z %, goal 40 %) · ratings: read in App Store Connect", and names any new install of the week that looks internal (see
+Internal installs above). With fewer than 20 installs a finding is one person's behaviour, so it names it as such and
+gives no rates. It files and fixes nothing: Grigor says yes to a proposal and a ticket thread takes it.

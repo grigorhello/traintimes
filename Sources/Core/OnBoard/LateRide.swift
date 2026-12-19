@@ -191,7 +191,8 @@ final class LateRides {
 
     /// The strip is on screen: `refund_strip_shown`, once per arrival.
     func stripAppeared() {
-        guard let ride = shown, !reportedShown else { return }
+        // A strip nobody saw is not counted, so it counts when seen (D154).
+        guard let ride = shown, !reportedShown, Analytics.isOnScreen else { return }
         reportedShown = true
         Analytics.track(.refundStripShown(demo: ride.isDemo))
     }

@@ -11,6 +11,15 @@ struct AnalyticsEvent: Equatable, Sendable {
         self.name = name
         self.properties = properties
     }
+
+    /// The events that say the rider saw something on screen (TT-285): they go only while the app is on screen
+    /// (`Analytics`), never from a launch iOS made unseen. `$screen` follows the same rule.
+    static let seenOnScreen: Set<String> = [
+        "launch_splash_ended", "offline_shown", "boarding_shown", "train_departed", "weather_unavailable",
+        "feedback_nudge_shown", "refund_strip_shown",
+    ]
+
+    var saysSeen: Bool { Self.seenOnScreen.contains(name) }
 }
 
 enum AnalyticsValue: Equatable, Sendable {
@@ -56,19 +65,58 @@ protocol AnalyticsTracking: AnyObject {
 }
 
 /// The one tracker for the app. Silent until `AppDelegate` starts PostHog; tests swap in `RecordingAnalytics`.
+///
+/// Only while on screen (TT-285): iOS starts the app unseen (a push, a location wake, an update), and such a launch sent
+/// `$screen`, `launch_splash_ended`, `offline_shown` and `boarding_shown` with no `Application Opened`. So `$screen` and
+/// every event that says the rider saw something (`AnalyticsEvent.saysSeen`) go only while the app's scene is in the
+/// foreground; nothing is kept to send later. Work the app does unseen (`auto_ride_checked`, `ride_started`, `ride_ended`)
+/// goes as before.
 @MainActor
 enum Analytics {
-    static var tracker: (any AnalyticsTracking)?
+    /// Set by hand (tests) it follows no scene, so everything goes; `start(_:)` follows the scene.
+    static var tracker: (any AnalyticsTracking)? {
+        didSet {
+            sceneOnScreen = nil
+            screenSent = nil
+        }
+    }
     /// The screen on top, as last named by `screen(_:)`; interest taps say where they happened (TT-209).
     private(set) static var currentScreen: AnalyticsScreen?
+    /// Whether the app's scene is in the foreground, as `RootView` last said; nil where no scene is followed (tests,
+    /// previews and Debug builds, which send nothing).
+    private static var sceneOnScreen: Bool?
+    /// The screen last sent, so coming on screen names the one on top once.
+    private static var screenSent: AnalyticsScreen?
+
+    /// The rider can see the app: true where no scene is followed.
+    static var isOnScreen: Bool { sceneOnScreen ?? true }
+
+    /// The launch's tracker, following the scene: nothing is on screen until `RootView` says so.
+    static func start(_ tracker: any AnalyticsTracking) {
+        self.tracker = tracker
+        sceneOnScreen = false
+    }
 
     static func track(_ event: AnalyticsEvent) {
+        guard isOnScreen || !event.saysSeen else { return }
         tracker?.track(event)
     }
 
     static func screen(_ screen: AnalyticsScreen) {
         currentScreen = screen
+        guard isOnScreen else { return }
+        screenSent = screen
         tracker?.screen(screen)
+    }
+
+    /// `RootView`'s scene came into the foreground (active, or inactive as during a cold start or under Control Center) or
+    /// went to the background. Coming on screen names the screen on top, unless it was the last one sent: a cold start
+    /// names its first screen before the scene is up, and a return from the background to the same screen names nothing,
+    /// as before.
+    static func sceneChanged(onScreen: Bool) {
+        guard sceneOnScreen != nil else { return }
+        sceneOnScreen = onScreen
+        if onScreen, let currentScreen, currentScreen != screenSent { screen(currentScreen) }
     }
 }
 

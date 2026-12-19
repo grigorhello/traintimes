@@ -17,11 +17,30 @@ enum DepartureQuestion {
         return (defaults.stringArray(forKey: DetectionStore.silencedKey) ?? []).contains(entry(key))
     }
 
-    /// No: kept for today, and counted.
+    /// No: kept for today, and counted once.
     @MainActor
     static func decline(_ key: TripKey, in defaults: UserDefaults?, surface: Surface) {
         if let defaults { DetectionStore.silence([key], in: defaults) }
-        Analytics.track(.departureQuestionAnswered(yes: false, surface: surface))
+        count(key, yes: false, surface: surface, in: defaults)
+    }
+
+    /// The answers counted today, "20261202/tripId/no", under this key.
+    static let answeredKey = "departure.answered"
+
+    /// Counts an answer once per train per day, whichever surface it came from (TT-285): iOS ran the card's No twice for
+    /// one tap (two events 20 ms apart, Dec 2), so the same answer about the same train again sends nothing. Nil keeps
+    /// nothing and counts every answer (the demo's train, tests that do not check it).
+    @MainActor
+    static func count(_ key: TripKey, yes: Bool, surface: Surface, in defaults: UserDefaults?) {
+        if let defaults {
+            let day = "\(key.serviceDay.dateKey)/"
+            let answer = entry(key) + (yes ? "/yes" : "/no")
+            // Only this day's answers are kept, so the list never grows.
+            let counted = (defaults.stringArray(forKey: answeredKey) ?? []).filter { $0.hasPrefix(day) }
+            guard !counted.contains(answer) else { return }
+            defaults.set(counted + [answer], forKey: answeredKey)
+        }
+        Analytics.track(.departureQuestionAnswered(yes: yes, surface: surface))
     }
 
     /// Schedule's strip asks about `live` (the Live Activity's train, D74): it has left, no ride runs, and it was not declined.

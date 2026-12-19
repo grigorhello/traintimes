@@ -14,6 +14,10 @@ struct SettingsTestingPage: View {
     @Environment(\.feedbackNudge) private var feedbackNudge
     /// "Play on Schedule" was tapped: the Feedback button asks on the next still Schedule (TT-228).
     @State private var nudgeQueued = false
+    /// The app's rating prompt (TT-287, D153), from `RootView`; nil in previews and snapshots.
+    @Environment(\.ratingPrompt) private var ratingPrompt
+    /// "Ask on Schedule" was tapped: iOS's rating prompt is asked for on the next still Schedule.
+    @State private var ratingQueued = false
     @State private var introQueued = false
 
     var body: some View {
@@ -68,6 +72,7 @@ struct SettingsTestingPage: View {
         VStack(alignment: .leading, spacing: TTSpace.s2) {
             hapticsCard
             feedbackNudgeCard
+            ratingPromptCard
         }
     }
 
@@ -103,6 +108,28 @@ struct SettingsTestingPage: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("settings.feedbackNudge")
+        }
+        .padding(.top, TTSpace.s3)
+    }
+
+    /// Rating prompt (TT-287, D153): iOS's rating prompt is asked for 2 s after the next time Schedule is still, whatever
+    /// the rule says. TestFlight builds never show it (iOS's own rule); Xcode builds do.
+    private var ratingPromptCard: some View {
+        SettingsCard {
+            Button(feel: .press) {
+                ratingPrompt?.askOnNextStill()
+                ratingQueued = true
+            } label: {
+                SettingsRow(title: "settings.rating_prompt") {
+                    Text(ratingQueued ? LocalizedStringKey("settings.rating_prompt.queued") : "settings.rating_prompt.play")
+                        .font(TTFont.body)
+                        .foregroundStyle(ratingQueued ? TTColor.inkSecondary : TTColor.accent)
+                }
+            }
+            .buttonStyle(SettingsRowButtonStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("settings.ratingPrompt")
         }
         .padding(.top, TTSpace.s3)
     }

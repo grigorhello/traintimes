@@ -54,6 +54,9 @@ struct ScheduleView: View {
     /// its touches.
     @Environment(\.rideOpening) private var rideOpening
     @State private var feedbackOpen = false
+    /// The last drag on the timeline, for the rating prompt's 2 s (TT-287, D153): read by its wait, never observed, so a
+    /// drag redraws nothing (TT-293, D156).
+    @State private var lastDrag = TouchMark()
     /// When the cascade and the Now pulse started, read only by the views that move (TT-164, D61).
     @State private var motion: ScheduleMotionClock
     /// Taps on each day tile, by tile id: each one replays that tile's press.
@@ -139,6 +142,8 @@ struct ScheduleView: View {
             .onChange(of: viewModel.entranceRequest) { startEntrance() }
             // The Feedback button asks after 4 s of a still Schedule (TT-228); anything that breaks the stillness cancels it.
             .task(id: nudgeStillness) { await waitToAskForFeedback() }
+            // iOS's rating prompt at a good moment, after 2 s of the same stillness (TT-287, D153).
+            .asksForRating(rest: nudgeStillness, busy: feedbackOpen, touchedAt: { lastDrag.at }) { viewModel.ratingScreen }
             .onChange(of: viewModel.nowPulse) { startPulse() }
             .onChange(of: viewModel.departureRequest) { startDeparture() }
             .onChange(of: viewModel.landingRequest) { startLanding() }
@@ -880,8 +885,10 @@ struct ScheduleView: View {
             direction?.touched()
             rideOpening?.touched()
             viewModel.openMeter.riderScrolled()
-            // A scroll starts the Feedback button's wait again (TT-228), without redrawing Schedule.
+            // A scroll starts the Feedback button's and the rating prompt's waits again (TT-228, TT-287), without redrawing
+            // Schedule.
             feedbackNudge?.touched()
+            lastDrag.at = Date()
             // A scroll closes the day panel (TT-191).
             if isPanelOpen { bells?.closePanel() }
         })

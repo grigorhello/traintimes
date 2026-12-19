@@ -516,6 +516,14 @@ extension AnalyticsEvent {
     static func settingsLinkOpened(_ link: SettingsLink) -> Self {
         Self("settings_link_opened", ["link": .string(link.rawValue)])
     }
+
+    /// iOS's rating prompt was asked for (TT-287, D153): the moment, the days of use and the rides that reached your stop.
+    /// iOS says neither whether it showed the prompt nor what was rated.
+    static func ratingPromptRequested(moment: RatingMoment, daysUsed: Int, rides: Int) -> Self {
+        Self("rating_prompt_requested", [
+            "moment": .string(moment.rawValue), "days_used": .int(daysUsed), "rides": .int(rides),
+        ])
+    }
 }
 
 /// What a widget's tap opened (`widget_opened`, TT-183, TT-257).

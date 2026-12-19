@@ -389,6 +389,7 @@
 "schedule.feedback" = "Feedback";
 "settings.version_value" = "%@ (%@)";
 "settings.foot.independent" = "Not affiliated with GO Transit or Metrolinx";
+"settings.rate" = "Rate Train Times";
 "settings.privacy" = "Privacy";
 "settings.schedule_data" = "Schedule data";
 "settings.testing" = "Testing";
@@ -400,6 +401,9 @@
 "settings.feedback_nudge" = "Feedback animation";
 "settings.feedback_nudge.play" = "Play on Schedule";
 "settings.feedback_nudge.queued" = "Next still Schedule";
+"settings.rating_prompt" = "Rating prompt";
+"settings.rating_prompt.play" = "Ask on Schedule";
+"settings.rating_prompt.queued" = "Next still Schedule";
 "settings.first_turn_intro" = "First-turn intro";
 "settings.first_turn_intro.play" = "Show on next turn";
 "settings.first_turn_intro.queued" = "Next turn by itself";

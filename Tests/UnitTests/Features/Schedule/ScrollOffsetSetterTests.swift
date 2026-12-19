@@ -58,10 +58,13 @@ final class ScrollOffsetSetterTests: XCTestCase {
     func testACorrectionWithinAPointMovesNothing() {
         let rig = rig(offset: 800)
         rig.scrollView.contentOffset = CGPoint(x: 0, y: 799.6)
+        // UIKit puts the offset on the screen's pixel grid (799.67 at 3×), still within a point of the place.
+        let standing = rig.scrollView.contentOffset.y
+        XCTAssertEqual(standing, 800, accuracy: 0.99)
         rig.coordinator.carryOut(ScrollOrder(token: 1, corrects: true), from: rig.marker)
         rig.meter.endArrival()
         XCTAssertEqual(rig.meter.last?.scrolls, 0)
-        XCTAssertEqual(rig.scrollView.contentOffset.y, 799.6, accuracy: 0.01)
+        XCTAssertEqual(rig.scrollView.contentOffset.y, standing)
         rig.window.isHidden = true
     }
 }

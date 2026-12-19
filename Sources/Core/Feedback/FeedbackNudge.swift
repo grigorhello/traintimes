@@ -95,12 +95,20 @@ final class FeedbackNudge {
             let wait = at.timeIntervalSince(clock.now)
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             guard !Task.isCancelled else { return }
-            if isDue(stillSince: stillSince) { play() }
+            guard isDue(stillSince: stillSince) else { continue }
+            // Off screen nothing plays (TT-285): look again a moment later, never at once, so the loop never spins.
+            guard Analytics.isOnScreen else {
+                try? await Task.sleep(for: .seconds(Self.stillness))
+                continue
+            }
+            play()
         }
     }
 
-    /// The wait ran out on a still Schedule: the button plays.
+    /// The wait ran out on a still Schedule: the button plays. Only a showing on screen counts (TT-285), so `count` and
+    /// `nudges_seen` are the showings the rider saw.
     func play() {
+        guard Analytics.isOnScreen else { return }
         let reason: FeedbackNudgeReason = isForced ? .testing : (playedThisOpen ? .repeat : .open)
         if defaults.bool(forKey: Key.forced) { defaults.removeObject(forKey: Key.forced) }
         if defaults.string(forKey: Self.launchKey) == "now" { launchForceUsed = true }

@@ -2,7 +2,8 @@ import Foundation
 
 /// `boarding_shown` once per train per day (TT-233, D114): sent the first time a train shows Boarding, on Schedule's card
 /// or Trip details' hero, whichever shows it first. The trains already counted are kept for their day, so a redraw, a
-/// poll or reopening the app sends nothing more.
+/// poll or reopening the app sends nothing more. Only while the app is on screen (TT-285): a train that turned Boarding
+/// during a launch iOS made unseen is not kept, so it counts when the rider first sees it.
 @MainActor
 struct BoardingShown {
     static let key = "analytics.boardingShown"
@@ -22,7 +23,7 @@ struct BoardingShown {
     /// `departure` shows Boarding on `surface` at `now`. The station is not sent (TT-234, D116): with Automatic
     /// direction the From station says where the rider is.
     func shown(_ departure: Departure, surface: Surface, now: Date) {
-        guard let defaults else { return }
+        guard let defaults, Analytics.isOnScreen else { return }
         let day = "\(departure.id.serviceDay.dateKey)/"
         let entry = day + departure.id.tripId
         // Only this day's trains are kept, so the list never grows.

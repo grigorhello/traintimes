@@ -172,7 +172,8 @@ struct ScheduleView: View {
                 guard scenePhase == .active else { return }
                 await viewModel.weather.refresh(for: viewModel.route?.from)
             }
-            .onChange(of: weatherTile.unavailableReason, initial: true) { _, reason in
+            // Reported once this visit's refresh has finished (TT-284): a tile waiting for its first answer never counts.
+            .onChange(of: viewModel.weather.unavailableToReport(on: viewModel.selectedDay), initial: true) { _, reason in
                 viewModel.weather.showedUnavailable(reason)
             }
             .onDisappear { viewModel.weather.visitStarted() }

@@ -47,7 +47,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         // Anonymous product analytics (TT-208, D92): PostHog in TestFlight and App Store builds with a token, else nothing.
-        Analytics.tracker = PostHogAnalytics.start()
+        // It follows the scene from here: a launch iOS makes unseen says the rider saw nothing (TT-285).
+        if let tracker = PostHogAnalytics.start() { Analytics.start(tracker) }
         // A route saved before this install sent analytics counts once, so the install shows as activated (TT-217).
         RouteCount().launched(with: UserDefaultsRouteStore().route)
         UNUserNotificationCenter.current().delegate = self
@@ -150,7 +151,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 switch action {
                 case DepartureNotice.yesAction:
                     Analytics.track(.notificationOpened(kind: DepartureNotice.kind, action: "yes"))
-                    Analytics.track(.departureQuestionAnswered(yes: true, surface: .notification))
+                    DepartureQuestion.count(key, yes: true, surface: .notification, in: .standard)
                     if let link { self.router.open(link, boards: true) }
                 case DepartureNotice.noAction:
                     Analytics.track(.notificationOpened(kind: DepartureNotice.kind, action: "no"))

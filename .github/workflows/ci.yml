@@ -137,6 +137,13 @@ jobs:
               rc=0
               time xcodebuild -importPlatform "$exported" || rc=$?
               echo "Import exit $rc"
+              if [ "$rc" != 0 ]; then
+                # Image 20261216 on: simdiskimaged refuses the exported bundle (a directory) to a plain user, "Copying a
+                # directory source requires sudo". The runner's sudo needs no password; sudo drops DEVELOPER_DIR.
+                rc=0
+                time sudo DEVELOPER_DIR="$DEVELOPER_DIR" xcodebuild -importPlatform "$exported" || rc=$?
+                echo "Import with sudo exit $rc"
+              fi
               rm -rf "$dir"
               for i in $(seq 1 30); do
                 if copies | awk 'BEGIN { s = 1 } $2 == "imported" && tolower($4) == "ready" { s = 0 } END { exit s }' && listed; then

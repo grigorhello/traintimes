@@ -17,8 +17,8 @@ app sends and what each property means.
 ## Only while on screen
 
 An event that says the rider saw something goes only while the app is on screen, its scene in the foreground (TT-285):
-`$screen`, `launch_splash_ended`, `offline_shown`, `boarding_shown`, `train_departed`, `weather_unavailable` and
-`feedback_nudge_shown`. iOS starts the app unseen (a push, a location wake, an update), and such a launch sends none of
+`$screen`, `launch_splash_ended`, `offline_shown`, `boarding_shown`, `train_departed`, `weather_unavailable`,
+`feedback_nudge_shown` and `schedule_hitch`. iOS starts the app unseen (a push, a location wake, an update), and such a launch sends none of
 them; nothing is kept to send later. Coming on screen names the screen on top, so a cold start's first `$screen` comes
 as the app appears. Work the app does unseen (`auto_ride_checked`, `ride_started` with `auto`, `ride_ended`, the
 arrival wish on the Lock Screen) goes as before. Data from before the build with TT-285 still has the unseen launches:
@@ -67,6 +67,7 @@ no longer sent; its row stays because older data has it.
 | `train_departed` | Schedule's next train turned Departed on a minute tick or a 30 s poll with Schedule loaded (TT-233, D114). Once per train per app run; not on launch, the first tick or poll after coming back, or pull to refresh; a departure only the clock decided counts within 60 s of its time | `source`: `moved` (its position left the station), `feed` (the station dropped out of GO's updates), `clock` (its time came, with no position); `seconds_after` (whole seconds after its scheduled time; negative, down to -60, when the feed said so just before it) |
 | `weather_opened` | The weather sheet opens from the tile beside the day strip (TT-226) | `day_offset` (days from today, 0 is Today), `cue`: `rain`, `snow`, `cold`, `wind`, `none` (the sheet's first line) |
 | `weather_unavailable` | The weather tile shows grey, at most once per Schedule visit, and only once a refresh of that visit has finished (TT-226; TT-284: a tile waiting for its first answer is the skeleton and never counts) | `reason`: `past` (a day before today), `range` (more than 10 days ahead), `offline`, `failed` (the request failed, or the station has no place) |
+| `schedule_hitch` | A frame on Schedule came 250 ms or more after the one before it, during an open's arrival (from its motion's start to its end) or a scroll by hand, at most once per app open (TT-293, D156) | `phase`: `arrival`, `scroll`; `ms` (the gap, rounded to 50); `turned` (the route turned by itself in that arrival); `cards` (the trains the day shows). No station, route, line or place |
 | `trip_opened` | Trip details opens | `source`: `schedule` (a card), `notification` (an alert), `ride` (the ride strip), `departure` (the countdown strip or the Live Activity before departure), `detection` (the background question; retired in TT-243), `link` (a `traintimes://trip` link: a widget's train, TT-182), `alerts` (a card on the Alerts tab, TT-253); `is_today` |
 | `alert_saved` | An alert saved and kept (bell, "Alert me" until TT-274, "Add to My trains" and the My train sheet's day circles since, Repeat days, an Alerts card's bell) | `is_on`, `repeats`, `days` (weekdays picked), `is_new` |
 | `alert_shown_in_schedule` | An Alerts card's "See trains" opened Schedule on the alert's route and its train's day (TT-253, D129) | `is_today` (that day is today), `route_changed` (Schedule showed another route before), `is_on` (the alert is switched on) |
@@ -220,6 +221,8 @@ calendar day) with this dictionary, mostly through `execute-sql` on `events`, an
    not proof.
 7. **Data health:** `$exception` events; an event or property not in this dictionary, or one missing a property it should
    carry (`$screen` without `$screen_name`, `route_set` without `from`/`to`); an event seen every day that stopped.
+8. **Schedule hitches (TT-293):** `schedule_hitch` by `phase`, with the installs, the largest `ms` and its `cards`; a
+   hitch of 500 ms or more, or one install sending it on most opens, is worth a line.
 
 Rides with `demo: true` are left out. It posts in that thread: one line of totals (installs, opens), then up to three
 findings, each with the number behind it, how many installs it comes from and a proposed ticket (title and one line), or

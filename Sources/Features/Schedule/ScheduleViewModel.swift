@@ -503,6 +503,14 @@ final class ScheduleViewModel {
         }
     }
 
+    /// What the rating prompt reads at rest (TT-287, D153): the day, its data and today's switched-on My trains' statuses on
+    /// this route.
+    var ratingScreen: RatingScreen {
+        guard isToday, let route else { return RatingScreen(isToday: isToday, freshness: freshness, myTrains: []) }
+        let mine = departures.filter { watchedTrips.isAlerted($0.trip, on: route) }.map(\.status)
+        return RatingScreen(isToday: true, freshness: freshness, myTrains: mine)
+    }
+
     /// "Departed" as the watched-trip strip says it (D32), by the boarding rule (TT-233, D114): GO's feeds say the train has
     /// left (it moved off, or its station dropped out of the trip), or its live departure time has passed with no position
     /// to say otherwise. The scheduled time passing with no live data is not enough, and a train still standing at its

@@ -238,6 +238,8 @@ final class WrongTrain {
     /// Declines T for today (`DetectionStore.silence`) after "I’m fine", the expiry or "Trains from …" on a warning with
     /// no ride (TT-251, D127), so nothing asks about it again; a withdrawal does not. Set by `AppDelegate`; tests set it.
     @ObservationIgnored var decline: (@MainActor (Ride) -> Void)?
+    /// Told each warning as it is raised: the rating prompt holds back for the day (TT-287, D153). Set by `AppDelegate`.
+    @ObservationIgnored var warned: (@MainActor (WrongTrainWarning) -> Void)?
 
     private let card: (any WrongTrainShowing)?
     private let notifier: (any WrongTrainNotifying)?
@@ -296,6 +298,7 @@ final class WrongTrain {
         let id = generation
         self.warning = warning
         raisedAt = clock.now
+        warned?(warning)
         let wait = max(0, warning.expires.timeIntervalSince(now)) / max(rate, 0.001)
         expiry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(wait))

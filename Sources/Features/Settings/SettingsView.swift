@@ -12,8 +12,8 @@ enum SettingsPage: Hashable {
 /// Settings, the third tab (TT-105, TT-168, redesigned in TT-262, D134; boards 51 to 53 of the Settings canvas): the title,
 /// the film, the features' rows, Notifications and Send feedback, and the foot, with no section headers and no paragraphs;
 /// the Testing row under the foot in TestFlight and Debug builds only. Times follow the iPhone's 12 or 24-hour setting and
-/// the app the iOS appearance (D84). Nothing here is needed to use the timetable; no login, payment, advertising or rating
-/// prompt (D5).
+/// the app the iOS appearance (D84). Nothing here is needed to use the timetable; no login, payment or advertising (D5);
+/// the foot's Rate Train Times opens the App Store's review page (TT-287, D153).
 struct SettingsView: View {
     @State private var viewModel: SettingsViewModel
     @State private var path: [SettingsPage] = []
@@ -239,8 +239,8 @@ struct SettingsMainPage: View {
 
     // MARK: The foot
 
-    /// Plain text: the mark, the name and the version, that the app is independent, and the two links (Schedule data is the
-    /// licence credit).
+    /// Plain text: the mark, the name and the version, that the app is independent, and the three links: Rate Train Times
+    /// (TT-287, D153), Privacy and Schedule data (the licence credit).
     private var foot: some View {
         VStack(spacing: 6) {
             HStack(spacing: TTSpace.s2) {
@@ -264,6 +264,9 @@ struct SettingsMainPage: View {
                 .foregroundStyle(TTColor.inkTertiary)
                 .multilineTextAlignment(.center)
             HStack(spacing: TTSpace.s2) {
+                // The App Store's write-a-review page, so a rider can always rate the app (TT-287, D153).
+                footLink("settings.rate", id: "settings.rate") { viewModel.open(.rate) }
+                Circle().fill(TTColor.inkTertiary).frame(width: 3, height: 3)
                 footLink("settings.privacy", id: "settings.privacy") { viewModel.open(.privacy) }
                 Circle().fill(TTColor.inkTertiary).frame(width: 3, height: 3)
                 footLink("settings.schedule_data", id: "settings.scheduleData") { viewModel.open(.scheduleData) }

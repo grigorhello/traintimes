@@ -100,7 +100,9 @@ struct RootView: View {
         let schedule = schedule ?? ScheduleViewModel(
             route: routeStore.route, repository: dependencies.repository, clock: dependencies.clock, routeStore: routeStore,
             recents: recents, dismissedNotices: dismissedNotices, watchedTrips: bells.rules, routeCount: RouteCount(),
-            boardingShown: BoardingShown()
+            boardingShown: BoardingShown(),
+            // The display's frames for Last open and `schedule_hitch` (TT-293, D156); none in the unit test host.
+            openMeter: ScheduleOpenMeter(frames: UnitTestHost.isRunning ? nil : DisplayLinkFrames())
         )
         // Automatic direction (TT-234, D116): the look reads the location through its own reader, with Demo place over it
         // in TestFlight and Debug builds, and follows each route the rider chooses.
@@ -157,6 +159,7 @@ struct RootView: View {
                 direction: location, directionStore: direction.store, look: look,
                 route: { [weak schedule] in schedule?.route }, autoRideCheck: { [weak onBoard] in onBoard?.autoRideCheck },
                 wrongTrainCheck: { [weak wrongTrainCheck] in wrongTrainCheck?.lastCheck },
+                openMeter: { [weak schedule] in schedule?.openMeter },
                 // Live Activities in iOS Settings, read where the app has a Live Activity (not in fixture runs).
                 lockCard: lockCard, liveActivitiesEnabled: { [readsIOS = liveActivity != nil] in readsIOS ? RideLiveActivity.enabledInIOS : true },
                 // Widgets' placed count (TT-263): WidgetKit's, none in previews, the unit test host and UI tests.

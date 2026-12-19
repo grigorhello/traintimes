@@ -53,10 +53,11 @@ final class OnBoardTests: XCTestCase {
         let reachesStop = XCTWaiter().wait(for: [expectation(for: isDone, evaluatedWith: done)], timeout: 300)
         XCTAssertEqual(reachesStop, .completed, done.label)
         // TT-223: 5 s later "Now" rolls into the arrival wish (the ride ends by itself 20 s after Clarkson at 6×). 15 s, as
-        // slow runners need: at 12 s one read the wish just after the wait ran out.
+        // slow runners need; the label is read once more after the wait, since a slow runner's last poll can come seconds
+        // before the wait runs out with the wish already on screen (TT-293's CI).
         let wished = NSPredicate(format: "NOT (label CONTAINS %@)", "Now")
-        let rollsIn = XCTWaiter().wait(for: [expectation(for: wished, evaluatedWith: card)], timeout: 15)
-        XCTAssertEqual(rollsIn, .completed, card.label)
+        _ = XCTWaiter().wait(for: [expectation(for: wished, evaluatedWith: card)], timeout: 15)
+        XCTAssertFalse(card.label.contains("Now"), card.label)
         XCTAssertFalse(card.label.contains("wish."), "The wish's words, not its key: \(card.label)")
         done.tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 15), "Done closes the ride screen")

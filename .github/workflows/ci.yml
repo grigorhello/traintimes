@@ -27,11 +27,9 @@ jobs:
       # The tests run on iOS 26.5, the runtime every snapshot reference was recorded on. The image ships iOS 27 runtimes
       # only, so the step below installs it; on iOS 27.2, 261 of 1404 unit tests drew differently (D119).
       SIMULATOR_OS: '26.5'
-      # The download is pinned to one build of iOS 26.5 (TT-286). Asked for "26.5", Apple serves 23F73 or 23F77. On 23F73
-      # simdiskimaged registered the sudo-imported runtime a second time while its dyld cache was being built (the update
-      # was cancelled), and the runtime moved mid-tests, so the device could no longer boot. That happened twice on PR #341.
-      # Runs on 23F77 built the cache and kept the device. The last export attempt and the straight download's last
-      # attempt fall back to "26.5" if this build is ever withdrawn.
+      # The download is pinned to one build of iOS 26.5 (TT-286): asked for "26.5", Apple serves 23F73 or 23F77, so runs
+      # differ. The last export attempt and the straight download's last attempt fall back to "26.5" if this build is
+      # ever withdrawn. The pin alone did not keep the device: see the wait after the import below.
       SIMULATOR_BUILD: '23F77'
     # One pass takes about 75 min on this image: installing iOS 26.5 (D119, TT-260), the build, about 9 min of unit
     # tests and about 50 of UI tests; 20 more when the import fails and ci-test.sh waits for a downloaded runtime's
@@ -153,6 +151,40 @@ jobs:
                 echo "Import with sudo exit $rc"
               fi
               rm -rf "$dir"
+              # TT-286: a sudo import registers the runtime twice. 20 to 55 s after it, simdiskimaged registers the same
+              # image again ("preferring cryptex variant") and unmounts the first copy. When the simulator service holds
+              # that copy then (the dyld cache build had started), the unmount is refused, the cache build is cancelled
+              # and the device cannot boot, "cannot determine the runtime bundle" (PR #341, on 23F73 and on 23F77). So
+              # nothing here or in ci-test.sh touches the runtime until the second copy is in (3 min at the most), and
+              # a first copy still mounted 60 s after it gets a restarted simulator service, which drops its hold.
+              if [ "$rc" = 0 ]; then
+                build=$(basename "$exported" .exportedBundle)
+                build=${build##*_}
+                first=" $(copies | awk '$2 == "imported" { printf "%s ", $1 }' || true)"
+                held=
+                second=
+                for i in $(seq 1 36); do
+                  mounted=$(mount | awk -v p="/iOS_$build" 'substr($3, length($3) - length(p) + 1) == p { print $1 }' || true)
+                  [ -n "$mounted" ] && held=$mounted
+                  second=$(copies | awk -v first="$first" '$2 == "imported" && index(first, " " $1 " ") == 0 { print $1; exit }' || true)
+                  [ -n "$second" ] && break
+                  sleep 5
+                done
+                if [ -n "$second" ]; then
+                  echo "iOS $build was registered again about $((i * 5 - 5)) s after the import, as $second; first copy mounted from ${held:-nothing}."
+                  still() { [ -n "$held" ] && mount | awk -v d="$held" '$1 == d { f = 1 } END { exit !f }'; }
+                  for i in $(seq 1 12); do still || break; sleep 5; done
+                  if still; then
+                    echo "The first copy is still mounted from $held: restarting the simulator service."
+                    killall -9 com.apple.CoreSimulator.CoreSimulatorService >/dev/null 2>&1 || true
+                    for i in $(seq 1 12); do still || break; sleep 5; done
+                  fi
+                  if still; then echo "::warning::The first copy of iOS $build is still mounted from $held beside the second."; fi
+                  mount | awk '$3 ~ /CoreSimulator\/Volumes\/|cryptexd\/mnt\// { print "Mounted:", $1, $3 }'
+                else
+                  echo "iOS $build was not registered again within 3 min of the import."
+                fi
+              fi
               for i in $(seq 1 30); do
                 if copies | awk 'BEGIN { s = 1 } $2 == "imported" && tolower($4) == "ready" { s = 0 } END { exit s }' && listed; then
                   imported=true

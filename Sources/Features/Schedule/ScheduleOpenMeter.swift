@@ -110,9 +110,10 @@ final class ScheduleOpenMeter {
     }
 
     private func frame(_ gap: TimeInterval) {
-        if current != nil {
-            current?.longestGap = max(current?.longestGap ?? 0, gap)
-            if gap >= Self.hitch { sendHitch(.arrival, gap: gap, turned: current?.turned ?? false) }
+        if var record = current {
+            record.longestGap = max(record.longestGap ?? 0, gap)
+            current = record
+            if gap >= Self.hitch { sendHitch(.arrival, gap: gap, turned: record.turned) }
         }
         if let scrollGap {
             self.scrollGap = max(scrollGap, gap)

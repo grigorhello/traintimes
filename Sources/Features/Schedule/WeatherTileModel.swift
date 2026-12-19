@@ -9,6 +9,8 @@ final class WeatherTileModel {
     private(set) var station: Station?
     private(set) var forecast: WeatherForecast?
     private(set) var failure: WeatherFailure?
+    /// A refresh finished during this Schedule visit (TT-284): until then a grey tile is not reported.
+    private(set) var hasRefreshed = false
     private let store: WeatherStore
     private let clock: any AppClock
     /// `weather_unavailable` is sent at most once per Schedule visit.
@@ -24,7 +26,8 @@ final class WeatherTileModel {
     /// The tile for `day`.
     func tile(on day: ServiceDay) -> WeatherTile {
         let now = clock.now
-        guard station != nil else { return .unavailable(.failed) }
+        // No station yet (right after the welcome sets the first route): the skeleton until the refresh brings it (TT-284).
+        guard station != nil else { return .loading }
         return WeatherRules.tile(
             on: day, today: ServiceDay(calendarDayContaining: now), now: now, forecast: forecast, failure: failure
         )
@@ -58,10 +61,13 @@ final class WeatherTileModel {
             guard station == self.station else { return }
             forecast = fresh
             failure = nil
+            hasRefreshed = true
         } catch {
-            guard station == self.station else { return }
+            // A request cut off by Schedule leaving or the app going to the background is no failure (TT-284).
+            guard station == self.station, !Task.isCancelled else { return }
             forecast = nil
             failure = error
+            hasRefreshed = true
         }
     }
 
@@ -77,14 +83,22 @@ final class WeatherTileModel {
         Analytics.track(.weatherOpened(dayOffset: offset, cue: sheet.cue))
     }
 
-    /// Schedule showed again: the next grey tile may report once more.
+    /// Schedule showed again: the next grey tile may report once more, after this visit's refresh.
     func visitStarted() {
         reportedUnavailable = false
+        hasRefreshed = false
     }
 
-    /// The tile turned grey for `reason`; reported once per visit.
+    /// Why the tile for `day` is grey, once a refresh of this visit has finished; nil before (TT-284), so a tile that is
+    /// grey only until its first answer is never reported.
+    func unavailableToReport(on day: ServiceDay) -> WeatherUnavailable? {
+        guard hasRefreshed else { return nil }
+        return tile(on: day).unavailableReason
+    }
+
+    /// The tile turned grey for `reason`; reported once per visit, and only after this visit's refresh has finished.
     func showedUnavailable(_ reason: WeatherUnavailable?) {
-        guard let reason, !reportedUnavailable else { return }
+        guard let reason, hasRefreshed, !reportedUnavailable else { return }
         reportedUnavailable = true
         Analytics.track(.weatherUnavailable(reason))
     }

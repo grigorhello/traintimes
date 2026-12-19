@@ -1,7 +1,8 @@
 import XCTest
 @testable import TrainTimes
 
-/// TT-226: the one-hour cache, the offline fallback, a route change and the two events.
+/// TT-226: the one-hour cache, the offline fallback, a route change and the two events. TT-284: a new install's first
+/// Schedule, with no station until the refresh, shows the skeleton and reports nothing.
 @MainActor
 final class WeatherTileModelTests: XCTestCase {
     private let start = ServiceDay(year: 2026, month: 11, day: 5).date(hour: 7, minute: 21)
@@ -96,15 +97,65 @@ final class WeatherTileModelTests: XCTestCase {
         let today = ServiceDay(calendarDayContaining: start)
         let sheet = try XCTUnwrap(model.sheet(on: today.adding(days: 2), formatter: TimeFormatter(format: .twelveHour)))
         model.opened(sheet, on: today.adding(days: 2))
+        await model.refresh(for: oakville)
         model.showedUnavailable(nil)
-        model.showedUnavailable(model.tile(on: today.adding(days: -1)).unavailableReason)
+        model.showedUnavailable(model.unavailableToReport(on: today.adding(days: -1)))
         model.showedUnavailable(.range)
         model.visitStarted()
+        await model.refresh(for: oakville)
         model.showedUnavailable(.range)
         XCTAssertEqual(analytics.events, [
             AnalyticsEvent("weather_opened", ["day_offset": .int(2), "cue": .string("snow")]),
             AnalyticsEvent("weather_unavailable", ["reason": .string("past")]),
             AnalyticsEvent("weather_unavailable", ["reason": .string("range")])
+        ])
+    }
+
+    // MARK: A new install (TT-284)
+
+    func testNoStationYetIsTheSkeleton() {
+        let clock = TestClock(now: start)
+        let model = WeatherTileModel(store: WeatherStore(provider: FakeWeather(), clock: clock, defaults: nil), clock: clock)
+        XCTAssertEqual(model.tile(on: ServiceDay(calendarDayContaining: start)), .loading)
+    }
+
+    /// The welcome sets the first route: Schedule's model has no station until its first refresh, as on a new install.
+    func testFirstScheduleAfterTheWelcomeReportsNothing() async {
+        let analytics = RecordingAnalytics.install()
+        let clock = TestClock(now: start)
+        let provider = FakeWeather()
+        let model = WeatherTileModel(store: WeatherStore(provider: provider, clock: clock, defaults: .ephemeral()), clock: clock)
+        let today = ServiceDay(calendarDayContaining: start)
+        // What ScheduleView reports as it first draws, then once the refresh it starts has finished.
+        model.showedUnavailable(model.unavailableToReport(on: today))
+        await model.refresh(for: oakville)
+        model.showedUnavailable(model.unavailableToReport(on: today))
+        XCTAssertEqual(provider.requests, 1)
+        XCTAssertEqual(model.tile(on: today), .shows(icon: .cloud, temperature: "4°"))
+        XCTAssertEqual(analytics.events, [])
+    }
+
+    func testAFailedRefreshIsGreyAndReportsOncePerVisit() async {
+        let analytics = RecordingAnalytics.install()
+        let clock = TestClock(now: start)
+        let provider = FakeWeather()
+        provider.failure = .failed
+        let model = WeatherTileModel(store: WeatherStore(provider: provider, clock: clock, defaults: nil), clock: clock)
+        let today = ServiceDay(calendarDayContaining: start)
+        model.showedUnavailable(.failed)
+        XCTAssertNil(model.unavailableToReport(on: today))
+        await model.refresh(for: oakville)
+        XCTAssertEqual(model.tile(on: today), .unavailable(.failed))
+        XCTAssertEqual(model.unavailableToReport(on: today), .failed)
+        model.showedUnavailable(model.unavailableToReport(on: today))
+        model.showedUnavailable(model.unavailableToReport(on: today))
+        model.visitStarted()
+        XCTAssertNil(model.unavailableToReport(on: today))
+        await model.refresh(for: oakville)
+        model.showedUnavailable(model.unavailableToReport(on: today))
+        XCTAssertEqual(analytics.events, [
+            AnalyticsEvent("weather_unavailable", ["reason": .string("failed")]),
+            AnalyticsEvent("weather_unavailable", ["reason": .string("failed")])
         ])
     }
 }

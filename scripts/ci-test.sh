@@ -79,10 +79,15 @@ start_cache_build() {
   runtime_place > build/runtime-place.txt
   echo "iOS $IOS_VERSION ($IOS_BUILD) before the dyld shared cache: $(runtime_mount); mounted as $(cat build/runtime-place.txt)"
   (
-    started=$(date +%s)
-    rc=0
-    perl -e 'alarm shift; exec @ARGV' 1500 xcrun simctl runtime dyld_shared_cache update "$RUNTIME_ID" || rc=$?
-    echo "dyld_shared_cache update $RUNTIME_ID: exit $rc after $(( $(date +%s) - started )) s"
+    for attempt in 1 2; do
+      started=$(date +%s)
+      rc=0
+      perl -e 'alarm shift; exec @ARGV' 1500 xcrun simctl runtime dyld_shared_cache update "$RUNTIME_ID" || rc=$?
+      echo "dyld_shared_cache update $RUNTIME_ID: exit $rc after $(( $(date +%s) - started )) s"
+      # 26 is "cancelled", as when simdiskimaged registered the runtime again during the build (TT-286): once more.
+      [[ "$rc" -eq 26 ]] || break
+      sleep 30
+    done
   ) > build/dyld-cache.log 2>&1 &
   CACHE_PID=$!
 }

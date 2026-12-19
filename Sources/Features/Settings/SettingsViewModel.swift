@@ -29,6 +29,8 @@ final class SettingsViewModel {
     /// Pages on traintimes.ca (TT-151), the foot's links, opened in Safari.
     static let dataURL = URL(string: "https://traintimes.ca/data")!
     static let privacyURL = URL(string: "https://traintimes.ca/privacy")!
+    /// The App Store's write-a-review page for Train Times (TT-287, D153), so a rider can always rate it.
+    static let rateURL = URL(string: "https://apps.apple.com/app/id6832124777?action=write-review")!
     /// The app's page in the Settings app, where location and Precise Location are allowed (TT-234, D116), and Live
     /// Activities (TT-264).
     static let locationSettingsURL = URL(string: UIApplication.openSettingsURLString)!
@@ -297,6 +299,7 @@ final class SettingsViewModel {
         case .scheduleData: openSettings(Self.dataURL)
         case .iosNotifications: openSettings(notificationSettingsURL)
         case .iosLocation, .iosLiveActivities: openSettings(Self.locationSettingsURL)
+        case .rate: openSettings(Self.rateURL)
         }
     }
 

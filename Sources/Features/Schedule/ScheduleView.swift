@@ -59,6 +59,8 @@ struct ScheduleView: View {
     /// The nudge's wait is running; only then does a drag bump `nudgeTouches`, which starts it again.
     @State private var nudgeWaiting = false
     @State private var nudgeTouches = 0
+    /// The rating prompt's 2 s wait is running (TT-287, D153); drags count then too.
+    @State private var ratingWaiting = false
     /// When the cascade and the Now pulse started, read only by the views that move (TT-164, D61).
     @State private var motion: ScheduleMotionClock
     /// Taps on each day tile, by tile id: each one replays that tile's press.
@@ -142,6 +144,8 @@ struct ScheduleView: View {
             .onChange(of: viewModel.entranceRequest) { startEntrance() }
             // The Feedback button asks after 4 s of a still Schedule (TT-228); anything that breaks the stillness cancels it.
             .task(id: nudgeStillness) { await waitToAskForFeedback() }
+            // iOS's rating prompt at a good moment, after 2 s of the same stillness (TT-287, D153).
+            .asksForRating(rest: nudgeStillness, busy: feedbackOpen, waiting: $ratingWaiting) { viewModel.ratingScreen }
             .onChange(of: viewModel.nowPulse) { startPulse() }
             .onChange(of: viewModel.departureRequest) { startDeparture() }
             .onChange(of: viewModel.landingRequest) { startLanding() }
@@ -881,7 +885,7 @@ struct ScheduleView: View {
             direction?.touched()
             rideOpening?.touched()
             // A scroll starts the Feedback button's wait again (TT-228).
-            if nudgeWaiting { nudgeTouches += 1 }
+            if nudgeWaiting || ratingWaiting { nudgeTouches += 1 }
             // A scroll closes the day panel (TT-191).
             if isPanelOpen { bells?.closePanel() }
         })

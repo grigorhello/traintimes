@@ -311,7 +311,10 @@ fi
 # to boot, current state is 1.)") while the UI bundle, booted again by xcodebuild, passed.
 # PR #281's run 712: the UI bundle passed, then the unit bundle could not launch on a device still pointing at the
 # runtime's old mount ("Unable to locate launchd_sim in …/mnt/iOS_23F73/…" while the import sat at iOS_23F73_1).
-SIMULATOR_LOST='Failed to install or launch the test runner|Invalid device state|cannot determine the runtime bundle|Unable to boot device|Unable to find a device matching|crashed with signal term while preparing to run tests|Timed out waiting [0-9]+ seconds for simulator to boot|Unable to locate launchd_sim'
+# PR #342's runs 50433026726 (both attempts, image 20261216): every unit test passed, then the UI test runner never
+# started ("The test runner failed to initialize for UI testing. (Underlying Error: Timed out while loading
+# Accessibility.)", or "… waiting for AX loaded notification"), while main passed the same tree's UI tests.
+SIMULATOR_LOST='Failed to install or launch the test runner|Invalid device state|cannot determine the runtime bundle|Unable to boot device|Unable to find a device matching|crashed with signal term while preparing to run tests|Timed out waiting [0-9]+ seconds for simulator to boot|Unable to locate launchd_sim|failed to initialize for UI testing'
 # No retry once the tests recorded reference snapshots: it would pass against them and leave them uncommitted, while a
 # failure here has the workflow commit them and run the tests again itself (with this retry).
 recorded=$(git status --porcelain --untracked-files=all -- Tests 2>/dev/null | grep '__Snapshots__' || true)

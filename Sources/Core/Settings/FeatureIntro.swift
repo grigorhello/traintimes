@@ -74,4 +74,6 @@ enum SettingsLink: String, Sendable {
     case iosLocation = "ios_location"
     /// The Lock Screen card's Turn on while Live Activities are off for the app in iOS (TT-264).
     case iosLiveActivities = "ios_live_activities"
+    /// "Rate Train Times" in the foot: the App Store's write-a-review page (TT-287, D153).
+    case rate
 }

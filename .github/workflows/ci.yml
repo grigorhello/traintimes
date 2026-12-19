@@ -27,6 +27,12 @@ jobs:
       # The tests run on iOS 26.5, the runtime every snapshot reference was recorded on. The image ships iOS 27 runtimes
       # only, so the step below installs it; on iOS 27.2, 261 of 1404 unit tests drew differently (D119).
       SIMULATOR_OS: '26.5'
+      # The download is pinned to one build of iOS 26.5 (TT-286). Asked for "26.5", Apple serves 23F73 or 23F77. On 23F73
+      # simdiskimaged registered the sudo-imported runtime a second time while its dyld cache was being built (the update
+      # was cancelled), and the runtime moved mid-tests, so the device could no longer boot. That happened twice on PR #341.
+      # Runs on 23F77 built the cache and kept the device. The last export attempt and the straight download's last
+      # attempt fall back to "26.5" if this build is ever withdrawn.
+      SIMULATOR_BUILD: '23F77'
     # One pass takes about 75 min on this image: installing iOS 26.5 (D119, TT-260), the build, about 9 min of unit
     # tests and about 50 of UI tests; 20 more when the import fails and ci-test.sh waits for a downloaded runtime's
     # moves. Some runners are slower: PR #273's UI tests took 78 min and its run was cut off at the old 120 with every
@@ -101,10 +107,12 @@ jobs:
               rm -rf "$dir"
               mkdir -p "$dir"
               rc=0
-              time xcodebuild -downloadPlatform iOS -buildVersion "$SIMULATOR_OS" -architectureVariant arm64 -exportPath "$dir" || rc=$?
+              version=$SIMULATOR_BUILD
+              [ "$attempt" = 3 ] && version=$SIMULATOR_OS
+              time xcodebuild -downloadPlatform iOS -buildVersion "$version" -architectureVariant arm64 -exportPath "$dir" || rc=$?
               exported=$(find "$dir" -mindepth 1 -maxdepth 1 -name '*.exportedBundle' | head -n 1)
               [ -n "$exported" ] || exported=$(find "$dir" -mindepth 1 -maxdepth 1 | head -n 1)
-              echo "Export attempt $attempt: exit $rc, ${exported:-nothing exported}"
+              echo "Export attempt $attempt ($version): exit $rc, ${exported:-nothing exported}"
               if [ "$rc" = 0 ] && [ -n "$exported" ]; then break; fi
               [ "$attempt" = 3 ] || sleep 30
             done
@@ -171,7 +179,9 @@ jobs:
                 xcrun simctl runtime delete "$id" || true
               done
               for attempt in 1 2 3; do
-                time xcodebuild -downloadPlatform iOS -buildVersion "$SIMULATOR_OS" -architectureVariant arm64 && break
+                version=$SIMULATOR_BUILD
+                [ "$attempt" = 3 ] && version=$SIMULATOR_OS
+                time xcodebuild -downloadPlatform iOS -buildVersion "$version" -architectureVariant arm64 && break
                 [ "$attempt" = 3 ] && exit 1
                 sleep 30
               done

@@ -217,7 +217,7 @@ final class LateRideTests: XCTestCase {
         XCTAssertEqual(sheet.lead, "GO may refund a trip that arrives 15 min or more late. You have to ask for it.")
         XCTAssertEqual(
             sheet.smallPrint,
-            "GO decides each claim. Weather delays and some passes don’t count. GO can take 3 days to list a trip. Claim by Jan 14."
+            "GO decides each claim. Weather delays and some passes don’t count. GO can take 3 days to list a trip. Claim by Jan\u{00A0}14."
         )
         XCTAssertEqual(
             sheet.copyText,

@@ -66,8 +66,10 @@ struct RefundSheet: Equatable {
         lead = String(
             format: String(localized: "refund.sheet.lead"), TimeFormatter.duration(minutes: LateRideRule.minutesLate)
         )
+        // "Jan 14" never breaks across two lines.
         smallPrint = String(
-            format: String(localized: "refund.sheet.small_print"), formatter.shortDate(ride.claimBy.noon)
+            format: String(localized: "refund.sheet.small_print"),
+            formatter.shortDate(ride.claimBy.noon).replacingOccurrences(of: " ", with: "\u{00A0}")
         )
         copyText = [
             ride.lineName.map { String(format: String(localized: "refund.copy.train_line"), $0) }

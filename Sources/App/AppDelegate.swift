@@ -39,6 +39,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// The wrong train check (TT-251, D127): what raises the warning for real trains, with the phone locked too; nil in
     /// fixture runs, previews and the unit test host.
     lazy var wrongTrainCheck = WrongTrainCheck.app(presenter: wrongTrain, ride: ride, location: location)
+    /// The money back reminder (TT-289, D155): notes a ride that reached your stop 15 min or more late, also with the phone
+    /// locked, and shows its strip on Schedule at the next arrival.
+    lazy var lateRides = LateRides.app()
     /// iOS's rating prompt at a good moment (TT-287, D153): it follows the app's rides and wrong train warnings from launch,
     /// also with the phone locked; Schedule asks it.
     lazy var rating = RatingPrompt.app()
@@ -61,6 +64,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         WrongTrainFineIntent.fine = { [weak self] train in self?.wrongTrain.fine(for: Ride(train), surface: .card) }
         nudge.follow(ride)
         wrongTrain.follow(ride)
+        lateRides.follow(ride)
         // A ride that reached your stop on time leaves the rating prompt a moment; a wrong train warning, Not on it and the
         // undo by itself spoil the day for it (TT-287, D153). Demo rides and warnings never count.
         rating.follow(ride)

@@ -216,3 +216,22 @@ private struct NoScheduleRepository: ScheduleRepository, StationRepository {
     func stations() async throws -> [Station] { [] }
     func route(from: Station, to: Station) async throws -> Route { Route(from: from, to: to, line: nil) }
 }
+
+extension LateRides {
+    /// The app's: on device (in memory only in fixture runs, so a UI test leaves nothing on the simulator), the line read
+    /// from the station list as the Live Activity reads it, and demo rides counted with Settings › Testing › Arrives late.
+    static func app(environment: [String: String] = ProcessInfo.processInfo.environment) -> LateRides {
+        let stations = ScheduleDependencies.app(environment: environment).stations
+        return LateRides(
+            defaults: ScheduleDependencies.isFixtureRun(environment) ? nil : .standard,
+            line: { ride in
+                if ride.tripId == DemoRide.tripId { return DemoRide.line }
+                guard let all = try? await stations.stations(),
+                      let from = all.first(where: { $0.id == ride.originId }),
+                      let to = all.first(where: { $0.id == ride.destinationId }) else { return nil }
+                return try? await stations.route(from: from, to: to).line
+            },
+            demoCounts: { BuildChannel.showsTesting && DemoRide.playsLate }
+        )
+    }
+}

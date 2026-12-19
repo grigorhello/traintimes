@@ -16,8 +16,8 @@
   function track(name, props) {
     if (ph) ph.capture(name, props); else queue.push([name, props]);
   }
-  function startAnalytics() {
-    if (!/(^|\.)traintimes\.ca$/.test(location.hostname)) return;
+  function startAnalytics(onLoaded) {
+    if (!/(^|\.)traintimes\.ca$/.test(location.hostname)) return false;
     /* PostHog's snippet (array.js from us-assets.i.posthog.com) */
     !function(t,e){var o,n,p,r;e.__SV||(window.posthog&&window.posthog.__loaded)||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
     window.posthog.init('phc_CwspZcrujNbhdBLiYwYmnbUycc9zepAD3gFNLBgr8XsU', {
@@ -33,16 +33,37 @@
       disable_session_recording: false,
       session_recording: { maskAllInputs: true, maskTextSelector: '.talk form' },
       /* before the first $pageview, so every event carries them */
-      loaded: function (p) { p.register({ device: device, site: 'web' }); },
+      loaded: function (p) {
+        p.register({ device: device, site: 'web' });
+        if (onLoaded) onLoaded(p);
+      },
     });
     ph = window.posthog;
     queue.splice(0).forEach(function (e) { ph.capture(e[0], e[1]); });
+    return true;
   }
   function whenIdle(fn) {
     var go = function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1200); })(fn, { timeout: 4000 }); };
     if (document.readyState === 'complete') go(); else addEventListener('load', go);
   }
-  whenIdle(startAnalytics);
+
+  // ---- traintimes.ca/refund (TT-289, D155): the app's "Claim on GO’s site" opens this page, which goes on to GO's
+  // claim page (its address is the page's data-forward, so the app's link stays the same if GO moves its page). Counted
+  // as web_refund_opened: analytics starts at once here, and the page moves on once the event has gone, 1.5 s at most.
+  var forward = root.getAttribute('data-forward');
+  if (forward) {
+    var gone = false;
+    var go = function () { if (!gone) { gone = true; location.replace(forward); } };
+    setTimeout(go, 1500);
+    var counts = startAnalytics(function (p) {
+      p.capture('web_refund_opened', {}, { transport: 'sendBeacon', send_instantly: true });
+      setTimeout(go, 150);
+    });
+    if (!counts) go();
+    return;
+  }
+
+  whenIdle(function () { startAnalytics(); });
 
   var hero = document.getElementById('hero');
   if (!hero) return;

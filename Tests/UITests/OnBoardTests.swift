@@ -25,6 +25,8 @@ final class OnBoardTests: XCTestCase {
         let card = app.descendants(matching: .any).matching(identifier: "trip.ride").firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 15), "The ride opens by itself at launch")
         XCTAssertTrue(app.buttons["trip.endRide"].exists, "A ride the rider started has End ride, not Not on it")
+        // Share my train (TT-291, D160): the ride screen's share button, before the close button.
+        XCTAssertTrue(app.buttons["ride.share"].waitForExistence(timeout: 15))
         let train = app.descendants(matching: .any).matching(identifier: "trip.onTrain").firstMatch
         XCTAssertTrue(train.exists)
         XCTAssertTrue(train.label.contains("You’re on the"), train.label)
@@ -53,6 +55,7 @@ final class OnBoardTests: XCTestCase {
         let isDone = NSPredicate(format: "label == %@", "Done")
         let reachesStop = XCTWaiter().wait(for: [expectation(for: isDone, evaluatedWith: done)], timeout: 300)
         XCTAssertEqual(reachesStop, .completed, done.label)
+        XCTAssertFalse(app.buttons["ride.share"].exists, "Nothing to share once the train is at your stop")
         // TT-223: 5 s later "Now" rolls into the arrival wish (the ride ends by itself 20 s after Clarkson at 6×). 15 s, as
         // slow runners need; the label is read once more after the wait, since a slow runner's last poll can come seconds
         // before the wait runs out with the wish already on screen (TT-293's CI).

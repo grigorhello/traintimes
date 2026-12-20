@@ -17,6 +17,7 @@
 "button.done" = "Done";
 "button.close" = "Close";
 "button.directions" = "Directions";
+"button.share" = "Share this train";
 "maps.question.title" = "Open directions in";
 "maps.question.message" = "We’ll use it next time. Change it in Settings.";
 "maps.app.apple" = "Apple Maps";
@@ -721,3 +722,6 @@
 "widget.edit.also.nothing" = "Nothing";
 "widget.edit.also_from" = "Also from";
 "widget.edit.also_to" = "Also to";
+/* Share my train (TT-291, D160): the words iOS's share sheet sends before the link, from Trip details (the train's time, where it leaves from, your stop, its arrival) and from the ride screen (the train's time, your stop, its expected arrival). */
+"share.before" = "I’m taking the %1$@ from %2$@. Arriving at %3$@ at %4$@.";
+"share.on_train" = "I’m on the %1$@ train. Arriving at %2$@ at %3$@.";

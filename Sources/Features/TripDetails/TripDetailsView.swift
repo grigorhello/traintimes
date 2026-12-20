@@ -20,6 +20,7 @@ struct TripDetailsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.showsShareButton) private var showsShareButton
     /// The permission sheet before the first ride's iOS prompt (TT-172).
     @State private var showsIntro = false
     @State private var tick = 0
@@ -40,6 +41,8 @@ struct TripDetailsView: View {
     private static let headerTop: CGFloat = 30
     private static let headerHeight: CGFloat = 44
     private static let lineGap: CGFloat = 10
+    /// Between the share button and the close button (TT-291, the Share my train canvas's boards 1 to 4).
+    private static let headerButtonGap: CGFloat = 8
     private static let firstRow: CGFloat = 56
     private static let stopRow: CGFloat = 44
     /// A row whose time carries the struck scheduled one under it, or whose name "No step-free access" (TT-275).
@@ -188,7 +191,8 @@ struct TripDetailsView: View {
 
     /// The line tile and its name in the Schedule header's style, and the glass close button flush with the margin.
     /// In ride mode (TT-204 review) the line name drops to 17 pt, so the state is the loudest line, and the close button is
-    /// a chevron: it lowers the sheet and the ride goes on.
+    /// a chevron: it lowers the sheet and the ride goes on. The share button sits 8 pt before it while the train can be
+    /// shared (TT-291, D160); where it is gone nothing else moves.
     private func header(isRiding: Bool) -> some View {
         HStack(spacing: Self.lineGap) {
             if let line = viewModel.route.line {
@@ -203,14 +207,31 @@ struct TripDetailsView: View {
                     .tracksInterest("trip.line")
             }
             Spacer(minLength: 0)
-            GlassIconButton(systemName: isRiding ? "chevron.down" : "xmark", label: "button.close", tint: TTColor.ink) {
-                close()
-            }
+            HStack(spacing: Self.headerButtonGap) {
+                if showsShareButton, let train = viewModel.sharedTrain() {
+                    GlassIconButton(systemName: "square.and.arrow.up", label: "button.share", tint: TTColor.ink) {
+                        share(train)
+                    }
+                    .accessibilityIdentifier(isRiding ? "ride.share" : "trip.share")
+                }
+                GlassIconButton(systemName: isRiding ? "chevron.down" : "xmark", label: "button.close", tint: TTColor.ink) {
+                    close()
+                }
                 .accessibilityIdentifier("trip.close")
+            }
         }
         .frame(height: Self.headerHeight)
         .padding(.horizontal, TTSpace.s5)
         .padding(.top, Self.headerTop)
+    }
+
+    /// iOS's share sheet with the train's words and link; the button has played its Tap.
+    private func share(_ train: SharedTrain) {
+        viewModel.shareOpened(train)
+        let model = viewModel
+        ShareSheet.present(text: train.text(formatter), url: train.url) { completed in
+            model.shareFinished(train, completed: completed)
+        }
     }
 
     // MARK: The page (TT-274, D142)
@@ -792,6 +813,12 @@ private struct DimOnPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.45 : 1)
     }
+}
+
+extension EnvironmentValues {
+    /// The header's share button (TT-291, D160). Off in the unit test host, so the Trip details and ride snapshots drawn
+    /// before it keep their references; `ShareSnapshotTests` turns it on.
+    @Entry var showsShareButton: Bool = !UnitTestHost.isRunning
 }
 
 #Preview {

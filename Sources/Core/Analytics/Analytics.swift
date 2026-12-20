@@ -132,8 +132,14 @@ enum TripOpenSource: String, Sendable {
     /// A card on Schedule; `notification` an alert's tap; `ride` the ride strip; `departure` the countdown strip or the
     /// Live Activity before departure; `link` a `traintimes://trip` link, a widget's train (TT-182). `detection`, the
     /// background question's notification, went with train detection (TT-243, D120). `alerts` a card on the Alerts tab
-    /// (TT-253, D129).
+    /// (TT-253, D129). `shared_link` a shared train's traintimes.ca link, opened by a friend who has the app (TT-291, D160).
     case schedule, notification, ride, departure, link, alerts
+    case sharedLink = "shared_link"
+}
+
+/// Where the share button was (TT-291, D160): the ride screen or Trip details.
+enum ShareSurface: String, Sendable {
+    case ride, trip
 }
 
 /// How a ride started. Saved with the ride (`SavedRide.startSource`), so `ride_ended` can say it after a relaunch.
@@ -552,6 +558,17 @@ extension AnalyticsEvent {
     /// Settings opened a page outside the app: Privacy, Schedule data, or the app's page in iOS Settings.
     static func settingsLinkOpened(_ link: SettingsLink) -> Self {
         Self("settings_link_opened", ["link": .string(link.rawValue)])
+    }
+
+    /// The share button was tapped and iOS's share sheet opens (TT-291, D160). `riding`: a ride runs on the phone (always
+    /// on the ride screen). No station, line or trip.
+    static func trainShareOpened(surface: ShareSurface, riding: Bool) -> Self {
+        Self("train_share_opened", ["surface": .string(surface.rawValue), "riding": .bool(riding)])
+    }
+
+    /// The share sheet reported the train was sent; never which app it went with.
+    static func trainShared(surface: ShareSurface) -> Self {
+        Self("train_shared", ["surface": .string(surface.rawValue)])
     }
 
     /// iOS's rating prompt was asked for (TT-287, D153): the moment, the days of use and the rides that reached your stop.

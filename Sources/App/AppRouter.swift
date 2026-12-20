@@ -35,6 +35,10 @@ final class AppRouter {
         presentedSheet = nil
     }
 
+    /// A shared train's traintimes.ca link (TT-291, D160) RootView has not opened yet: UI tests pass one in the launch
+    /// environment (`TT_LINK`, Debug only), as a stand-in for the tap in Messages that opened the app.
+    var pendingSharedTrain: URL?
+
     /// The pending link came from Yes on the departure question's notification (TT-231): its ride starts too.
     var pendingLinkBoards = false
 

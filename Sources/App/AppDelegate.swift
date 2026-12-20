@@ -104,6 +104,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if let json = ProcessInfo.processInfo.environment["TT_NOTIFICATION"], let link = NotificationLink(json: json) {
             router.open(link)
         }
+        // A shared train's link (TT-291), as a tap on it in Messages opens the app.
+        if let link = ProcessInfo.processInfo.environment["TT_LINK"] { router.pendingSharedTrain = URL(string: link) }
         #endif
         return true
     }

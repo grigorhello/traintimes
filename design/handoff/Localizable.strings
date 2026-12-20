@@ -219,6 +219,15 @@
 "refund.copy.scheduled" = "Scheduled %1$@ to %2$@";
 "refund.copy.arrived" = "Arrived %1$@, %2$@ late";
 
+/* The first train strip (TT-288, D157): a one-time strip on Schedule that leads a new rider to save a first train, and the sheet behind Show me (the Lock Screen card's three steps). */
+"firsttrain.strip.title" = "Got a usual train?";
+"firsttrain.strip.line" = "Tap its bell to see it on your Lock Screen.";
+"firsttrain.strip.show_me" = "Show me";
+"firsttrain.strip.not_now" = "Not now";
+"firsttrain.sheet.title" = "Your train on the Lock Screen";
+"firsttrain.sheet.pick" = "Pick my train";
+"firsttrain.sheet.quiet" = "Tap a train’s bell. Allow notifications when iOS asks.";
+
 /* Status badges */
 "status.on_time" = "On time";
 "status.delayed" = "Delayed %@";
@@ -433,6 +442,9 @@
 "settings.first_turn_intro" = "First-turn intro";
 "settings.first_turn_intro.play" = "Show on next turn";
 "settings.first_turn_intro.queued" = "Next turn by itself";
+"settings.first_train_strip" = "First train strip";
+"settings.first_train_strip.play" = "Show on Schedule";
+"settings.first_train_strip.queued" = "Next Schedule";
 "settings.demo_trains" = "Demo trains";
 "settings.demo_trains.off" = "Off";
 "settings.demo_trains.delays" = "Delays";

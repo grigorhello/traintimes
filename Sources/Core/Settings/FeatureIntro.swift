@@ -48,11 +48,13 @@ enum FeatureState: Equatable, Sendable {
     }
 }
 
-/// Where a feature's page was opened from (`feature_intro_opened`'s `source`): Settings' film or row, or the sheet that
-/// rises after the route first turns by itself (`first_turn`, TT-265, D135).
+/// Where a feature's page was opened from (`feature_intro_opened`'s `source`): Settings' film or row, the sheet that rises
+/// after the route first turns by itself (`first_turn`, TT-265, D135), or the first train strip's "Show me" (`first_train`,
+/// TT-288, D157).
 enum IntroSource: String, Hashable, Sendable {
     case film, row
     case firstTurn = "first_turn"
+    case firstTrain = "first_train"
 }
 
 /// How the rider left a feature's page (`feature_intro_closed`'s `outcome`): the last thing the button did, else back.
@@ -62,8 +64,11 @@ enum IntroOutcome: String, Sendable {
     /// A page with nothing to turn on (Widgets, TT-263), or the first-turn intro's Got it (TT-265).
     case gotIt = "got_it"
     case back
-    /// The first-turn intro went with a swipe down or a tap outside it (TT-265, D135).
+    /// The first-turn intro went with a swipe down or a tap outside it (TT-265, D135), and the first train strip's sheet
+    /// (TT-288, D157).
     case dismissed
+    /// The first train strip's sheet: "Pick my train" (TT-288, D157).
+    case pickMyTrain = "pick_my_train"
 }
 
 /// A link Settings opens outside the app (`settings_link_opened`'s `link`).

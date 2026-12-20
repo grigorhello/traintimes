@@ -19,6 +19,10 @@ struct SettingsTestingPage: View {
     /// "Ask on Schedule" was tapped: iOS's rating prompt is asked for on the next still Schedule.
     @State private var ratingQueued = false
     @State private var introQueued = false
+    /// The first train strip (TT-288, D157), from `RootView`; nil in previews and snapshots, which leaves its card out.
+    @Environment(\.firstTrainStrip) private var firstTrainStrip
+    /// "Show on Schedule" was tapped: the strip shows on the next Schedule on Today.
+    @State private var firstTrainQueued = false
 
     var body: some View {
         SettingsPageScaffold(
@@ -73,7 +77,32 @@ struct SettingsTestingPage: View {
             hapticsCard
             feedbackNudgeCard
             ratingPromptCard
+            if let firstTrainStrip {
+                firstTrainCard(firstTrainStrip)
+            }
         }
+    }
+
+    /// First train strip (TT-288, D157): the strip shows on Schedule whatever the rule says, until "Not now" or a change to
+    /// My trains, with nothing kept or counted.
+    private func firstTrainCard(_ strip: FirstTrainStrip) -> some View {
+        SettingsCard {
+            Button(feel: .press) {
+                strip.showForTesting()
+                firstTrainQueued = true
+            } label: {
+                SettingsRow(title: "settings.first_train_strip") {
+                    Text(firstTrainQueued ? LocalizedStringKey("settings.first_train_strip.queued") : "settings.first_train_strip.play")
+                        .font(TTFont.body)
+                        .foregroundStyle(firstTrainQueued ? TTColor.inkSecondary : TTColor.accent)
+                }
+            }
+            .buttonStyle(SettingsRowButtonStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("settings.firstTrainStrip")
+        }
+        .padding(.top, TTSpace.s3)
     }
 
     /// Haptics (TT-214): the page where every feel can be tried on the phone.

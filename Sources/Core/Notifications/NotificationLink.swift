@@ -62,6 +62,26 @@ enum NotificationLink: Hashable, Sendable {
         }
     }
 
+    /// A shared train's page (TT-291, D160): `https://traintimes.ca/ride/?t=…&d=20261220&f=CL&to=UN` (www too), the four
+    /// values TT-290's page reads (D158). A train on a service day before `today` opens its route at Now, as a widget's
+    /// does; a link missing a value, or any other address, is nil.
+    init?(sharedTrain url: URL, today: ServiceDay) {
+        guard url.scheme == "https", let host = url.host()?.lowercased(),
+              host == SharedTrain.host || host == "www.\(SharedTrain.host)",
+              ["/ride", SharedTrain.path, "\(SharedTrain.path)index.html"].contains(url.path()),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        var items: [String: String] = [:]
+        for item in components.queryItems ?? [] where items[item.name] == nil {
+            if let value = item.value, !value.isEmpty { items[item.name] = value }
+        }
+        guard let tripId = items["t"], let date = items["d"], date.count == 8, date.allSatisfy(\.isNumber),
+              let day = ServiceDay(gtfsDate: date), let originId = items["f"], let destinationId = items["to"]
+        else { return nil }
+        self = day < today ? .route(originId: originId, destinationId: destinationId) : .trip(
+            TripKey(serviceDay: day, tripId: tripId), originId: originId, destinationId: destinationId
+        )
+    }
+
     enum Target: Equatable {
         /// Trip details for that trip and service date.
         case trip(TripKey)

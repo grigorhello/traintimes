@@ -108,6 +108,36 @@ final class NotificationLinkTests: XCTestCase {
         XCTAssertEqual(NotificationLink(url: WidgetLink.route(nil), today: thursday), .route(originId: nil, destinationId: nil))
     }
 
+    // MARK: - A shared train's traintimes.ca link (TT-291, D160)
+
+    private func shared(_ string: String, today: ServiceDay? = nil) -> NotificationLink? {
+        NotificationLink(sharedTrain: URL(string: string)!, today: today ?? thursday)
+    }
+
+    func testSharedTrainLinkOpensTheTrain() {
+        let train = NotificationLink.trip(key, originId: "OA", destinationId: "UN")
+        XCTAssertEqual(shared("https://traintimes.ca/ride/?t=LW-0758-20261105&d=20261105&f=OA&to=UN"), train)
+        XCTAssertEqual(shared("https://www.traintimes.ca/ride?t=LW-0758-20261105&d=20261105&f=OA&to=UN"), train)
+        XCTAssertEqual(shared("https://traintimes.ca/ride/?t=LW-0758-20261105&d=20261105&f=OA&to=UN")?.target(today: thursday), .trip(key))
+    }
+
+    /// A train from a past day opens its route at Now, as a widget's does.
+    func testPastSharedTrainOpensItsRoute() {
+        let past = shared("https://traintimes.ca/ride/?t=LW-0758-20261105&d=20261105&f=OA&to=UN", today: thursday.adding(days: 1))
+        XCTAssertEqual(past, .route(originId: "OA", destinationId: "UN"))
+        XCTAssertEqual(past?.target(today: thursday.adding(days: 1)), .schedule)
+    }
+
+    func testBrokenSharedLinksOpenNoTrain() {
+        XCTAssertNil(shared("https://traintimes.ca/ride/?d=20261105&f=OA&to=UN"))
+        XCTAssertNil(shared("https://traintimes.ca/ride/?t=LW-0758-20261105&d=2026-11-05&f=OA&to=UN"))
+        XCTAssertNil(shared("https://traintimes.ca/ride/?t=LW-0758-20261105&d=20261341&f=OA&to=UN"))
+        XCTAssertNil(shared("https://traintimes.ca/ride/?t=LW-0758-20261105&d=20261105&f=OA"))
+        XCTAssertNil(shared("https://traintimes.ca/refund/?t=LW-0758-20261105&d=20261105&f=OA&to=UN"))
+        XCTAssertNil(shared("https://example.com/ride/?t=LW-0758-20261105&d=20261105&f=OA&to=UN"))
+        XCTAssertNil(shared("traintimes://trip?tripId=LW-0758-20261105&serviceDate=20261105"))
+    }
+
     func testRouteLinkOpensOnItsStations() async throws {
         let fixture = try FixtureScheduleRepository(bundle: Bundle(for: BundleToken.self))
         let route = await NotificationLink.route(originId: "UN", destinationId: "OA").route(stations: fixture, saved: fixture.route)

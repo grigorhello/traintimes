@@ -30,6 +30,8 @@ struct RootView: View {
     @State private var onBoard: OnBoard
     /// The ride's Live Activity was tapped before the ride was restored at launch: its Trip details opens once it is.
     @State private var opensRide = false
+    /// The last shared train's link opened, and when (TT-291).
+    @State private var lastSharedTrain: (url: URL, at: ContinuousClock.Instant)?
     /// A ride that started by itself with the app in front (TT-242, D120) whose ride mode has not opened yet: it opens at
     /// once, at rest, if Schedule shows with nothing over it. One that started in the background opens at the next arrival,
     /// as every running ride does (TT-256, D130).
@@ -226,7 +228,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        writesWidgetFile(opensRideByItself(watchesAutoRide(followsRides(tabs))))
+        writesWidgetFile(opensRideByItself(watchesAutoRide(followsRides(opensSharedTrains(tabs)))))
             // Each screen the rider sees, named by us (TT-208, D92): SwiftUI has no view controllers worth naming.
             .onChange(of: analyticsScreen, initial: true) { _, screen in Analytics.screen(screen) }
             // Only while on screen (TT-285): a launch iOS makes in the background names no screen and sends nothing that
@@ -408,6 +410,8 @@ struct RootView: View {
         // The ride's Live Activity (TT-174): a tap opens Trip details on the ride, the expanded island's button ends it.
         // Before departure (TT-178) a tap opens the train's Trip details and "I’m on board" starts the ride there.
         .onOpenURL { url in
+            // A shared train's link (TT-291, D160), a universal link SwiftUI may hand here.
+            if url.scheme == "https" { return openSharedTrain(url) }
             switch RideActivityLink(url) {
             case .departure:
                 Task { await openDepartureFromActivity(boards: false) }
@@ -519,6 +523,20 @@ struct RootView: View {
         }
         // A bell refused while notifications are off, on Schedule or the My trains tab (TT-294, D157).
         .notificationsOffSheet(bells, source: router.selectedTab == .alerts ? .alertsTab : .schedule)
+    }
+
+    /// A shared train's link tapped in Messages or Safari with the app installed (TT-291, D160), apart from `tabs` so each
+    /// chain type-checks in reasonable time; UI tests hand one over at launch (`TT_LINK`).
+    private func opensSharedTrains(_ content: some View) -> some View {
+        content
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                if let url = activity.webpageURL { openSharedTrain(url) }
+            }
+            .onChange(of: router.pendingSharedTrain, initial: true) { _, url in
+                guard let url else { return }
+                router.pendingSharedTrain = nil
+                openSharedTrain(url)
+            }
     }
 
     /// The ride's ending and the departure question, apart from `tabs` so each chain type-checks in reasonable time. A ride
@@ -949,6 +967,28 @@ struct RootView: View {
         openTrip(ride.tripKey, on: route, source: .ride)
     }
 
+    /// A shared train's link (TT-291, D160): its Trip details over Schedule on the sharer's two stations, as a widget's train
+    /// opens (`trip_opened` source `shared_link`, no haptic: nothing in the app was tapped); a past day's train opens that
+    /// route at Now. A link that names no train, or a train this phone's timetable does not have, opens Schedule and
+    /// nothing else. The same link handed over twice at once (as a URL and as a browsing activity) opens once.
+    private func openSharedTrain(_ url: URL) {
+        let at = ContinuousClock.now
+        if let last = lastSharedTrain, last.url == url, last.at.duration(to: at) < .seconds(2) { return }
+        lastSharedTrain = (url, at)
+        guard let link = NotificationLink(sharedTrain: url, today: ServiceDay(containing: clock.now)) else {
+            router.dismissSheet()
+            router.showSchedule()
+            return
+        }
+        router.open(link, source: .sharedLink)
+    }
+
+    /// The trip runs on that route and day in this phone's timetable.
+    private func runs(_ key: TripKey, on route: Route) async -> Bool {
+        let trips = (try? await repository.trips(for: route, on: key.serviceDay)) ?? []
+        return trips.contains { $0.key == key }
+    }
+
     /// A notification tap: Trip details for its trip and service date, over the timeline of the alert's route and day, so
     /// closing the sheet shows the next trains; the Alerts tab for a past service date or a rule to review (rule 10).
     private func open(_ link: NotificationLink, source: TripOpenSource = .notification) async {
@@ -967,6 +1007,12 @@ struct RootView: View {
             await schedule.backToNow()
         case .trip(let key):
             guard let route = await link.route(stations: stations, saved: schedule.route) else { return }
+            // A shared link's train may be unknown here (TT-291): Schedule, and nothing over it.
+            if source == .sharedLink, !(await runs(key, on: route)) {
+                router.dismissSheet()
+                router.showSchedule()
+                return
+            }
             router.showSchedule()
             // The sheet first; the timeline behind it follows without holding it up.
             openTrip(key, on: route, source: source)

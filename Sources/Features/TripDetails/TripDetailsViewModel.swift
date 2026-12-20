@@ -337,6 +337,42 @@ final class TripDetailsViewModel {
         return station
     }
 
+    // MARK: Share my train (TT-291, D160)
+
+    /// The train the header's share button sends, nil where there is no button. On the ride screen, until the train reaches
+    /// your stop (not while the wrong train warning stands): "I’m on the 5:13 PM train." with your stop's expected time. On
+    /// the page, a train today or later that runs and has not left (`BoardingRule`; a past day's train has left): "I’m
+    /// taking the 5:13 PM from Clarkson." with the expected arrival.
+    func sharedTrain() -> SharedTrain? {
+        if isRiding {
+            guard let onBoard, let engine = onBoard.engine, let ride = engine.ride, ride.tripKey == key,
+                  let plan = engine.plan, let state = engine.state, state.phase != .atYourStop, state.phase != .ended,
+                  onBoard.wrongTrainWarning?.ride != ride,
+                  let times = RideTimes(plan: plan, state: state), let first = plan.stops.first, let last = plan.stops.last
+            else { return nil }
+            return SharedTrain(
+                key: key, from: first.station, to: last.station, departure: first.departure, arrival: times.time(at: times.last),
+                isRiding: true
+            )
+        }
+        guard let departure, departure.isUsable, !departure.hasLeft(at: now) else { return nil }
+        return SharedTrain(
+            key: key, from: route.from, to: route.to, departure: departure.trip.scheduledDeparture,
+            arrival: departure.expectedArrival ?? departure.trip.scheduledArrival, isRiding: false
+        )
+    }
+
+    /// The share button's tap, as iOS's share sheet opens (the button plays its Tap).
+    func shareOpened(_ train: SharedTrain) {
+        Analytics.track(.trainShareOpened(surface: train.isRiding ? .ride : .trip, riding: onBoard?.activeRide != nil))
+    }
+
+    /// The share sheet closed: `train_shared` when it says the train was sent.
+    func shareFinished(_ train: SharedTrain, completed: Bool) {
+        guard completed else { return }
+        Analytics.track(.trainShared(surface: train.isRiding ? .ride : .trip))
+    }
+
     /// The Directions button (TT-276, D144): directions to the departure station in the only maps app on the iPhone, or in
     /// the one the rider chose while it is still there; otherwise "Open directions in" asks (`mapsQuestion`).
     func openDirections() {

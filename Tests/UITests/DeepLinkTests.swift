@@ -75,6 +75,23 @@ final class DeepLinkTests: XCTestCase {
         XCTAssertTrue((app.buttons["schedule.to"].value as? String)?.hasPrefix("Oakville") == true)
     }
 
+    /// A shared train's traintimes.ca link (TT-291, D160), as a tap in Messages opens the app for a friend who has it: the
+    /// train's Trip details on the sharer's stations, with its own share button. The link comes in the launch environment
+    /// (`TT_LINK`), since the simulator cannot vouch for traintimes.ca's association file.
+    @MainActor
+    func testSharedTrainLinkOpensTheTrainFromAColdStart() {
+        let app = XCUIApplication.onFixtures()
+        app.launchEnvironment["TT_LINK"] = "https://traintimes.ca/ride/?t=LW-0758-20261105&d=20261105&f=OA&to=UN"
+        app.launchArguments += LaunchArguments.fixtureRoute
+        app.launch()
+
+        let sheet = app.descendants(matching: .any).matching(identifier: "sheet.tripDetails").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["trip.title"].waitForExistence(timeout: 15))
+        XCTAssertEqual(sheet.label, "7:58 AM train")
+        XCTAssertTrue(app.buttons["trip.share"].waitForExistence(timeout: 15))
+    }
+
     /// iOS may ask first whether to open the link in the app.
     @MainActor
     private static func allowOpeningTheLink() {

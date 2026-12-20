@@ -6,6 +6,7 @@ TT-140, decisions D38 and D43. A Cloudflare Worker with a D1 database, on the fr
 |---|---|
 | `src/api.ts` | The app's API (the routes are listed at the top of the file) |
 | `src/feedback.ts` | Feedback and questions from the app (`POST /v1/feedback`, TT-202, D85) |
+| `src/ride.ts` | A shared train for traintimes.ca/ride (`GET /v1/ride`, TT-290, D158) |
 | `src/upload.ts` | The daily timetable upload, checked against the workflow's GitHub OIDC token |
 | `src/monitor.ts` | The minute cycle, storing the timetable, and retention |
 | `src/alerts.ts` | The alert rules (thresholds, updates, coalescing, window, expiry) |
@@ -43,6 +44,10 @@ The Metrolinx key is only this Worker's secret `METROLINX_API_KEY`; the app ship
 ## Feedback (TT-202, D85)
 
 The app's feedback sheet posts `{ kind, message, email?, appVersion, device, osVersion }` to `POST /v1/feedback`; the Worker checks it and stores it in the `feedback` table (no installation id; the email only when the rider gives one for a reply; kept a year). At most 300 messages a day are taken, against a script filling the table. To read them: Cloudflare dashboard › Storage & Databases › D1 › `traintimes-alerts` › Console, `SELECT datetime(created_at / 1000, 'unixepoch') AS at, kind, message, email, app_version, device FROM feedback ORDER BY id DESC;`, or ask a Claude session to read them through the Cloudflare connector.
+
+## Shared train (TT-290, D158)
+
+`GET /v1/ride?trip=<trip id>&date=<yyyymmdd>&from=<stop>&to=<stop>` answers traintimes.ca/ride, the page a shared link opens: the train's line, its stops from `from` to `to` with scheduled and expected times (GO's TripUpdates carried down the line as the app does), how many it has left, `state` (`scheduled`, `on_the_way`, `arrived`, `cancelled`), `minutesLate` at `to`, `live` and `updated` (the feed's time, null with no feed). An unknown trip, stations not on it in that order, or a day before yesterday (retention has deleted it) answer 404 `notFound`; a malformed query 400. Each link's answer is kept in `caches.default` for 30 s, so a link opened by many people costs one D1 read and one decode a cycle; it reads only that trip from the day's timetable (`json_extract`). CORS for traintimes.ca and www only. Nothing is stored per link.
 
 ## Free plan
 

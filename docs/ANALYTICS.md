@@ -156,6 +156,9 @@ the page is idle. Its rules differ from the app's on purpose:
 - **On:** `$pageview` and `$pageleave` (scroll depth: `$prev_pageview_max_scroll_percentage`), web vitals
   (`$web_vitals`), session replay (inputs and the whole "Say hello" form masked), heatmaps and JS errors
   (`$exception`). Autocapture is off: the events below say what was tapped.
+- **A shared train's page** (`/ride/`, TT-290, D158): its link names a train, a day and two stations, so there every
+  address an event carries loses its query (`before_send` in `site.js`), and no replay, heatmap or web vitals are
+  taken.
 - **Never on an event:** the form's message or email. Every event carries `device` (`ios`: iPhone and iPad, `android`,
   `desktop`) and `site: web` (super properties); PostHog's `$lib` is `web`, so the app's dashboards are unchanged.
 
@@ -167,6 +170,8 @@ the page is idle. Its rules differ from the app's on purpose:
 | `web_film_finished` | The film reached its end | none |
 | `web_feedback_sent` | The "Say hello" form was stored by the alert server | `has_email`, `android_news` ("Email me when Android is ready" ticked), `launch_news` ("Email me when Train Times is on the App Store" ticked: an iPhone or a computer before launch, TT-281) |
 | `web_qr_shown` | A computer's QR code came into view, once per page load | none |
+| `web_ride_opened` | A shared train's page (traintimes.ca/ride, TT-290, D158) showed its first answer, once per page load | `state`: `scheduled`, `on_the_way`, `arrived`, `cancelled` (the alert server's), `finished` (an old, unknown or broken link), `unavailable` (the alert server could not be reached); `line`: the GO line's id (`LW`), only with a train. Never the trip, day or stations |
+| `web_ride_cta_clicked` | A button on a shared train's page that leads to the app | `place`: `bar` (the top bar's Get the app), `card` (the App Store badge), `android` ("Android is on the way"); `device` |
 | `web_refund_opened` | traintimes.ca/refund opened, the app's "Claim on GO’s site" (TT-289, D155); analytics start at once there and the page goes on to GO's claim page once the event is sent, 1.5 s at most | none |
 
 Dashboard: [Train Times · Website](https://us.posthog.com/project/737150/dashboard/2498068). Insights: `efeC1J6a`

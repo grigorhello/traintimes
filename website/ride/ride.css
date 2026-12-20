@@ -1,0 +1,109 @@
+/* A shared train (TT-290, D158): the Share my train canvas, boards 8 to 17 (https://claude.ai/artifact/BCvG3bRNhVbixr4MDfTgCy).
+   The site's tokens and top bar come from /style.css; the late and cancelled inks are the app's. */
+:root{--delay:#92400E;--cancel:#B91C1C;--card:0 1px 2px rgba(17,24,39,.06),0 10px 28px -16px rgba(17,24,39,.18)}
+@media (prefers-color-scheme:dark){:root{--delay:#FDE68A;--cancel:#FCA5A5;--card:none}}
+
+.rd{max-width:420px;margin:0 auto;padding:76px 16px 0;display:flex;flex-direction:column;gap:18px;line-height:1.3;letter-spacing:-.01em}
+.rd-col{display:contents}
+.rd-head{order:1}.rd-main{order:2}.rd-rail{order:3}.rd-promise{order:4}.rd-app{order:5}.rd-foot{order:6}
+.rd [hidden]{display:none!important}
+.rd .num,.rd-big,.rd-t,.rd-right{font-variant-numeric:tabular-nums}
+.rd-card{background:var(--surface);border-radius:22px;box-shadow:var(--card)}
+
+/* the line, its chip and the train's name */
+.rd-head{display:flex;flex-direction:column;gap:10px}
+.rd-line{display:flex;align-items:center;gap:10px}
+.rd-tile{width:30px;height:30px;border-radius:8px;background:var(--ink3);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;letter-spacing:0;flex:none}
+.rd-linename{font-weight:600;flex:1;min-width:0}
+.rd-chip{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:15px;background:var(--accent-soft);color:var(--accent);font-size:14px;font-weight:600;white-space:nowrap}
+.rd-chip i{width:8px;height:8px;border-radius:50%;background:currentColor;position:relative}
+.rd-chip i::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid currentColor;opacity:0;animation:ping 2.4s ease-out infinite}
+.rd-chip.off{background:var(--raised);color:var(--ink2)}
+.rd-chip.off i{background:var(--ink3)}.rd-chip.off i::after{display:none}
+.rd .rd-title{font-size:28px;line-height:1.1;letter-spacing:-.03em;margin:0}
+
+/* the arrival */
+.rd-main{padding:20px 22px 22px;display:flex;flex-direction:column;gap:6px;min-height:150px}
+.rd-kick{font-size:17px;font-weight:600;color:var(--ink2)}
+.rd-big{font-size:60px;line-height:1.02;font-weight:700;letter-spacing:-.035em;color:var(--ink)}
+.rd-big small{font-size:28px;font-weight:700;letter-spacing:-.02em;margin-left:6px}
+.rd-big.done{color:var(--accent)}
+.rd-big.gone{color:var(--cancel)}
+.rd-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6px}
+.rd-status{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:500;color:var(--ink2)}
+.rd-status i{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+.rd-status svg{width:20px;height:20px;flex:none}
+.rd-status.late{color:var(--delay)}.rd-status.late i{background:currentColor}
+.rd-status.done{color:var(--accent)}
+.rd-status.plain{font-weight:400}
+.rd s{color:var(--ink3);font-weight:500;text-decoration-thickness:1.5px}
+.rd-right{font-size:17px;font-weight:600;color:var(--ink2);text-align:right}
+.rd .rd-msg{font-size:24px;line-height:1.2;letter-spacing:-.02em;margin:0;text-align:center}
+.rd-main.alone{padding:36px 24px;align-items:center;text-align:center;gap:12px;justify-content:center}
+.rd-main.alone p{font-size:16px;max-width:30ch}
+.rd-gone{width:56px;height:56px;border-radius:50%;background:var(--raised);color:var(--ink3);display:grid;place-items:center}
+.rd-gone svg{width:30px;height:30px}
+.rd-main .nojs{text-align:center;margin:auto}
+.rd-main .nojs p{margin-top:8px}
+.rd-wait{display:none;flex-direction:column;gap:12px}
+.js .rd-wait{display:flex}
+.rd-wait span{display:block;height:18px;width:46%;border-radius:9px;background:var(--raised)}
+.rd-wait span:nth-child(2){height:54px;width:62%;border-radius:14px}
+.rd-wait span:nth-child(3){width:30%}
+
+/* the stops, the train's place among them */
+.rd-stops{position:relative;padding:8px}
+.rd-stop{position:relative;display:flex;align-items:center;height:50px;padding:0 14px 0 0;border-radius:14px;font-size:17px;color:var(--ink2)}
+.rd-dot{width:44px;flex:none;display:grid;place-items:center;position:relative;height:100%}
+.rd-dot::before{content:"";position:absolute;left:50%;top:50%;width:3px;height:50px;margin-left:-1.5px;background:var(--hairline)}
+.rd-stop:last-child .rd-dot::before{display:none}
+.rd-stop.passed .rd-dot::before{background:var(--accent)}
+.rd-dot b{position:relative;width:11px;height:11px;border-radius:50%;background:var(--surface);border:2.5px solid var(--ink3)}
+.rd-stop.passed .rd-dot b{background:var(--accent);border-color:var(--accent)}
+.rd-stop.passed{color:var(--ink3)}
+.rd-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rd-t{text-align:right;font-weight:500;line-height:1.15;white-space:nowrap}
+.rd-t small{display:block;font-size:13px}
+.rd-t.late{color:var(--delay)}
+.rd-t.skip{color:var(--ink3);font-weight:400}
+.rd-stop.dest{background:var(--accent-soft);color:var(--ink);font-weight:600}
+.rd-stop.dest .rd-t{font-weight:600}
+.rd-stop.dest .rd-t.late{color:var(--delay)}
+.rd-dot svg{position:relative;width:20px;height:20px;color:var(--accent)}
+.rd-train{position:absolute;left:8px;top:0;width:44px;display:grid;place-items:center;z-index:2;transition:transform 5s linear}
+.rd-train span{width:28px;height:28px;border-radius:9px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;box-shadow:0 0 0 4px var(--surface)}
+.rd-train svg{width:18px;height:18px}
+.rd-rail.gone{opacity:.55}
+.rd-rail.gone .rd-stop,.rd-rail.gone .rd-stop.dest{color:var(--ink3)}
+.rd-updated{font-size:13px;color:var(--ink3);padding:2px 14px 10px}
+.rd-updated:empty{display:none}
+
+/* the promise, the app, the footer */
+.rd-promise{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink2)}
+.rd-promise svg{width:20px;height:20px;color:var(--accent);flex:none}
+.rd-app{display:flex;flex-direction:column;gap:14px;padding:18px}
+.rd-app-top{display:flex;gap:14px;align-items:center}
+.rd-app-top b{font-weight:600}
+.rd-app-top p{font-size:15px;line-height:1.35}
+.rd-icon{width:52px;height:52px;border-radius:13px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;flex:none}
+.rd-icon svg{width:30px;height:30px}
+.rd-get{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.rd-get .store img{height:52px}
+.rd-qr img{display:block;width:84px;height:84px;background:#fff;border-radius:10px;padding:6px}
+.rd-free{font-size:14px;color:var(--ink3)}
+.rd-foot{padding:0 0 64px;font-size:13px;line-height:1.45;color:var(--ink3)}
+.rd-foot p{color:var(--ink3)}
+.rd-foot nav{display:flex;gap:0 20px}
+.rd-foot a{color:var(--ink2);font-weight:600;text-decoration:none;display:inline-block;padding:12px 0}
+
+/* on a computer: two columns, the stops at the right (boards 16 and 17) */
+@media (min-width:860px){
+  .rd{max-width:968px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;padding:100px 24px 0;align-items:start}
+  .rd-col{display:flex;flex-direction:column;gap:22px}
+  .rd-col+.rd-col{gap:20px}
+  .rd .rd-title{font-size:34px}
+}
+@media (prefers-reduced-motion:reduce){
+  .rd-train{transition:none}
+  .rd-chip i::after{animation:none}
+}

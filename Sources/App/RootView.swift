@@ -228,7 +228,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        writesWidgetFile(opensRideByItself(watchesAutoRide(followsRides(tabs))))
+        writesWidgetFile(opensRideByItself(watchesAutoRide(followsRides(opensSharedTrains(tabs)))))
             // Each screen the rider sees, named by us (TT-208, D92): SwiftUI has no view controllers worth naming.
             .onChange(of: analyticsScreen, initial: true) { _, screen in Analytics.screen(screen) }
             // Only while on screen (TT-285): a launch iOS makes in the background names no screen and sends nothing that
@@ -445,15 +445,6 @@ struct RootView: View {
                 router.open(link, source: .link)
             }
         }
-        // A shared train's link tapped in Messages or Safari, with the app installed (TT-291, D160).
-        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-            if let url = activity.webpageURL { openSharedTrain(url) }
-        }
-        .onChange(of: router.pendingSharedTrain, initial: true) { _, url in
-            guard let url else { return }
-            router.pendingSharedTrain = nil
-            openSharedTrain(url)
-        }
         .onChange(of: onBoard.activeRide) {
             guard opensRide, onBoard.activeRide != nil else { return }
             Task { await openRideFromActivity() }
@@ -525,6 +516,20 @@ struct RootView: View {
                 }
                 .tag(AppTab.settings)
         }
+    }
+
+    /// A shared train's link tapped in Messages or Safari with the app installed (TT-291, D160), apart from `tabs` so each
+    /// chain type-checks in reasonable time; UI tests hand one over at launch (`TT_LINK`).
+    private func opensSharedTrains(_ content: some View) -> some View {
+        content
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                if let url = activity.webpageURL { openSharedTrain(url) }
+            }
+            .onChange(of: router.pendingSharedTrain, initial: true) { _, url in
+                guard let url else { return }
+                router.pendingSharedTrain = nil
+                openSharedTrain(url)
+            }
     }
 
     /// The ride's ending and the departure question, apart from `tabs` so each chain type-checks in reasonable time. A ride

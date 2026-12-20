@@ -118,6 +118,8 @@ struct TripDetailsView: View {
                 }
                 .sheet(isPresented: myTrainSheetShown) { myTrainSheet }
             }
+            // Add to My trains refused while notifications are off (TT-294, D157).
+            .notificationsOffSheet(viewModel.bells, source: .tripDetails)
             if let ride {
                 bottomFade
                 rideButton(ride)
@@ -153,7 +155,7 @@ struct TripDetailsView: View {
             try? await Task.sleep(for: .seconds(1))
             entranceSettled = true
         }
-        // Back from the capsule's Turn on with notifications on, the train is added (D72).
+        // Back from the capsule's or the notifications sheet's Turn on with notifications on, the train is added (D72, D157).
         .task(id: scenePhase) {
             guard scenePhase == .active, let bells = viewModel.bells else { return }
             await bells.cameBack()

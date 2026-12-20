@@ -7,9 +7,10 @@ import UIKit
 /// A second tap turns it off ("Removed · 7:32 AM" with Undo).
 ///
 /// Permission from the bell (TT-190, D72): the first tap ever is the request, with no sheet of ours first. The bell holds
-/// while iOS asks; Allow turns the alert on, Don't Allow saves nothing. With notifications off a tap saves nothing either:
-/// the bell shakes and the capsule says "Notifications are off · Turn on", whose Turn on opens the app's page in iOS
-/// Settings; back with notifications on, the bell that was tapped turns on.
+/// while iOS asks; Allow turns the alert on, Don't Allow saves nothing: the bell shakes and the capsule says "Notifications
+/// are off · Turn on". With notifications off a later tap saves nothing either: the bell shakes and the notifications-off
+/// sheet rises, one clear step to Turn on in iOS Settings (TT-294, D157). Either way, back with notifications on, the bell
+/// that was tapped turns on.
 ///
 /// One alert per card (TT-189, D70): the bell shows and changes the alert that covers its train on that day
 /// (`AlertRules.alert(for:on:)`), so a repeating alert fills the bell on each of its days, and a tap never adds a second one.
@@ -85,11 +86,25 @@ final class AlertBellModel {
         }
     }
 
-    /// The app's page in the Settings app, where notifications are turned back on (the capsule's Turn on).
+    /// The notifications-off sheet (TT-294, D157): "Notifications are off", Turn on in iOS Settings and Not now, after a
+    /// tap refused while notifications are off that was not the rider's own Don't Allow a moment ago. It names the train
+    /// that turns on when the rider is back with notifications on.
+    struct NotificationsSheet: Identifiable, Equatable {
+        /// A new sheet has a new id.
+        let id: Int
+        let trip: Trip
+        let route: Route
+        /// iOS kept no answer to its dialog: still not asked after the ask (seen on iOS 27).
+        let unanswered: Bool
+    }
+
+    /// The app's page in the Settings app, where notifications are turned back on (the capsule's Turn on and the sheet's).
     static let notificationSettingsURL = URL(string: UIApplication.openNotificationSettingsURLString)!
 
     let rules: AlertRules
     private(set) var capsule: Capsule?
+    /// The notifications-off sheet while it is up (TT-294, D157); the view that shows this model's bells presents it.
+    private(set) var notificationsSheet: NotificationsSheet?
     /// Counts alerts turned on.
     private(set) var enabledCount = 0
     /// Counts refusals (notifications off, or a save that failed) (TT-190).
@@ -116,6 +131,7 @@ final class AlertBellModel {
     /// Trains whose tap is being handled, so repeated taps send one request.
     @ObservationIgnored private var busy: Set<TripKey> = []
     @ObservationIgnored private var capsuleCount = 0
+    @ObservationIgnored private var sheetCount = 0
     @ObservationIgnored private var hideTask: Task<Void, Never>?
     /// What the capsule up offers: the alert Undo puts back, or the change Try again repeats.
     @ObservationIgnored private var undoRule: AlertRule?
@@ -228,22 +244,38 @@ final class AlertBellModel {
     }
 
     /// The permission rule (TT-190, D72), in this model so Trip details reuses it (TT-192): true while notifications are
-    /// allowed. Not asked yet, iOS asks now, the train's bell holding until the app is active again. Refused, now or
-    /// before, nothing is saved: the bell shakes with the warning haptic and the capsule follows. A caller that gets true
-    /// saves at once, in the same turn of the main actor, so the hold runs straight into the bell's wait.
+    /// allowed. Not asked yet, iOS asks now, the train's bell holding until the app is active again. Refused, nothing is
+    /// saved and the bell shakes with the warning haptic: right after the rider's own Don't Allow the capsule follows, as
+    /// they have just chosen; otherwise (notifications off from before, or iOS kept no answer to its dialog) the
+    /// notifications-off sheet rises (TT-294, D157). A caller that gets true saves at once, in the same turn of the main
+    /// actor, so the hold runs straight into the bell's wait.
     func mayAlert(_ trip: Trip, on route: Route) async -> Bool {
         await rules.refreshPermission()
+        var asked = false
         if rules.permission == .notAsked {
             asking = trip.key
             await rules.requestPermission()
             await afterPrompt()
             asking = nil
+            asked = true
         }
-        guard rules.permission == .allowed else {
+        if rules.permission == .allowed { return true }
+        if asked, rules.permission == .off {
             await refuse(.notificationsOff, trip: trip, route: route)
-            return false
+        } else {
+            await showNotificationsSheet(for: trip, on: route, unanswered: rules.permission == .notAsked)
         }
-        return true
+        return false
+    }
+
+    /// The notifications-off sheet closed (TT-294, D157): Turn on in iOS Settings remembers the train, so it turns on when the
+    /// rider is back with notifications on (`cameBack()`; the view opens `notificationSettingsURL`); Not now and a swipe
+    /// down forget it. Once per sheet: a second call does nothing.
+    func closeNotificationsSheet(_ answer: NotificationsSheetAnswer, source: NotificationsSheetSource) {
+        guard let sheet = notificationsSheet else { return }
+        notificationsSheet = nil
+        if answer == .settings { turnsOnWhenBack = (sheet.trip, sheet.route) }
+        Analytics.track(.notificationsSheetAnswered(answer, source: source, unanswered: sheet.unanswered))
     }
 
     /// Trip details' Repeat (TT-192, D77): the day panel for the train's alert, with no capsule before it. A one-day alert
@@ -432,9 +464,10 @@ final class AlertBellModel {
 
     /// The card's switch: the alert switched on or off with the same id and days (a one-day alert too: switched off, it
     /// stays, grey), Click as the thumb lands. Turning on asks for permission first (`mayAlert`). With notifications off
-    /// the tap only nudges, as the crossed bell does: the switch keeps its place, Warning, "Notifications are off · Turn
-    /// on". A save that fails goes back, with Fail and "Couldn't … · Try again". `feel`: a button's feel when the save lands
-    /// (the My train sheet's Turn on plays Rail joint, TT-274) in place of the switch's Click.
+    /// the tap only nudges (the My train sheet already shows "Turn on in iOS Settings"): the switch keeps its place,
+    /// Warning, "Notifications are off · Turn on". A save that fails goes back, with Fail and "Couldn't … · Try again".
+    /// `feel`: a button's feel when the save lands (the My train sheet's Turn on plays Rail joint, TT-274) in place of the
+    /// switch's Click.
     func setSwitch(_ isOn: Bool, for ruleID: AlertRule.ID, trip: Trip, route: Route, feel: HapticFeel? = nil) async {
         guard let rule = rules.rules.first(where: { $0.id == ruleID }), isSwitchedOn(rule) != isOn,
               !busy.contains(trip.key) else { return }
@@ -612,6 +645,18 @@ final class AlertBellModel {
         dismissCapsule()
         if refusalDelay > .zero { try? await Task.sleep(for: refusalDelay) }
         show(kind, trip: trip, route: route, retry: retry)
+    }
+
+    /// A refusal while notifications are off (TT-294, D157): the bell shakes with the warning haptic and, 120 ms later as the
+    /// capsule would, the notifications-off sheet rises in its place.
+    private func showNotificationsSheet(for trip: Trip, on route: Route, unanswered: Bool) async {
+        shakeCounts[trip.key, default: 0] += 1
+        refusedCount += 1
+        haptics.play(.warning)
+        dismissCapsule()
+        if refusalDelay > .zero { try? await Task.sleep(for: refusalDelay) }
+        sheetCount += 1
+        notificationsSheet = NotificationsSheet(id: sheetCount, trip: trip, route: route, unanswered: unanswered)
     }
 
     // MARK: Days

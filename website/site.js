@@ -16,6 +16,16 @@
   function track(name, props) {
     if (ph) ph.capture(name, props); else queue.push([name, props]);
   }
+  window.ttTrack = track;
+  // A shared train's page (traintimes.ca/ride, TT-290, D158) keeps its link out of PostHog: the link names a train, a day
+  // and two stations, so any address an event carries loses that query (on any page: the next page's referrer), and
+  // that page is never recorded or heat-mapped.
+  var shared = /^\/ride(\/|$)/.test(location.pathname);
+  function scrub(v) {
+    if (typeof v === 'string') return /\/ride\/?\?/.test(v) ? v.split('?')[0] : v;
+    if (v && typeof v === 'object') { for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k)) v[k] = scrub(v[k]); }
+    return v;
+  }
   function startAnalytics(onLoaded) {
     if (!/(^|\.)traintimes\.ca$/.test(location.hostname)) return false;
     /* PostHog's snippet (array.js from us-assets.i.posthog.com) */
@@ -27,10 +37,12 @@
       autocapture: false,
       capture_pageview: true,
       capture_pageleave: true,
-      capture_heatmaps: true,
-      capture_performance: { web_vitals: true },
+      capture_heatmaps: !shared,
+      capture_performance: { web_vitals: !shared },
       capture_exceptions: true,
-      disable_session_recording: false,
+      disable_session_recording: shared,
+      /* on every page: the home page's $referrer can be a shared train's address */
+      before_send: function (e) { return e ? scrub(e) : e; },
       session_recording: { maskAllInputs: true, maskTextSelector: '.talk form' },
       /* before the first $pageview, so every event carries them */
       loaded: function (p) {

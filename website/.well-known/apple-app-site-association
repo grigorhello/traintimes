@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["886B9D4D6M.ca.traintimes.TrainTimes"],
+        "components": [
+          { "/": "/ride/*", "comment": "A shared train (TT-290, D158) opens its Trip details in the app (TT-291)." }
+        ]
+      }
+    ]
+  }
+}

@@ -79,15 +79,40 @@ start_cache_build() {
   runtime_place > build/runtime-place.txt
   echo "iOS $IOS_VERSION ($IOS_BUILD) before the dyld shared cache: $(runtime_mount); mounted as $(cat build/runtime-place.txt)"
   (
-    for attempt in 1 2; do
+    rebuilt=false
+    took=0
+    for attempt in 1 2 3; do
       started=$(date +%s)
       rc=0
-      perl -e 'alarm shift; exec @ARGV' 1500 xcrun simctl runtime dyld_shared_cache update "$RUNTIME_ID" || rc=$?
-      echo "dyld_shared_cache update $RUNTIME_ID: exit $rc after $(( $(date +%s) - started )) s"
-      # 26 is "cancelled", as when simdiskimaged registered the runtime again during the build (TT-286): once more.
-      [[ "$rc" -eq 26 ]] || break
-      sleep 30
+      perl -e 'alarm shift; exec @ARGV' 1500 xcrun simctl runtime dyld_shared_cache update "$RUNTIME_ID" > build/dyld-update.txt 2>&1 || rc=$?
+      took=$(( $(date +%s) - started ))
+      cat build/dyld-update.txt
+      echo "dyld_shared_cache update $RUNTIME_ID: exit $rc after $took s"
+      if [[ "$rc" -ne 0 ]]; then
+        # 26 is "cancelled", as when simdiskimaged registered the runtime again during the build (TT-286), 25 a build that
+        # failed (run 827): once more, unless it ran into the time limit.
+        [[ "$took" -lt 600 ]] || break
+        sleep 30
+        continue
+      fi
+      # TT-295: after the sudo import simdiskimaged builds a cache by itself, and update then calls it usable within 0 to
+      # 35 s instead of building one (140 to 210 s). With that cache the simulator ran as if it had none: the boot took 4
+      # to 14 min instead of 1 to 2.5, and the UI tests twice as long, long enough for their waits to run out (runs 826 to
+      # 833; the one run whose update built the cache itself booted in 2 min and passed). So on CI a cache that is usable
+      # at once is removed and built here.
+      path=$(sed -n "s/.*usable at path: '\(.*\)'.*/\1/p" build/dyld-update.txt | tail -n 1)
+      path=${path%/}
+      if [[ -n "${GITHUB_ACTIONS:-}" && "$rebuilt" == false && "$took" -lt 60 && "$path" == /Library/Developer/CoreSimulator/Caches/dyld/?* ]]; then
+        rebuilt=true
+        echo "The cache was there before this step: removing $path to build it here."
+        sudo -n rm -rf "$path" "$(dirname "$path")/inc/$(basename "$path")"* || echo "::warning::Could not remove $path."
+        continue
+      fi
+      break
     done
+    if [[ "$rebuilt" == true && "$took" -lt 60 ]]; then
+      echo "::warning::The dyld shared cache was usable again within $took s of its removal: the simulator may run without it."
+    fi
   ) > build/dyld-cache.log 2>&1 &
   CACHE_PID=$!
 }
@@ -193,12 +218,20 @@ settle_simulator() {
       echo "::warning::A MobileAsset copy of iOS $IOS_VERSION is registered again beside the imported one."
     fi
   fi
+  local started booted
+  started=$(date +%s)
   if ! boot_simulator; then
     xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
     boot_simulator || echo "::warning::The simulator did not finish booting."
   fi
+  booted=$(( $(date +%s) - started ))
   tail -n 2 build/bootstatus.log
-  echo "Booted on: $(runtime_mounts)"
+  echo "Booted in $booted s on: $(runtime_mounts)"
+  # TT-295: with its dyld shared cache the first boot takes 1 to 2.5 min; 4 to 14 min meant a simulator running without
+  # it, whose UI tests ran twice as long as usual and timed out.
+  if [[ "$booted" -gt 300 ]]; then
+    echo "::warning::The simulator took $booted s to boot (1 to 2.5 min with its dyld shared cache): the tests will run slowly."
+  fi
   echo "::endgroup::"
 }
 
@@ -295,6 +328,13 @@ run_tests() {
 
 start_cache_build
 build_tests
+# TT-295: run 802 stopped before compiling at "Could not resolve package dependencies" (a package fetch from GitHub that
+# failed once); the same tree built on its next attempt. Try once more after a pause.
+if [[ "$status" -ne 0 ]] && grep -q "Could not resolve package dependencies" build/xcodebuild.log; then
+  echo "::warning::The Swift packages could not be resolved: building once more in 30 s."
+  sleep 30
+  build_tests
+fi
 built=$status
 if [[ "$built" -eq 0 ]]; then
   settle_simulator
@@ -314,7 +354,11 @@ fi
 # PR #342's runs 50433026726 (both attempts, image 20261216): every unit test passed, then the UI test runner never
 # started ("The test runner failed to initialize for UI testing. (Underlying Error: Timed out while loading
 # Accessibility.)", or "… waiting for AX loaded notification"), while main passed the same tree's UI tests.
-SIMULATOR_LOST='Failed to install or launch the test runner|Invalid device state|cannot determine the runtime bundle|Unable to boot device|Unable to find a device matching|crashed with signal term while preparing to run tests|Timed out waiting [0-9]+ seconds for simulator to boot|Unable to locate launchd_sim|failed to initialize for UI testing'
+# TT-295: the test runner that never answers ("Failed to establish communication with the test runner. (Underlying Error:
+# Channel disconnected)", or "… daemon unix domain socket …"), the device's runtime read as "(null)" ("iOS Simulator (null)
+# doesn't match … deployment target", runs 807, 810, 818 and PR #344's run 833 attempt 4), and a unit test host killed
+# mid-run with no test at fault ("Test crashed with signal term", run 808, while the runtime moved).
+SIMULATOR_LOST='Failed to install or launch the test runner|Failed to establish communication with the test runner|Invalid device state|cannot determine the runtime bundle|iOS Simulator \(null\)|Unable to boot device|Unable to find a device matching|crashed with signal term|Timed out waiting [0-9]+ seconds for simulator to boot|Unable to locate launchd_sim|failed to initialize for UI testing'
 # No retry once the tests recorded reference snapshots: it would pass against them and leave them uncommitted, while a
 # failure here has the workflow commit them and run the tests again itself (with this retry).
 recorded=$(git status --porcelain --untracked-files=all -- Tests 2>/dev/null | grep '__Snapshots__' || true)

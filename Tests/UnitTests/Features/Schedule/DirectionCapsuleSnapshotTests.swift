@@ -179,7 +179,7 @@ final class DirectionCapsuleSnapshotTests: XCTestCase {
             as: .image(
                 drawHierarchyInKeyWindow: true,
                 precision: glassSnapshotPrecision,
-                perceptualPrecision: 0.98,
+                perceptualPrecision: glassPerceptualPrecision(style),
                 layout: .device(config: .iPhone17Pro),
                 traits: UITraitCollection(userInterfaceStyle: style)
             ).comparedAsRecorded,

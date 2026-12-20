@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import TrainTimes
 
-/// The first train strip (TT-288, D157) against the Schedule canvas's boards 29 to 36: the strip on the canvas ground, and
+/// The first train strip (TT-288, D159) against the Schedule canvas's boards 29 to 36: the strip on the canvas ground, and
 /// the sheet, 488 pt at the phone's width, on its first and last steps, light and dark.
 final class FirstTrainSnapshotTests: XCTestCase {
     @MainActor func testStripLight() { snapStrip(.light) }

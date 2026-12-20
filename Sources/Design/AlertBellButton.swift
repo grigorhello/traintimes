@@ -23,7 +23,7 @@ enum BellFace: Equatable, Sendable {
 /// solid in 150 ms once the alert is saved. While iOS asks the bell holds at 1.12 in accent (120 ms ease-out) and finishes
 /// into the pop. A refusal shakes it sideways, 7, 6, 4 and 2 pt over 420 ms, as `shakes` grows.
 ///
-/// Pointing at the bell (TT-288, D157, Schedule canvas board 34): each increase of `hint` pops it once, 1 to 1.3 on
+/// Pointing at the bell (TT-288, D159, Schedule canvas board 34): each increase of `hint` pops it once, 1 to 1.3 on
 /// `TTMotion.swell` and back on the pop's spring, draws it in the accent for 1 s and sends one accent ring out from 18 to
 /// 52 pt, fading over 500 ms. Silent: nothing was tapped. Under Reduce Motion only the accent shows.
 struct AlertBellButton: View {
@@ -208,7 +208,7 @@ struct AlertBellButton: View {
     private static let hintAccent: Duration = .seconds(1)
 }
 
-/// The accent ring that goes out from the bell when it is pointed at (TT-288, D157): from 18 to 52 pt, fading over 500 ms.
+/// The accent ring that goes out from the bell when it is pointed at (TT-288, D159): from 18 to 52 pt, fading over 500 ms.
 /// Unseen at rest, and once it has gone out.
 private struct BellHintRing: View {
     let trigger: Int

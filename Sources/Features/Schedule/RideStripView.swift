@@ -73,7 +73,7 @@ struct RideStripView: View {
 
 /// What the strip under the day strip shows (TT-205, D93): the wrong train warning (TT-250, D127), the ride strip, the
 /// departure question (TT-231), the automatic ride's one-time strip (TT-243, D120), the money back strip (TT-289, D155),
-/// the first train strip (TT-288, D157), or the watched-trip strip, in that order: one at a time, so a later one waits for
+/// the first train strip (TT-288, D159), or the watched-trip strip, in that order: one at a time, so a later one waits for
 /// those before it. No countdown before departure: the train's own card says it. Automatic direction's one-time strip
 /// (TT-236) gave way to the first turn's sheet (TT-265, D135).
 enum RideStripContent: Equatable {
@@ -135,7 +135,7 @@ struct RideStripSlot<Otherwise: View>: View {
     var autoRide: AutoRideStrip?
     /// The money back strip (TT-289, D155); nil shows none.
     var lateRides: LateRides?
-    /// The first train strip (TT-288, D157); nil shows none.
+    /// The first train strip (TT-288, D159); nil shows none.
     var firstTrain: FirstTrainStrip?
     var onOpen: () -> Void = {}
     @ViewBuilder var otherwise: Otherwise

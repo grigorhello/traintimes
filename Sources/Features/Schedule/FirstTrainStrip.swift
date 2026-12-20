@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The first train strip (TT-288, D157; Schedule canvas, boards 29 to 36): a new rider sees their trains first, then one
+/// The first train strip (TT-288, D159; Schedule canvas, boards 29 to 36): a new rider sees their trains first, then one
 /// strip in Schedule's strip slot, "Got a usual train?", leads to the first saved train, which is what puts the countdown and
 /// the platform on the Lock Screen. It shows once Schedule's cards have arrived on Today (`scheduleReady`, from
 /// `ScheduleView`), on at most 5 different days, until the first train is saved or "Not now"; never for an install that
@@ -171,6 +171,6 @@ struct FirstTrainIntro: Identifiable {
 }
 
 extension EnvironmentValues {
-    /// The first train strip (TT-288, D157), from `RootView`; nil in previews and snapshots of Schedule alone.
+    /// The first train strip (TT-288, D159), from `RootView`; nil in previews and snapshots of Schedule alone.
     @Entry var firstTrainStrip: FirstTrainStrip? = nil
 }

@@ -1,6 +1,6 @@
 import XCTest
 
-/// The first train strip (TT-288, D157): after the welcome, Schedule's first cards bring "Got a usual train?"; Show me opens
+/// The first train strip (TT-288, D159): after the welcome, Schedule's first cards bring "Got a usual train?"; Show me opens
 /// the sheet, Pick my train closes it, and the first bell tap saves the train and takes the strip away for good. Fixture runs
 /// meet the strip only with `TT_FIRST_TRAIN` (in memory), so no other test sees it.
 final class FirstTrainTests: XCTestCase {

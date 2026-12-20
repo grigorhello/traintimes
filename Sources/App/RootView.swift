@@ -45,7 +45,7 @@ struct RootView: View {
     @State private var direction: DirectionLook
     /// The automatic ride's one-time strip on Schedule (TT-243, D120).
     @State private var autoRideStrip: AutoRideStrip
-    /// The first train strip on Schedule (TT-288, D157): leads a new rider to a first saved train.
+    /// The first train strip on Schedule (TT-288, D159): leads a new rider to a first saved train.
     @State private var firstTrain: FirstTrainStrip
     /// The Lock Screen card switch (TT-264, D136, `AppDelegate.lockCard`): Settings changes it, the Live Activity and the
     /// alert rules follow it.
@@ -106,7 +106,9 @@ struct RootView: View {
         let schedule = schedule ?? ScheduleViewModel(
             route: routeStore.route, repository: dependencies.repository, clock: dependencies.clock, routeStore: routeStore,
             recents: recents, dismissedNotices: dismissedNotices, watchedTrips: bells.rules, routeCount: RouteCount(),
-            boardingShown: BoardingShown()
+            boardingShown: BoardingShown(),
+            // The display's frames for Last open and `schedule_hitch` (TT-293, D156); none in the unit test host.
+            openMeter: ScheduleOpenMeter(frames: UnitTestHost.isRunning ? nil : DisplayLinkFrames())
         )
         // Automatic direction (TT-234, D116): the look reads the location through its own reader, with Demo place over it
         // in TestFlight and Debug builds, and follows each route the rider chooses.
@@ -152,7 +154,7 @@ struct RootView: View {
             return location.readsOn(autoRideStore, demo: demo)
         }
         _autoRideStrip = State(initialValue: strip)
-        // The first train strip (TT-288, D157): on device in the app; in fixture runs only for its own UI test
+        // The first train strip (TT-288, D159): on device in the app; in fixture runs only for its own UI test
         // (`TT_FIRST_TRAIN`), in memory, so no other test meets it and nothing stays on the simulator.
         let isFixtureRun = ScheduleDependencies.isFixtureRun(environment)
         _firstTrain = State(
@@ -175,6 +177,7 @@ struct RootView: View {
                 direction: location, directionStore: direction.store, look: look,
                 route: { [weak schedule] in schedule?.route }, autoRideCheck: { [weak onBoard] in onBoard?.autoRideCheck },
                 wrongTrainCheck: { [weak wrongTrainCheck] in wrongTrainCheck?.lastCheck },
+                openMeter: { [weak schedule] in schedule?.openMeter },
                 // Live Activities in iOS Settings, read where the app has a Live Activity (not in fixture runs).
                 lockCard: lockCard, liveActivitiesEnabled: { [readsIOS = liveActivity != nil] in readsIOS ? RideLiveActivity.enabledInIOS : true },
                 // Widgets' placed count (TT-263): WidgetKit's, none in previews, the unit test host and UI tests.
@@ -237,7 +240,7 @@ struct RootView: View {
                 onBoard.autoRide?.alertsChanged(alerts)
                 firstTrain.alertsChanged()
             }
-            // The first train in My trains, kept by the server, answers the first train strip for good (TT-288, D157); an
+            // The first train in My trains, kept by the server, answers the first train strip for good (TT-288, D159); an
             // install that already has one never sees it.
             .onChange(of: keepsATrain, initial: true) { _, kept in
                 if kept { firstTrain.trainKept() }

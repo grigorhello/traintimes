@@ -52,7 +52,7 @@ struct ScheduleView: View {
     @Environment(\.autoRideStrip) private var autoRideStrip
     /// The money back reminder (TT-289, D155), from `RootView`; nil in previews and snapshots of Schedule alone.
     @Environment(\.lateRides) private var lateRides
-    /// The first train strip (TT-288, D157), from `RootView`; nil in previews and snapshots of Schedule alone.
+    /// The first train strip (TT-288, D159), from `RootView`; nil in previews and snapshots of Schedule alone.
     @Environment(\.firstTrainStrip) private var firstTrainStrip
     /// How many times each card's bell was pointed at after the first train strip's "Pick my train" (TT-288).
     @State private var bellHints: [TripKey: Int] = [:]
@@ -60,11 +60,9 @@ struct ScheduleView: View {
     /// its touches.
     @Environment(\.rideOpening) private var rideOpening
     @State private var feedbackOpen = false
-    /// The nudge's wait is running; only then does a drag bump `nudgeTouches`, which starts it again.
-    @State private var nudgeWaiting = false
-    @State private var nudgeTouches = 0
-    /// The rating prompt's 2 s wait is running (TT-287, D153); drags count then too.
-    @State private var ratingWaiting = false
+    /// The last drag on the timeline, for the rating prompt's 2 s (TT-287, D153): read by its wait, never observed, so a
+    /// drag redraws nothing (TT-293, D156).
+    @State private var lastDrag = TouchMark()
     /// When the cascade and the Now pulse started, read only by the views that move (TT-164, D61).
     @State private var motion: ScheduleMotionClock
     /// Taps on each day tile, by tile id: each one replays that tile's press.
@@ -139,7 +137,11 @@ struct ScheduleView: View {
             }
             .onDisappear { bells?.closePanel() }
             .toolbar(.hidden, for: .navigationBar)
-            .task { await viewModel.loadIfNeeded() }
+            .task {
+                // With motion, an open is one arrival (TT-293, D156); snapshots load at once.
+                viewModel.playsArrival = playsMotion
+                await viewModel.loadIfNeeded()
+            }
             .task { await viewModel.runClock() }
             // Live status every 30 s, and at once on coming back to the foreground (TT-131).
             .task(id: scenePhase) {
@@ -150,7 +152,7 @@ struct ScheduleView: View {
             // The Feedback button asks after 4 s of a still Schedule (TT-228); anything that breaks the stillness cancels it.
             .task(id: nudgeStillness) { await waitToAskForFeedback() }
             // iOS's rating prompt at a good moment, after 2 s of the same stillness (TT-287, D153).
-            .asksForRating(rest: nudgeStillness, busy: feedbackOpen, waiting: $ratingWaiting) { viewModel.ratingScreen }
+            .asksForRating(rest: nudgeStillness, busy: feedbackOpen, touchedAt: { lastDrag.at }) { viewModel.ratingScreen }
             .onChange(of: viewModel.nowPulse) { startPulse() }
             .onChange(of: viewModel.departureRequest) { startDeparture() }
             .onChange(of: viewModel.landingRequest) { startLanding() }
@@ -188,7 +190,7 @@ struct ScheduleView: View {
             .onDisappear { viewModel.weather.visitStarted() }
             // The money back sheet behind the strip's See how (TT-289, D155).
             .refundSheet(lateRides, formatter: formatter)
-            // The first train strip (TT-288, D157): it shows once the cards are in on Today, and its sheet's "Pick my
+            // The first train strip (TT-288, D159): it shows once the cards are in on Today, and its sheet's "Pick my
             // train" goes back to Now and points at the next train's bell.
             .firstTrainSheet(firstTrainStrip)
             .onChange(of: firstTrainReady, initial: true) { _, ready in firstTrainStrip?.scheduleReady = ready }
@@ -301,7 +303,10 @@ struct ScheduleView: View {
             // Automatic direction's capsule counts too, and a turn starts the wait again (TT-234).
             hasCapsule: bells?.capsule != nil || direction?.capsule.shown != nil,
             hasRideStrip: rideStrip != .otherwise,
-            touches: nudgeTouches + dayTaps.values.reduce(0, +) + viewModel.turns
+            // A scroll by hand is `FeedbackNudge.touched()`, which redraws nothing (TT-293, D156).
+            touches: dayTaps.values.reduce(0, +) + viewModel.turns,
+            // The open's arrival plays: the 1.5 s count from its end (TT-293, D156).
+            isArriving: viewModel.isArriving
         )
     }
 
@@ -310,8 +315,6 @@ struct ScheduleView: View {
     /// again. Nothing plays where Schedule's motion is off (snapshots).
     private func waitToAskForFeedback() async {
         guard showsFeedbackPill, playsMotion, nudgeStillness.isStill, let nudge = feedbackNudge else { return }
-        nudgeWaiting = true
-        defer { nudgeWaiting = false }
         await nudge.playWhileStill()
     }
 
@@ -510,15 +513,16 @@ struct ScheduleView: View {
     /// The money back sheet is up (TT-289, D155): something over Schedule, as the weather sheet is.
     private var isRefundUp: Bool { lateRides?.showsSheet ?? false }
 
-    // MARK: The first train strip (TT-288, D157)
+    // MARK: The first train strip (TT-288, D159)
 
     /// Its sheet is up: something over Schedule, as the weather sheet is.
     private var isFirstTrainUp: Bool { firstTrainStrip?.intro != nil }
 
-    /// The strip waits for the cards on Today.
+    /// The strip waits for the cards on Today and the open's arrival to end (TT-293, D156), so it drops in after the
+    /// timeline has settled; once in, a later arrival (a return to the app) leaves it where it is.
     private var firstTrainReady: Bool {
         guard viewModel.isToday, case .timeline = viewModel.content else { return false }
-        return true
+        return firstTrainStrip?.scheduleReady == true || !viewModel.isArriving
     }
 
     /// "Pick my train": back to Now, then the next train's bell pops once, `FirstTrainStrip.hintDelay` after the sheet
@@ -888,7 +892,12 @@ struct ScheduleView: View {
                         outgoingBell: outgoingBell(for:), riding: onBoard?.riddenTrain, landing: landing,
                         landingCard: viewModel.landedCard, bellHint: { bellHints[$0] ?? 0 }
                     )
-                    .background(ScrollOffsetSetter(offset: viewModel.scrollOffset, order: scrollOrder))
+                    .background(
+                        ScrollOffsetSetter(
+                            offset: viewModel.scrollOffset, order: scrollOrder, place: viewModel.timelinePlace,
+                            meter: viewModel.openMeter
+                        )
+                    )
                 // The empty states only fade in with a new set of trains, never cascade.
                 case .noTrains(let title, let message, let showDay):
                     noTrains(title: title, message: message, showDay: showDay)
@@ -907,7 +916,7 @@ struct ScheduleView: View {
             riderScrolled = false
             scroll(animated: previous != 0 && !viewModel.scrollJumps)
         }
-        // The cards are measured after the first scroll, which moves Now: scroll again (D49).
+        // The cards are measured after the first scroll, which moves Now: correct it (D49).
         .onChange(of: viewModel.settleRequest) {
             settle()
         }
@@ -915,12 +924,16 @@ struct ScheduleView: View {
         .onChange(of: viewModel.rescrollRequest) {
             settle()
         }
+        // Each drag event: nothing here may change what Schedule draws, or every event rebuilds the whole day (TT-293, D156).
         .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { _ in
             if !riderScrolled { riderScrolled = true }
             direction?.touched()
             rideOpening?.touched()
-            // A scroll starts the Feedback button's wait again (TT-228).
-            if nudgeWaiting || ratingWaiting { nudgeTouches += 1 }
+            viewModel.openMeter.riderScrolled()
+            // A scroll starts the Feedback button's and the rating prompt's waits again (TT-228, TT-287), without redrawing
+            // Schedule.
+            feedbackNudge?.touched()
+            lastDrag.at = Date()
             // A scroll closes the day panel (TT-191).
             if isPanelOpen { bells?.closePanel() }
         })
@@ -933,12 +946,12 @@ struct ScheduleView: View {
         scrollOrder = ScrollOrder(token: scrollOrder.token + 1, animated: animated)
     }
 
-    /// A scroll to the present again, unless the rider has taken over the scrolling. Without animation on the first request
-    /// (the launch) and after a jump to new trains (TT-164: the cards cascade in where they land); later ones animate, as
-    /// the request did, so the second scroll only steers the first.
+    /// The request's place again, unless the rider has taken over the scrolling: a correction, never a second glide. It
+    /// waits for the request's glide to end and then moves the last points without animation; closer than 1 pt it does
+    /// nothing (TT-293, D156).
     private func settle() {
         guard !riderScrolled else { return }
-        scroll(animated: viewModel.scrollRequest > 1 && !viewModel.scrollJumps)
+        scrollOrder = ScrollOrder(token: scrollOrder.token + 1, corrects: true)
     }
 
     // MARK: Alerts

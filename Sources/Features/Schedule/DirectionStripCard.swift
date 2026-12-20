@@ -5,7 +5,7 @@ import SwiftUI
 /// its words. The automatic ride's (TT-243, D120): the train glyph and "Rides start by themselves"
 /// (`autoRide(onOK:onTurnOff:)`); Automatic direction's (TT-236) gave way to the first turn's sheet (TT-265, D135). The
 /// money back reminder's (TT-289, D155) has the "$" coin, "See how" and "Not now" (`refund(_:onSeeHow:onNotNow:)`); the
-/// first train strip's (TT-288, D157) the filled bell, "Show me" and "Not now" (`firstTrain(onShowMe:onNotNow:)`). The
+/// first train strip's (TT-288, D159) the filled bell, "Show me" and "Not now" (`firstTrain(onShowMe:onNotNow:)`). The
 /// train question's metrics (22 pt corners, 20 pt bold title, 44 pt buttons, 14/16 padding), not its card: that one has no
 /// body line, fixed ids and a fixed 88 pt No.
 struct DirectionStripCard: View {
@@ -49,7 +49,7 @@ struct DirectionStripCard: View {
         )
     }
 
-    /// The first train strip (TT-288, D157, Schedule canvas board 29): "Got a usual train?", "Tap its bell to see it on your
+    /// The first train strip (TT-288, D159, Schedule canvas board 29): "Got a usual train?", "Tap its bell to see it on your
     /// Lock Screen.", Show me and Not now, each a Tap.
     static func firstTrain(onShowMe: @escaping () -> Void = {}, onNotNow: @escaping () -> Void = {}) -> DirectionStripCard {
         DirectionStripCard(

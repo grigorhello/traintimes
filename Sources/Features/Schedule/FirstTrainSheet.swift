@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The first train strip's sheet (TT-288, D157; Schedule canvas, boards 31 to 33): "Your train on the Lock Screen", the
+/// The first train strip's sheet (TT-288, D159; Schedule canvas, boards 31 to 33): "Your train on the Lock Screen", the
 /// Lock Screen card's three steps as Settings shows them (`LockCardScene` and its captions, unchanged) in the first turn's
 /// sheet form (488 pt, played once, a tap on the stage moves on), "Pick my train" and the quiet line that readies the rider
 /// for iOS's question at the first bell tap (D72). A swipe down or a tap outside it closes it and leaves Schedule as it was.
@@ -55,7 +55,7 @@ struct FirstTrainSheet: View {
 }
 
 extension View {
-    /// Presents the first train strip's sheet while "Show me" holds it open (TT-288, D157).
+    /// Presents the first train strip's sheet while "Show me" holds it open (TT-288, D159).
     func firstTrainSheet(_ strip: FirstTrainStrip?) -> some View {
         modifier(FirstTrainSheetPresenter(strip: strip))
     }

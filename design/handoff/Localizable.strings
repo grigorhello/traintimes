@@ -219,7 +219,7 @@
 "refund.copy.scheduled" = "Scheduled %1$@ to %2$@";
 "refund.copy.arrived" = "Arrived %1$@, %2$@ late";
 
-/* The first train strip (TT-288, D157): a one-time strip on Schedule that leads a new rider to save a first train, and the sheet behind Show me (the Lock Screen card's three steps). */
+/* The first train strip (TT-288, D159): a one-time strip on Schedule that leads a new rider to save a first train, and the sheet behind Show me (the Lock Screen card's three steps). */
 "firsttrain.strip.title" = "Got a usual train?";
 "firsttrain.strip.line" = "Tap its bell to see it on your Lock Screen.";
 "firsttrain.strip.show_me" = "Show me";
@@ -624,6 +624,13 @@
 "settings.last_wrong.source.alert" = "From an alert";
 "settings.last_wrong.source.on_board" = "From I’m on board";
 "settings.last_wrong.source.departure" = "From the departure question";
+"settings.last_open" = "Last open";
+"settings.last_open.moves" = "Scrolls %d · glided %d";
+"settings.last_open.turned" = "route turned";
+"settings.last_open.stayed" = "route stayed";
+"settings.last_open.gaps" = "Longest frame gap: open %@ · scroll by hand %@";
+"settings.last_open.ms" = "%d ms";
+"settings.last_open.unread" = "–";
 "weather.tile" = "Weather";
 "weather.sky.clear" = "Clear";
 "weather.sky.partly" = "Partly cloudy";

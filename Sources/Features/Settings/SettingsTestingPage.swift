@@ -19,7 +19,7 @@ struct SettingsTestingPage: View {
     /// "Ask on Schedule" was tapped: iOS's rating prompt is asked for on the next still Schedule.
     @State private var ratingQueued = false
     @State private var introQueued = false
-    /// The first train strip (TT-288, D157), from `RootView`; nil in previews and snapshots, which leaves its card out.
+    /// The first train strip (TT-288, D159), from `RootView`; nil in previews and snapshots, which leaves its card out.
     @Environment(\.firstTrainStrip) private var firstTrainStrip
     /// "Show on Schedule" was tapped: the strip shows on the next Schedule on Today.
     @State private var firstTrainQueued = false
@@ -83,7 +83,7 @@ struct SettingsTestingPage: View {
         }
     }
 
-    /// First train strip (TT-288, D157): the strip shows on Schedule whatever the rule says, until "Not now" or a change to
+    /// First train strip (TT-288, D159): the strip shows on Schedule whatever the rule says, until "Not now" or a change to
     /// My trains, with nothing kept or counted.
     private func firstTrainCard(_ strip: FirstTrainStrip) -> some View {
         SettingsCard {
@@ -376,6 +376,7 @@ struct SettingsTestingPage: View {
             firstTurnIntroCard
             lastLook
             lastWrong
+            if let text = viewModel.lastOpenText { lastOpen(text) }
         }
     }
 
@@ -457,6 +458,20 @@ struct SettingsTestingPage: View {
         .padding(.top, TTSpace.s1)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("settings.lastWrong")
+    }
+
+    /// The last open of Schedule (TT-293, D156): its scrolls, whether the route turned and the longest frame gaps, kept for
+    /// the run only. Information, as Last look; shown once an open has been measured.
+    private func lastOpen(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("settings.last_open").font(TTFont.footnote).foregroundStyle(TTColor.inkSecondary)
+            Text(verbatim: text).monospacedDigit().font(TTFont.subhead).foregroundStyle(TTColor.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, TTSpace.s4)
+        .padding(.top, TTSpace.s1)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("settings.lastOpen")
     }
 
     // MARK: Demo weather

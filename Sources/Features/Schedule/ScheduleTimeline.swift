@@ -30,7 +30,7 @@ struct ScheduleTimeline: View {
     /// The swell of the card See trains landed on (TT-255, D129), and that card: lifted over its neighbours.
     var landing: LandingCue = .rest
     var landingCard: TripKey?
-    /// How many times each card's bell has been pointed at (TT-288, D157): the first train strip's "Pick my train".
+    /// How many times each card's bell has been pointed at (TT-288, D159): the first train strip's "Pick my train".
     var bellHint: (TripKey) -> Int = { _ in 0 }
 
     @Environment(\.playsScheduleMotion) private var playsMotion
@@ -56,22 +56,27 @@ struct ScheduleTimeline: View {
         let cards = viewModel.cards(formatter, riding: riding)
         let places = Dictionary(layout.cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // The cascade starts with the first card where the timeline opens (Now on today, the first train on another day, the
-        // train before the card a landing shows).
-        let orders = layout.cascadeOrder(scrolledTo: viewModel.scrollOffset)
+        // train before the card a landing shows). Only the cards near there play it (TT-293, D156).
+        let opening = viewModel.scrollOffset
+        let orders = layout.cascadeOrder(scrolledTo: opening)
+        let cues = Dictionary(
+            places.values.map { ($0.id, Self.plays(at: $0, opening: opening) ? cascade : CascadeCue.rest) },
+            uniquingKeysWith: { first, _ in first }
+        )
         ZStack(alignment: .topLeading) {
             Group {
                 gridlines(layout)
                 rail(layout)
-                delayBars(cards, places, orders)
-                connectors(cards, places, orders)
+                delayBars(cards, places, orders, cues)
+                connectors(cards, places, orders, cues)
                 // The Now line runs behind the cards; its dot and label stay on the rail, above the markers.
                 if let nowY = layout.nowY { nowRule(at: nowY) }
             }
             .accessibilityHidden(true)
             .allowsHitTesting(false)
-            cardViews(cards, places, orders)
+            cardViews(cards, places, orders, cues)
             Group {
-                markers(cards, places, orders)
+                markers(cards, places, orders, cues)
                 if let nowY = layout.nowY { nowMarker(at: nowY) }
             }
             .accessibilityHidden(true)
@@ -82,6 +87,16 @@ struct ScheduleTimeline: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: layout.height, alignment: .top)
+    }
+
+    /// How far above and below where the timeline opens a card still plays the cascade; past that it is off screen when the
+    /// cascade plays, so it is drawn at rest and its rail marks with it: a day's other cards then work out no pose each frame
+    /// (TT-293, D156).
+    private static let cascadeAbove: CGFloat = 400
+    private static let cascadeBelow: CGFloat = 1400
+
+    private static func plays(at place: TimelineLayout.Card, opening: CGFloat) -> Bool {
+        place.bottom >= opening - cascadeAbove && place.top <= opening + cascadeBelow
     }
 
     // MARK: Outgoing trains (TT-235, D116)
@@ -123,7 +138,8 @@ struct ScheduleTimeline: View {
     // MARK: Cards
 
     private func cardViews(
-        _ cards: [DepartureCard], _ places: [TripKey: TimelineLayout.Card], _ orders: [TripKey: Int]
+        _ cards: [DepartureCard], _ places: [TripKey: TimelineLayout.Card], _ orders: [TripKey: Int],
+        _ cues: [TripKey: CascadeCue]
     ) -> some View {
         ForEach(cards) { card in
             if let place = places[card.id] {
@@ -145,7 +161,7 @@ struct ScheduleTimeline: View {
                     // A ride that starts or ends on this train cross-fades its card, like Boarding (TT-256, D130).
                     .animation(onBoardFade(reduceMotion: reduceMotion), value: card.isOnBoard)
                 }
-                .cascadeEntrance(cascade, order: orders[card.id] ?? 0, moves: !viewModel.isPastDay)
+                .cascadeEntrance(cues[card.id] ?? .rest, order: orders[card.id] ?? 0, moves: !viewModel.isPastDay)
                 .padding(.leading, Self.cardX)
                 .padding(.trailing, TTSpace.s5)
                 .offset(y: place.top)
@@ -245,14 +261,15 @@ struct ScheduleTimeline: View {
 
     /// 4 pt amber bar down the rail from a delayed train's scheduled marker to its expected one: its length is the delay.
     private func delayBars(
-        _ cards: [DepartureCard], _ places: [TripKey: TimelineLayout.Card], _ orders: [TripKey: Int]
+        _ cards: [DepartureCard], _ places: [TripKey: TimelineLayout.Card], _ orders: [TripKey: Int],
+        _ cues: [TripKey: CascadeCue]
     ) -> some View {
         ForEach(cards) { card in
             if let bar = places[card.id]?.delayBar {
                 Capsule()
                     .fill(TTColor.delayInk)
                     .frame(width: Self.delayBarWidth, height: bar.upperBound - bar.lowerBound)
-                    .cascadeEntrance(cascade, order: orders[card.id] ?? 0, moves: false)
+                    .cascadeEntrance(cues[card.id] ?? .rest, order: orders[card.id] ?? 0, moves: false)
                     .offset(x: Self.railX - Self.delayBarWidth / 2, y: bar.lowerBound)
             }
         }
@@ -261,7 +278,8 @@ struct ScheduleTimeline: View {
     /// 2 pt line from each marker to its card, in the marker's colour: ink-tertiary, cancel-ink for a cancelled train. The next
     /// train's line carries a glint that runs from the rail into its card, over and over (D80).
     private func connectors(
-        _ cards: [DepartureCard], _ places: [TripKey: TimelineLayout.Card], _ orders: [TripKey: Int]
+        _ cards: [DepartureCard], _ places: [TripKey: TimelineLayout.Card], _ orders: [TripKey: Int],
+        _ cues: [TripKey: CascadeCue]
     ) -> some View {
         ForEach(cards) { card in
             if let place = places[card.id] {
@@ -279,7 +297,7 @@ struct ScheduleTimeline: View {
                     .offset(y: rail.offsetY)
                     .opacity(rail.opacity)
                 }
-                .cascadeEntrance(cascade, order: orders[card.id] ?? 0, moves: false)
+                .cascadeEntrance(cues[card.id] ?? .rest, order: orders[card.id] ?? 0, moves: false)
                 .offset(x: card.isDeparted ? Self.railX : Self.railX + Self.markerSize / 2, y: place.railY - Self.railWidth / 2)
             }
         }
@@ -288,13 +306,14 @@ struct ScheduleTimeline: View {
     /// Each train's marker on the rail; a delayed train also keeps a hollow amber marker at its scheduled time. They fade in
     /// with their card's cascade.
     private func markers(
-        _ cards: [DepartureCard], _ places: [TripKey: TimelineLayout.Card], _ orders: [TripKey: Int]
+        _ cards: [DepartureCard], _ places: [TripKey: TimelineLayout.Card], _ orders: [TripKey: Int],
+        _ cues: [TripKey: CascadeCue]
     ) -> some View {
         ForEach(cards) { card in
             if let place = places[card.id] {
                 if let scheduledY = place.scheduledMarkerY {
                     ring(TTColor.delayInk)
-                        .cascadeEntrance(cascade, order: orders[card.id] ?? 0, moves: false)
+                        .cascadeEntrance(cues[card.id] ?? .rest, order: orders[card.id] ?? 0, moves: false)
                         .centred(x: Self.railX, y: scheduledY)
                 }
                 DeparturePlaying(cue: departure, involved: departure.departing.contains(card.id)) { elapsed, _, reduceMotion in
@@ -303,7 +322,7 @@ struct ScheduleTimeline: View {
                         .offset(y: rail.offsetY)
                         .opacity(rail.opacity)
                 }
-                .cascadeEntrance(cascade, order: orders[card.id] ?? 0, moves: false)
+                .cascadeEntrance(cues[card.id] ?? .rest, order: orders[card.id] ?? 0, moves: false)
                 .centred(x: Self.railX, y: place.railY)
             }
         }
@@ -415,7 +434,7 @@ struct DepartureCardView: View {
     var keepsBell = false
     /// The bell's scale in the landed card's swell (TT-255, D129), its pop; 1 at rest.
     var bellPop: CGFloat = 1
-    /// Each increase points at the bell (TT-288, D157).
+    /// Each increase points at the bell (TT-288, D159).
     var bellHint = 0
 
     @State private var height: CGFloat = 0

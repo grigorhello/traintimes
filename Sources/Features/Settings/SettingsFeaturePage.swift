@@ -55,7 +55,7 @@ final class FeatureIntroSession {
         outcome = .gotIt
     }
 
-    /// The first train strip's sheet: "Pick my train", just before it goes (TT-288, D157).
+    /// The first train strip's sheet: "Pick my train", just before it goes (TT-288, D159).
     func pickedMyTrain() {
         outcome = .pickMyTrain
     }

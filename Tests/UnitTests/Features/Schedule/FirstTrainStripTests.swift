@@ -1,7 +1,7 @@
 import XCTest
 @testable import TrainTimes
 
-/// The first train strip (TT-288, D157): shown once Schedule's cards are in on Today, on at most 5 days, until the first
+/// The first train strip (TT-288, D159): shown once Schedule's cards are in on Today, on at most 5 days, until the first
 /// train is saved or "Not now"; never with a train in My trains; its place in the strip slot; its sheet and its events.
 @MainActor
 final class FirstTrainStripTests: XCTestCase {

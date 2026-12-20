@@ -76,3 +76,23 @@ export const STATIONS: Readonly<Record<string, readonly [latitude: number, longi
   WH: [43.86484, -78.93818],
   WR: [43.266775, -79.866222],
 };
+
+/**
+ * Each GO rail station's name as a shared train's page writes it (TT-290, D158): GO's GTFS `stop_name` as the app ships it
+ * (`GONetwork`), shortened as the app's `StationNames.short` does ("Clarkson GO" is "Clarkson", "Union Station GO" is
+ * "Union"). A station missing here (a new one) shows its id.
+ */
+export const STATION_NAMES: Readonly<Record<string, string>> = {
+  AC: 'Acton', AD: 'Allandale Waterfront', AG: 'Agincourt', AJ: 'Ajax', AL: 'Aldershot', AP: 'Appleby', AU: 'Aurora',
+  BA: 'Barrie South', BD: 'Bradford', BE: 'Bramalea', BL: 'Bloor', BM: 'Bloomington', BO: 'Bronte',
+  BR: 'Brampton Innovation District', BU: 'Burlington', CE: 'Centennial', CF: 'Confederation', CL: 'Clarkson',
+  CO: 'Cooksville', DA: 'Danforth', DI: 'Dixie', DW: 'Downsview Park', EA: 'East Gwillimbury', EG: 'Eglinton',
+  ER: 'Erindale', ET: 'Etobicoke North', EX: 'Exhibition', GE: 'Georgetown', GL: 'Guelph Central', GO: 'Gormley',
+  GU: 'Guildwood', HA: 'Hamilton GO Centre', KC: 'King City', KE: 'Kennedy', KI: 'Kitchener', KP: 'Kipling',
+  LA: 'Langstaff', LI: 'Old Elm', LO: 'Long Branch', LS: 'Lisgar', MA: 'Malton', MD: 'Mount Dennis', ME: 'Meadowvale',
+  MI: 'Mimico', MJ: 'Mount Joy', MK: 'Milliken', ML: 'Milton', MO: 'Mount Pleasant', MP: 'Maple', MR: 'Markham',
+  NE: 'Newmarket', NI: 'Niagara Falls', OA: 'Oakville', OL: 'Old Cummer', OR: 'Oriole', OS: 'Durham College Oshawa',
+  PIN: 'Pickering', PO: 'Port Credit', RI: 'Richmond Hill', RO: 'Rouge Hill', RU: 'Rutherford', SC: 'Scarborough',
+  SCTH: 'St. Catharines', SF: 'Stratford', SR: 'Streetsville', ST: 'Stouffville', UI: 'Unionville', UN: 'Union',
+  WE: 'Weston', WH: 'Whitby', WR: 'West Harbour',
+};

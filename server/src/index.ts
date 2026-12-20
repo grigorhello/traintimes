@@ -1,6 +1,7 @@
 // Train Times alert server (TT-140, D38): a Cloudflare Worker with a D1 database, on the Workers Free plan (D43).
 // - fetch: the app's API (src/api.ts), feedback (src/feedback.ts), GO's live feeds and platforms relayed to the app
-//   (src/relay.ts, src/platforms.ts) and the daily timetable upload from GitHub Actions (src/upload.ts).
+//   (src/relay.ts, src/platforms.ts), a shared train's page on traintimes.ca (src/ride.ts) and the daily timetable upload
+//   from GitHub Actions (src/upload.ts).
 // - every minute: the monitoring cycle (src/monitor.ts).
 // - daily: retention.
 
@@ -11,6 +12,7 @@ import { applyRetention, monitor } from './monitor.ts';
 import { decodeFeed } from './realtime.ts';
 import { downloadNextService, downloadUnionDepartures, handlePlatforms, PlatformRelay } from './platforms.ts';
 import { downloadFeed, FeedRelay, handleLive, vehiclesOf } from './relay.ts';
+import { handleRide } from './ride.ts';
 import { GITHUB_JWKS_URL, handleTimetableUpload, type JWKS } from './upload.ts';
 
 export interface Env {
@@ -83,6 +85,10 @@ export default {
       const platformBoard = await handlePlatforms(request, platformRelay(env));
       if (platformBoard) return platformBoard;
       if (pathname === '/v1/feedback') return await handleFeedback(request, env.DB, Date.now());
+      if (pathname === '/v1/ride') {
+        const tripUpdates = () => feedRelay(env).get('TripUpdates');
+        return await handleRide(request, { db: env.DB, tripUpdates, cache: caches.default, now: Date.now() });
+      }
       if (pathname.startsWith('/v1/timetables/')) {
         return await handleTimetableUpload(request, env.DB, Date.now(), env.TIMETABLE_WORKFLOW, githubKeys);
       }

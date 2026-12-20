@@ -45,6 +45,8 @@ struct RootView: View {
     @State private var direction: DirectionLook
     /// The automatic ride's one-time strip on Schedule (TT-243, D120).
     @State private var autoRideStrip: AutoRideStrip
+    /// The first train strip on Schedule (TT-288, D159): leads a new rider to a first saved train.
+    @State private var firstTrain: FirstTrainStrip
     /// The Lock Screen card switch (TT-264, D136, `AppDelegate.lockCard`): Settings changes it, the Live Activity and the
     /// alert rules follow it.
     @State private var lockCard: LockCardStore
@@ -152,6 +154,17 @@ struct RootView: View {
             return location.readsOn(autoRideStore, demo: demo)
         }
         _autoRideStrip = State(initialValue: strip)
+        // The first train strip (TT-288, D159): on device in the app; in fixture runs only for its own UI test
+        // (`TT_FIRST_TRAIN`), in memory, so no other test meets it and nothing stays on the simulator.
+        let isFixtureRun = ScheduleDependencies.isFixtureRun(environment)
+        _firstTrain = State(
+            initialValue: FirstTrainStrip(
+                shows: !isFixtureRun || environment["TT_FIRST_TRAIN"] != nil,
+                defaults: isFixtureRun ? nil : .standard,
+                clock: dependencies.clock,
+                hasTrain: { [weak rules] in !(rules?.rules.isEmpty ?? true) }
+            )
+        )
         _router = State(initialValue: router)
         _schedule = State(initialValue: schedule)
         _settings = State(initialValue: settings)
@@ -225,6 +238,12 @@ struct RootView: View {
             .onChange(of: alerts.rules) {
                 liveActivity?.alertsChanged()
                 onBoard.autoRide?.alertsChanged(alerts)
+                firstTrain.alertsChanged()
+            }
+            // The first train in My trains, kept by the server, answers the first train strip for good (TT-288, D159); an
+            // install that already has one never sees it.
+            .onChange(of: keepsATrain, initial: true) { _, kept in
+                if kept { firstTrain.trainKept() }
             }
             // The Lock Screen card turned off or on in Settings (TT-264, D136): a card that runs ends at the tap, and the
             // alert server hears it with the registration, so it sends no push-to-start and follows no card meanwhile.
@@ -238,6 +257,11 @@ struct RootView: View {
                 if phase == .background { rating?.wentToBackground() }
                 if phase == .background, schedule.route != nil { schedule.wentToBackground() }
             }
+    }
+
+    /// My trains holds a train the server keeps (On, or saved with notifications off, or waiting for review).
+    private var keepsATrain: Bool {
+        alerts.rules.contains { [.on, .notificationsOff, .reviewNeeded].contains(alerts.state(of: $0)) }
     }
 
     /// The screen on top: the presented sheet, else the selected tab (the welcome or its route form until a route is saved).
@@ -278,6 +302,7 @@ struct RootView: View {
                     .environment(\.directionLook, direction)
                     .environment(\.autoRideStrip, autoRideStrip)
                     .environment(\.lateRides, lateRides)
+                    .environment(\.firstTrainStrip, firstTrain)
                     .environment(\.rideOpening, rideOpening)
                     // The rating prompt, and the feedback a sheet sends holding it back for 14 days (TT-287, D153).
                     .environment(\.ratingPrompt, rating)

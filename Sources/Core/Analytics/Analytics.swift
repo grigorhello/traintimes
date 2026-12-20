@@ -16,7 +16,7 @@ struct AnalyticsEvent: Equatable, Sendable {
     /// (`Analytics`), never from a launch iOS made unseen. `$screen` follows the same rule.
     static let seenOnScreen: Set<String> = [
         "launch_splash_ended", "offline_shown", "boarding_shown", "train_departed", "weather_unavailable",
-        "feedback_nudge_shown", "refund_strip_shown", "schedule_hitch",
+        "feedback_nudge_shown", "refund_strip_shown", "schedule_hitch", "first_train_strip_shown",
     ]
 
     var saysSeen: Bool { Self.seenOnScreen.contains(name) }
@@ -438,6 +438,17 @@ extension AnalyticsEvent {
     /// The strip's answer: `see_how` (opens the sheet) or `not_now` (hides it for 3 days, then the second one ends it).
     static func refundStripAnswered(_ answer: String, demo: Bool) -> Self {
         Self("refund_strip_answered", ["answer": .string(answer), "demo": .bool(demo)])
+    }
+
+    /// The first train strip was on screen (TT-288, D159): once per install.
+    static var firstTrainStripShown: Self {
+        Self("first_train_strip_shown")
+    }
+
+    /// The first train strip's answer: `show_me` (its first tap only; the strip stays), `not_now`, or `saved` (the first
+    /// train in My trains, kept by the server, after the strip had shown).
+    static func firstTrainStripAnswered(_ answer: String) -> Self {
+        Self("first_train_strip_answered", ["answer": .string(answer)])
     }
 
     /// The sheet's "Claim on GO’s site": traintimes.ca/refund opened, which forwards to GO's claim page.

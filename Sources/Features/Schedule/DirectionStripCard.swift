@@ -4,7 +4,8 @@ import SwiftUI
 /// the line that says what it does and that Settings turns it off, then OK, which fills the width, and Turn off, as wide as
 /// its words. The automatic ride's (TT-243, D120): the train glyph and "Rides start by themselves"
 /// (`autoRide(onOK:onTurnOff:)`); Automatic direction's (TT-236) gave way to the first turn's sheet (TT-265, D135). The
-/// money back reminder's (TT-289, D155) has the "$" coin, "See how" and "Not now" (`refund(_:onSeeHow:onNotNow:)`). The
+/// money back reminder's (TT-289, D155) has the "$" coin, "See how" and "Not now" (`refund(_:onSeeHow:onNotNow:)`); the
+/// first train strip's (TT-288, D159) the filled bell, "Show me" and "Not now" (`firstTrain(onShowMe:onNotNow:)`). The
 /// train question's metrics (22 pt corners, 20 pt bold title, 44 pt buttons, 14/16 padding), not its card: that one has no
 /// body line, fixed ids and a fixed 88 pt No.
 struct DirectionStripCard: View {
@@ -12,6 +13,8 @@ struct DirectionStripCard: View {
         case train
         /// The money back reminder's "$" in an accent coin (TT-289).
         case coin
+        /// The first train strip's filled bell in the accent (TT-288).
+        case bell
     }
 
     let title: Text
@@ -43,6 +46,16 @@ struct DirectionStripCard: View {
             title: Text(verbatim: strip.title), line: Text(verbatim: strip.line), id: "refund.strip", glyph: .coin,
             okLabel: "refund.strip.see_how", offLabel: "refund.strip.not_now", feel: .press,
             onOK: onSeeHow, onTurnOff: onNotNow
+        )
+    }
+
+    /// The first train strip (TT-288, D159, Schedule canvas board 29): "Got a usual train?", "Tap its bell to see it on your
+    /// Lock Screen.", Show me and Not now, each a Tap.
+    static func firstTrain(onShowMe: @escaping () -> Void = {}, onNotNow: @escaping () -> Void = {}) -> DirectionStripCard {
+        DirectionStripCard(
+            title: Text("firsttrain.strip.title"), line: Text("firsttrain.strip.line"), id: "firstTrain.strip", glyph: .bell,
+            okLabel: "firsttrain.strip.show_me", offLabel: "firsttrain.strip.not_now", feel: .press,
+            onOK: onShowMe, onTurnOff: onNotNow
         )
     }
 
@@ -105,6 +118,13 @@ struct DirectionStripCard: View {
                         .font(TTFont.refundCoin)
                         .foregroundStyle(TTColor.onAccent)
                 }
+        case .bell:
+            Image(systemName: "bell.fill")
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(TTColor.accent)
+                .frame(width: 20, height: 20)
+                .frame(width: 22, height: 22)
         }
     }
 }

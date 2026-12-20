@@ -103,7 +103,7 @@ final class AlertsSnapshotTests: XCTestCase {
                 drawHierarchyInKeyWindow: true,
                 // The tab bar's glass, which `rendersGlass` does not reach, differs by a few pixels from run to run.
                 precision: glassSnapshotPrecision,
-                perceptualPrecision: 0.98,
+                perceptualPrecision: glassPerceptualPrecision(style),
                 layout: .device(config: .iPhone17Pro),
                 traits: UITraitCollection(userInterfaceStyle: style)
             ).comparedAsRecorded,

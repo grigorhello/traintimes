@@ -137,7 +137,8 @@
     return (ago < 1 ? 'Updated just now' : 'Updated ' + duration(ago) + ' ago') + ' · refreshes by itself';
   }
 
-  function set(el, html) { if (el.innerHTML !== html) el.innerHTML = html; }
+  /** Replaces a part only when its markup changed (the browser rewrites innerHTML, so the last string is kept). */
+  function set(el, html) { if (el.ttHTML !== html) { el.ttHTML = html; el.innerHTML = html; } }
 
   /** Draws the answer at `now`; `jump` puts the train in place without gliding (the first answer, Reduce Motion). */
   function draw(jump) {

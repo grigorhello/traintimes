@@ -18,7 +18,8 @@
   }
   window.ttTrack = track;
   // A shared train's page (traintimes.ca/ride, TT-290, D158) keeps its link out of PostHog: the link names a train, a day
-  // and two stations, so every address an event carries loses its query there, and nothing is recorded or heat-mapped.
+  // and two stations, so any address an event carries loses that query (on any page: the next page's referrer), and
+  // that page is never recorded or heat-mapped.
   var shared = /^\/ride(\/|$)/.test(location.pathname);
   function scrub(v) {
     if (typeof v === 'string') return /\/ride\/?\?/.test(v) ? v.split('?')[0] : v;
@@ -40,7 +41,8 @@
       capture_performance: { web_vitals: !shared },
       capture_exceptions: true,
       disable_session_recording: shared,
-      before_send: function (e) { return shared && e ? scrub(e) : e; },
+      /* on every page: the home page's $referrer can be a shared train's address */
+      before_send: function (e) { return e ? scrub(e) : e; },
       session_recording: { maskAllInputs: true, maskTextSelector: '.talk form' },
       /* before the first $pageview, so every event carries them */
       loaded: function (p) {

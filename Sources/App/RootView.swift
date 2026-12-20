@@ -257,6 +257,11 @@ struct RootView: View {
         return RatingNotingFeedbackSender(base: feedbackSender, rating: rating)
     }
 
+    /// A sheet is over the tabs: one of the router's, or the bells' notifications-off sheet (TT-294, D157).
+    private var isCovered: Bool {
+        router.presentedSheet != nil || bells.notificationsSheet != nil
+    }
+
     /// The welcome until the first route, then the tabs; the splash over both on a cold start with a saved route.
     private var tabs: some View {
         ZStack {
@@ -274,8 +279,8 @@ struct RootView: View {
                     // The rating prompt, and the feedback a sheet sends holding it back for 14 days (TT-287, D153).
                     .environment(\.ratingPrompt, rating)
                     .environment(\.feedbackSender, ratingFeedbackSender)
-                    .environment(\.scheduleCovered, router.presentedSheet != nil || router.selectedTab != .schedule)
-                    .environment(\.visibleTab, router.presentedSheet == nil ? router.selectedTab : nil)
+                    .environment(\.scheduleCovered, isCovered || router.selectedTab != .schedule)
+                    .environment(\.visibleTab, isCovered ? nil : router.selectedTab)
                     .transition(.opacity.animation(.easeInOut(duration: 0.3)))
             }
         }
@@ -484,6 +489,8 @@ struct RootView: View {
                 }
                 .tag(AppTab.settings)
         }
+        // A bell refused while notifications are off, on Schedule or the My trains tab (TT-294, D157).
+        .notificationsOffSheet(bells, source: router.selectedTab == .alerts ? .alertsTab : .schedule)
     }
 
     /// The ride's ending and the departure question, apart from `tabs` so each chain type-checks in reasonable time. A ride

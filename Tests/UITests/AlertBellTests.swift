@@ -72,9 +72,10 @@ final class AlertBellTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "sheet.alertSetup").firstMatch.exists, "no sheet of ours")
     }
 
-    /// Don't Allow saves nothing: the bell stays an outline, the capsule says "Notifications are off" with Turn on, and the
-    /// Alerts tab is still empty. The dialog's answer comes from `TT_NOTIFICATIONS=deny`: a real Don't Allow would stay on
-    /// the simulator for every later test, since iOS asks once per install and a UI test cannot reset it.
+    /// Don't Allow saves nothing: the bell stays an outline, the capsule says "Notifications are off" with Turn on, a second
+    /// tap raises the notifications-off sheet (TT-294, D157), and the Alerts tab is still empty. The dialog's answer comes
+    /// from `TT_NOTIFICATIONS=deny`: a real Don't Allow would stay on the simulator for every later test, since iOS asks
+    /// once per install and a UI test cannot reset it.
     @MainActor
     func testDontAllowSavesNothingAndExplains() {
         let app = XCUIApplication.onFixtures()
@@ -91,6 +92,14 @@ final class AlertBellTests: XCTestCase {
         let turnOn = app.buttons["alert.capsule.action"]
         XCTAssertTrue(turnOn.waitForExistence(timeout: 15))
         XCTAssertEqual(turnOn.label, "Turn on")
+        XCTAssertEqual(bell.label, "Alert for 7:32 AM train")
+
+        bell.tap()
+        let later = app.buttons["notifications.sheet.later"]
+        XCTAssertTrue(later.waitForExistence(timeout: 15))
+        XCTAssertEqual(app.buttons["notifications.sheet.turnOn"].label, "Turn on in iOS Settings")
+        later.tap()
+        XCTAssertTrue(later.waitForNonExistence(timeout: 15))
         XCTAssertEqual(bell.label, "Alert for 7:32 AM train")
 
         app.tabBars.buttons[MyTrainsCopy.tab].tap()

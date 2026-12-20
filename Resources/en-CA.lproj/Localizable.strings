@@ -390,6 +390,8 @@
 "settings.notifications.off" = "Off";
 "settings.notifications.status_off" = "Notifications are off";
 "settings.notifications.turn_on_ios" = "Turn on in iOS Settings";
+/* The notifications-off sheet after a bell tap (TT-294, D157): the title is settings.notifications.status_off, the button settings.notifications.turn_on_ios, Not now loc.later. */
+"notifications.sheet.line" = "Train Times needs them to tell you when your train is late, cancelled or boarding.";
 "settings.support.feedback" = "Send feedback";
 "settings.maps_app" = "Maps app";
 "settings.maps_app.not_chosen" = "Not chosen";

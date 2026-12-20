@@ -347,6 +347,7 @@ struct SettingsTestingPage: View {
             firstTurnIntroCard
             lastLook
             lastWrong
+            if let text = viewModel.lastOpenText { lastOpen(text) }
         }
     }
 
@@ -428,6 +429,20 @@ struct SettingsTestingPage: View {
         .padding(.top, TTSpace.s1)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("settings.lastWrong")
+    }
+
+    /// The last open of Schedule (TT-293, D156): its scrolls, whether the route turned and the longest frame gaps, kept for
+    /// the run only. Information, as Last look; shown once an open has been measured.
+    private func lastOpen(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("settings.last_open").font(TTFont.footnote).foregroundStyle(TTColor.inkSecondary)
+            Text(verbatim: text).monospacedDigit().font(TTFont.subhead).foregroundStyle(TTColor.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, TTSpace.s4)
+        .padding(.top, TTSpace.s1)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("settings.lastOpen")
     }
 
     // MARK: Demo weather

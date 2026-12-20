@@ -50,11 +50,12 @@ final class ScheduleViewModel {
     /// A refresh never bumps it, so pull to refresh keeps the scroll position.
     private(set) var scrollRequest = 0
     /// Bumped once, after a scroll request, when every card has been measured and the layout has settled: the view
-    /// scrolls again (without animation on the launch's request, animated after it), because the first scroll ran on
-    /// estimated card sizes (D49).
+    /// corrects the scroll, because the first one ran on estimated card sizes (D49). A correction never glides: it waits
+    /// for the request's glide and moves the last points without animation (TT-293, D156).
     private(set) var settleRequest = 0
-    /// Bumped twice, a moment after a scroll request: the view scrolls again (as `settleRequest` does), in case the first
-    /// scroll ran before the content was laid out, as when the timeline had just replaced the loading skeleton (TT-159, D52).
+    /// Bumped twice, a moment after a scroll request: the view corrects the scroll (as for `settleRequest`), in case the
+    /// first scroll ran before the content was laid out, as when the timeline had just replaced the loading skeleton
+    /// (TT-159, D52).
     private(set) var rescrollRequest = 0
     /// A scroll request is waiting for the cards to be measured.
     @ObservationIgnored private var awaitsMeasurement = false
@@ -174,6 +175,28 @@ final class ScheduleViewModel {
     /// then first noted, not felt as turning late.
     @ObservationIgnored private var fillsLive = false
 
+    /// Schedule's motion plays, as the view reports it (`\.playsScheduleMotion`): an open is then one arrival that holds
+    /// what would move the timeline until it has played (TT-293, D156). Off in the unit test host, so loads and polls land
+    /// at once there.
+    @ObservationIgnored var playsArrival = false
+    /// An arrival runs (TT-293, D156): from the open (a cold start, a return) or a turn until `arrivalRest` after its scroll
+    /// and cascade start (the splash's lift on a cold start). A poll's live status, the minute tick and a turn's live status
+    /// wait for its end and then go in in one pass; the Feedback button counts its stillness from then.
+    private(set) var isArriving = false
+    @ObservationIgnored private var arrivalTicket = 0
+    /// The arrival's scroll and cascade wait under the launch splash: its rest counts from the lift.
+    @ObservationIgnored private var restsAtLift = false
+    /// A poll, the tick or a turn's live status came during the arrival: resolved once it has played.
+    @ObservationIgnored private var heldUpdate = false
+    /// How long an arrival's motion plays: the cascade's last card settling, and a frame or two; the scroll's glide ends
+    /// sooner.
+    static let arrivalRest: Duration = .milliseconds(Int(((CascadeMotion.duration + 0.1) * 1000).rounded()))
+    private let arrivalRest: Duration
+    /// What the last open did, for Settings › Testing › Last open and `schedule_hitch` (TT-293, D156).
+    let openMeter: ScheduleOpenMeter
+    /// Where the timeline stands, read from its scroll view: a turn's old cards are drawn from there (TT-293, D156).
+    let timelinePlace: TimelinePlace
+
     /// The trains a turn replaced, as they stood at that moment (TT-235, D116).
     struct OutgoingTrains {
         /// The `entranceRequest` that brought the new trains: the old ones are drawn only while it is the latest.
@@ -203,9 +226,13 @@ final class ScheduleViewModel {
         recents: RecentRoutes = RecentRoutes(defaults: nil), dismissedNotices: DismissedNotices = DismissedNotices(defaults: nil),
         watchedTrips: any WatchedTripsProviding = NoWatchedTrips(), routeCount: RouteCount = RouteCount(defaults: nil),
         boardingShown: BoardingShown = BoardingShown(defaults: nil), weather: WeatherTileModel? = nil,
-        haptics: any HapticPlaying = TTHaptics.shared
+        haptics: any HapticPlaying = TTHaptics.shared, openMeter: ScheduleOpenMeter? = nil,
+        arrivalRest: Duration = ScheduleViewModel.arrivalRest
     ) {
         self.route = route
+        self.openMeter = openMeter ?? ScheduleOpenMeter()
+        timelinePlace = TimelinePlace()
+        self.arrivalRest = arrivalRest
         self.weather = weather ?? .app(clock: clock, station: route?.from)
         self.haptics = haptics
         self.routeCount = routeCount
@@ -388,9 +415,9 @@ final class ScheduleViewModel {
         settleIfMeasured()
     }
 
-    /// A scroll request, then another once every card has its measured size (D49): the first scroll ran before the cards
-    /// were measured, so the Now line has moved since. The view makes the launch's second scroll without animation and
-    /// later ones with.
+    /// A scroll request, then a correction once every card has its measured size (D49): the first scroll ran before the cards
+    /// were measured, so the Now line has moved since. The request glides unless it is the launch's or `jumping`; its
+    /// corrections never do (TT-293, D156).
     private func requestScroll(jumping: Bool = false, focus: TripKey? = nil) {
         pulsesOnSettle = false
         scrollJumps = jumping
@@ -425,6 +452,11 @@ final class ScheduleViewModel {
     func tick(playsDepartures: Bool = true) {
         let current = clock.now
         guard current != now else { return }
+        // An arrival plays: the minute goes in once it has (TT-293, D156).
+        guard !holdsChanges else {
+            heldUpdate = true
+            return
+        }
         now = current
         countBoarding()
         relayout(playsDepartures: playsDepartures)
@@ -463,6 +495,8 @@ final class ScheduleViewModel {
         }
         selectedDay = current
         guard hasLoaded else { return }
+        // The new day's trains go in at once, also during an arrival (TT-293, D156).
+        endArrival()
         await load()
         requestScroll()
     }
@@ -581,6 +615,8 @@ final class ScheduleViewModel {
     /// The first load, then a scroll to the present; the cards cascade in, and Now pulses once the scroll has settled.
     func loadIfNeeded() async {
         guard !hasLoaded else { return }
+        // The cold start's one arrival (TT-293, D156): its trains come with their live status, then one jump to Now.
+        beginArrival()
         let turnsBefore = turns
         await loadNewTrains()
         // A turn made while this load ran (Automatic direction under the splash, TT-235) brought its own trains, its jump
@@ -588,15 +624,18 @@ final class ScheduleViewModel {
         guard turns == turnsBefore else { return }
         requestScroll()
         pulsesOnSettle = true
+        playArrival()
     }
 
     /// Pull to refresh. Cards keep their trip key (D9), so they keep their identity, and the scroll position stays.
     func refresh() async {
+        endArrival()
         await load()
     }
 
     /// Try again on the failed card: "Loading timetable" again while the download runs.
     func retry() async {
+        endArrival()
         timetableFailed = false
         await load()
     }
@@ -619,13 +658,18 @@ final class ScheduleViewModel {
     /// without waiting.
     func pollOnce(playsDepartures plays: Bool) async {
         guard hasLoaded, !isLoading else { return }
-        // Data left on screen while the app was away ages first, so it never shows as live during the fetch (D13).
-        now = clock.now
         if today != knownToday {
+            now = clock.now
             // The day changed while the app stayed in memory (or in the background): the timeline moves to Today
             // and the present, as a relaunch would (D30, D52).
             await rollOverIfNeeded()
+        } else if holdsChanges {
+            // An arrival plays: the aged data and the new status go in once it has, in one pass (TT-293, D156).
+            heldUpdate = true
+            if isToday { await load(playsDepartures: plays) }
         } else {
+            // Data left on screen while the app was away ages first, so it never shows as live during the fetch (D13).
+            now = clock.now
             resolve(playsDepartures: plays)
             if isToday { await load(playsDepartures: plays) }
         }
@@ -636,6 +680,7 @@ final class ScheduleViewModel {
     func select(_ day: ServiceDay) async {
         if day == today { return await backToNow() }
         guard day != selectedDay else { return }
+        endArrival()
         Analytics.track(.dayChanged(offset: today.days(to: day)))
         selectedDay = day
         daySelection += 1
@@ -652,6 +697,7 @@ final class ScheduleViewModel {
     /// Tapping the Schedule tab while Schedule shows: back to today and the present in one tap (D49), and the Now dot
     /// pulses (TT-164).
     func backToNow() async {
+        endArrival()
         knownToday = today
         let jumping = !isToday
         if jumping {
@@ -668,6 +714,8 @@ final class ScheduleViewModel {
     func wentToBackground() {
         if leftViewAt == nil { leftViewAt = clock.now }
         wasInBackground = true
+        endArrival()
+        openMeter.wentToBackground()
         // The arrow on From lives for the visit (TT-235, D116).
         if marksFrom { marksFrom = false }
         if outgoing != nil { outgoing = nil }
@@ -714,6 +762,11 @@ final class ScheduleViewModel {
         let lands = landsOnReturn
         landsOnReturn = false
         let returns = hasLoaded && away > Self.returnToNowAfter && !lands
+        // The return's one arrival (TT-293, D156): from here a poll's status and the minute wait until it has played, so
+        // nothing moves while the look decides, and the scroll is the only move. The cold start's own arrival, still
+        // playing when the scene first turns active, is this one.
+        let begins = playsArrival && hasLoaded && !isArriving
+        if begins { beginArrival() }
         var jumping = false
         if returns {
             Analytics.track(.backToNow(reopened ? .reopen : .otherTab))
@@ -725,12 +778,79 @@ final class ScheduleViewModel {
                 if look != nil { awaitsNewTrains = true }
             }
         }
-        if let look, await look() { return }
-        if lands { return }
-        guard returns else { return timelineAppeared() }
-        if jumping { await loadNewTrains() }
+        // The route turned: the turn's own trains, jump to Now and Now play are the arrival.
+        if let look, await look() { return playArrival() }
+        if lands { return endArrival() }
+        guard returns else {
+            guard begins else { return timelineAppeared() }
+            // Now plays where it is, on the present.
+            catchUp()
+            timelineAppeared()
+            return playArrival()
+        }
+        if jumping {
+            await loadNewTrains()
+        } else if begins {
+            // The minute and the status are put right first, so the one scroll goes where Now is.
+            catchUp()
+        }
         requestScroll(jumping: jumping)
         nowPulse += 1
+        playArrival()
+    }
+
+    // MARK: Arrival (TT-293, D156)
+
+    /// What would move the timeline waits: an arrival plays on screen. Under the launch splash nothing shows, so a change
+    /// goes in at once there.
+    private var holdsChanges: Bool { isArriving && !splashCovers }
+
+    /// An arrival begins: a cold start's first load, a return, or a turn (`records` false: a turn joins the open's record).
+    private func beginArrival(records: Bool = true) {
+        guard playsArrival else { return }
+        arrivalTicket += 1
+        restsAtLift = false
+        if !isArriving { isArriving = true }
+        if records { openMeter.beginArrival() }
+    }
+
+    /// The arrival's scroll and cascade have been asked for: it ends `arrivalRest` after they start, which is the splash's
+    /// lift on a cold start.
+    private func playArrival() {
+        guard isArriving else { return }
+        guard !splashCovers else {
+            restsAtLift = true
+            return
+        }
+        openMeter.arrivalPlays()
+        let ticket = arrivalTicket
+        let rest = arrivalRest
+        Task { [weak self] in
+            try? await Task.sleep(for: rest)
+            guard let self, self.arrivalTicket == ticket else { return }
+            self.endArrival()
+        }
+    }
+
+    /// The arrival has played, or the rider took over (a day, a refresh, the tab): what waited goes in, in one pass.
+    private func endArrival() {
+        guard isArriving else { return }
+        arrivalTicket += 1
+        restsAtLift = false
+        isArriving = false
+        openMeter.endArrival()
+        guard heldUpdate else { return }
+        heldUpdate = false
+        now = clock.now
+        resolve()
+    }
+
+    /// The trains at the current clock, before the arrival's scroll: what left while the app was away is drawn at rest.
+    private func catchUp() {
+        guard hasLoaded else { return }
+        heldUpdate = false
+        now = clock.now
+        resolve()
     }
 
     /// The timeline shows again (back to the Schedule tab, back to the foreground): Now plays where it is, without scrolling,
@@ -760,6 +880,7 @@ final class ScheduleViewModel {
     /// remembered.
     func swap() async {
         guard let route else { return }
+        endArrival()
         haptics.play(.swap)
         // What Nearest station first stood at, read before the swap holds the route (TT-265, D135).
         Analytics.track(.routeSwapped(auto: choices?.swapAuto))
@@ -809,6 +930,9 @@ final class ScheduleViewModel {
             return true
         }
         guard stillMay() else { return false }
+        // The turn is an arrival of its own, or this open's (TT-293, D156): its live status waits until it has played.
+        beginArrival(records: false)
+        if kind == .byItself { openMeter.turned() }
         // From here to the scroll request nothing is awaited: the route, its trains and the old cards' last frame are one
         // update.
         let old = loaded.flatMap { $0.day == day ? $0 : nil }
@@ -829,6 +953,7 @@ final class ScheduleViewModel {
         keep(leaving)
         requestScroll(jumping: true)
         if isToday { nowPulse += 1 }
+        playArrival()
         let made = turns
         await load()
         // A newer turn still waits for its own status.
@@ -853,7 +978,8 @@ final class ScheduleViewModel {
     /// hidden for a load of new trains, or no timeline).
     private func outgoingTrains(on showsDay: Bool) -> OutgoingTrains? {
         guard showsDay, !splashCovers, !awaitsNewTrains, content == .timeline, let route else { return nil }
-        let opensAt = isToday ? layout.initialScrollOffset : 0
+        // Where the timeline stands, wherever the rider scrolled (TT-293, D156); where it opened before it is on screen.
+        let opensAt = timelinePlace.offset ?? (isToday ? layout.initialScrollOffset : 0)
         let shown = layout.cards.filter {
             $0.bottom >= opensAt - Self.outgoingAbove && $0.top <= opensAt + Self.outgoingBelow
         }
@@ -886,6 +1012,11 @@ final class ScheduleViewModel {
     func setSplashCovers(_ covers: Bool, fade: TimeInterval = LaunchMotion.timing.markFadeDuration) {
         let lifted = splashCovers && !covers
         splashCovers = covers
+        // The cold start's arrival plays from the lift (TT-293, D156).
+        if lifted, restsAtLift {
+            restsAtLift = false
+            playArrival()
+        }
         guard lifted, var token = turnToken, token.start == nil else { return }
         token.start = Date().addingTimeInterval(fade)
         turnToken = token
@@ -894,6 +1025,7 @@ final class ScheduleViewModel {
     /// A route to show, saved on device so the next launch opens it (TT-120), with who chose it (TT-234, D116): by hand
     /// (the station picker, a Recent row, the welcome), one train's link, or a widget's route link.
     func show(_ route: Route, chosen choice: RouteChoice = .byHand) async {
+        endArrival()
         setRoute(route, chosen: choice)
         // On first use the timeline appears only now and loads itself (`loadIfNeeded`), scrolling to Now.
         guard hasLoaded else { return }
@@ -935,6 +1067,7 @@ final class ScheduleViewModel {
     /// is found swells once the scroll or the cascade has brought it in (`landingRequest`); a target that is not found
     /// scrolls as the day would open.
     func land(_ target: LandingTarget, on route: Route, day: ServiceDay) async {
+        endArrival()
         let routeChanges = self.route.map { !$0.isSameDirection(as: route) } ?? true
         if routeChanges {
             setRoute(route, chosen: .trainLink)
@@ -1038,11 +1171,18 @@ final class ScheduleViewModel {
         } else if route.line?.id != todayNoticesLine {
             setTodayNotices([], line: nil)
         }
-        now = clock.now
         // Trains that replace "Loading timetable" cascade too, even when a refresh brings them.
-        if newTrains || loaded == nil { entranceRequest += 1 }
+        let replaces = newTrains || loaded == nil
         // The live status a turn's trains waited for is here.
         fillsLive = false
+        // An arrival plays: the status of the trains it shows goes in once it has, in one pass (TT-293, D156).
+        guard replaces || !holdsChanges else {
+            loaded = (day, trips, live)
+            heldUpdate = true
+            return
+        }
+        now = clock.now
+        if replaces { entranceRequest += 1 }
         loaded = (day, trips, live)
         resolve(playsDepartures: playsDepartures && !newTrains)
     }
@@ -1120,6 +1260,7 @@ final class ScheduleViewModel {
         let previousNowY = self.layout.nowY
         let layout = TimelineLayout(TimelineInput(departures: departures, now: isToday ? now : nil, cardSizes: cardSizes))
         if layout != self.layout { self.layout = layout }
+        openMeter.cards = departures.count
         trackDepartures(plays: playsDepartures, previousNowY: previousNowY)
     }
 

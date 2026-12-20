@@ -20,6 +20,12 @@ enum DemoRide {
     static var playsExpress: Bool { UserDefaults.standard.bool(forKey: expressKey) }
     /// The express reaches Clarkson at 5:39 PM, in minutes after 5:00 PM.
     static let expressArrivalMinute = 39
+    /// Settings › Testing › Demo trains › Ride › Arrives late (TT-289, D155): the demo train runs this far behind its
+    /// timetable, so it reaches Clarkson 18 min late by the ride's own measure (the phone's fix places it at the stop a few
+    /// seconds before it stops). Stored in Demo weather's string form, so `-settings.demoLate on` works as a launch argument.
+    static let lateKey = "settings.demoLate"
+    static var playsLate: Bool { UserDefaults.standard.string(forKey: lateKey) == "on" }
+    static let lateBy: TimeInterval = 18 * 60 + 45
 
     // Settings › Testing › Wrong train (TT-250, D127): the demo ride from Union at 5:13 PM, and about 10 s in the warning
     // that the train does not stop at Clarkson, its next stop Oakville at 5:35 PM, running out at 5:37 PM, before the ride
@@ -131,29 +137,36 @@ enum DemoRide {
     }
 
     /// The demo's engine on `day`, read against `clock`. `tickInterval` nil runs no timer and sends one fix, at the start
-    /// (tests and snapshots). `express` rides the express plan (TT-232).
+    /// (tests and snapshots). `express` rides the express plan (TT-232). `lateBy`: the train runs that far behind its
+    /// timetable (Arrives late, TT-289): the phone follows the late train, the ride measures it against the timetable.
     @MainActor
     static func engine(
-        on day: ServiceDay, clock: any AppClock, tickInterval: Duration? = .seconds(1), express: Bool = false
+        on day: ServiceDay, clock: any AppClock, tickInterval: Duration? = .seconds(1), express: Bool = false,
+        lateBy: TimeInterval = 0
     ) -> RideEngine {
         let ridePlan = plan(on: day, express: express)
         return RideEngine(
             data: DemoRideData(plan: ridePlan),
-            location: DemoLocation(plan: ridePlan, clock: clock, interval: tickInterval),
+            location: DemoLocation(plan: ridePlan.shifted(by: lateBy), clock: clock, interval: tickInterval),
             clock: clock,
             defaults: nil,
             tickInterval: tickInterval
         )
     }
 
-    /// The demo ride as Settings › Testing plays it: today, six times as fast, from `moment`, else from 5:32 PM.
+    /// The demo ride as Settings › Testing plays it: today, six times as fast, from `moment`, else from 5:32 PM. `late`
+    /// (Arrives late, TT-289): from 5:32 PM's place on the track, `lateBy` later, so the ride lasts as long and reaches
+    /// Clarkson 18 min late; never with a `moment` (Wrong train's ride from 5:13 PM).
     @MainActor
     static func session(
-        startingAt realStart: Date = Date(), from moment: Date? = nil, express: Bool = DemoRide.playsExpress
+        startingAt realStart: Date = Date(), from moment: Date? = nil, express: Bool = DemoRide.playsExpress,
+        late: Bool = DemoRide.playsLate
     ) -> (engine: RideEngine, ride: Ride) {
         let day = moment.map { ServiceDay(calendarDayContaining: $0) } ?? ServiceDay(calendarDayContaining: realStart)
-        let clock = DemoRideClock(start: moment ?? day.gtfsTime(startSeconds), realStart: realStart, speed: speed)
-        return (engine(on: day, clock: clock, express: express), ride(on: day))
+        let behind = late && moment == nil ? lateBy : 0
+        let start = (moment ?? day.gtfsTime(startSeconds)).addingTimeInterval(behind)
+        let clock = DemoRideClock(start: start, realStart: realStart, speed: speed)
+        return (engine(on: day, clock: clock, express: express, lateBy: behind), ride(on: day))
     }
 
     /// The demo departure's "I’m on board" (TT-177): the same train, ridden from the departure demo's time on, six times as
@@ -164,6 +177,20 @@ enum DemoRide {
     ) -> (engine: RideEngine, ride: Ride) {
         let clock = DemoRideClock(start: departure.now, realStart: realStart, speed: speed)
         return (engine(on: departure.day, clock: clock, express: express), ride(on: departure.day))
+    }
+}
+
+extension RidePlan {
+    /// The same stops and track, every time `interval` later: where a train that far behind its timetable is.
+    func shifted(by interval: TimeInterval) -> RidePlan {
+        guard interval != 0 else { return self }
+        let moved = stops.map { stop in
+            Stop(
+                station: stop.station, arrival: stop.arrival.addingTimeInterval(interval),
+                departure: stop.departure.addingTimeInterval(interval)
+            )
+        }
+        return RidePlan(stops: moved, track: track, skipped: skipped, isExpress: isExpress)
     }
 }
 

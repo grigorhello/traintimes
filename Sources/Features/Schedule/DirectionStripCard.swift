@@ -4,32 +4,55 @@ import SwiftUI
 /// the line that says what it does and that Settings turns it off, then OK, which fills the width, and Turn off, as wide as
 /// its words. The automatic ride's (TT-243, D120): the train glyph and "Rides start by themselves"
 /// (`autoRide(onOK:onTurnOff:)`); Automatic direction's (TT-236) gave way to the first turn's sheet (TT-265, D135). The
+/// money back reminder's (TT-289, D155) has the "$" coin, "See how" and "Not now" (`refund(_:onSeeHow:onNotNow:)`). The
 /// train question's metrics (22 pt corners, 20 pt bold title, 44 pt buttons, 14/16 padding), not its card: that one has no
 /// body line, fixed ids and a fixed 88 pt No.
 struct DirectionStripCard: View {
-    let title: LocalizedStringKey
-    let line: LocalizedStringKey
+    enum Glyph {
+        case train
+        /// The money back reminder's "$" in an accent coin (TT-289).
+        case coin
+    }
+
+    let title: Text
+    let line: Text
     /// The card's identifier; its buttons are `<id>.ok` and `<id>.off`.
     let id: String
+    var glyph: Glyph = .train
+    var okLabel: LocalizedStringKey = "direction.strip.ok"
+    var offLabel: LocalizedStringKey = "direction.strip.off"
+    /// Each button's feel: nil where the answer plays its own (the automatic ride's, in `AutoRideStrip`).
+    var feel: HapticMoment?
     var onOK: () -> Void = {}
     var onTurnOff: () -> Void = {}
 
     /// The automatic ride's strip (TT-243): once, after the first ride that started by itself.
     static func autoRide(onOK: @escaping () -> Void = {}, onTurnOff: @escaping () -> Void = {}) -> DirectionStripCard {
         DirectionStripCard(
-            title: "autoride.strip.title", line: "autoride.strip.body", id: "autoride.strip", onOK: onOK, onTurnOff: onTurnOff
+            title: Text("autoride.strip.title"), line: Text("autoride.strip.body"), id: "autoride.strip",
+            onOK: onOK, onTurnOff: onTurnOff
+        )
+    }
+
+    /// The money back strip (TT-289, D155): "Arrived 18 min late", "GO may refund your 5:13 PM trip yesterday.", See how
+    /// and Not now, each a Tap.
+    static func refund(
+        _ strip: RefundStrip, onSeeHow: @escaping () -> Void = {}, onNotNow: @escaping () -> Void = {}
+    ) -> DirectionStripCard {
+        DirectionStripCard(
+            title: Text(verbatim: strip.title), line: Text(verbatim: strip.line), id: "refund.strip", glyph: .coin,
+            okLabel: "refund.strip.see_how", offLabel: "refund.strip.not_now", feel: .press,
+            onOK: onSeeHow, onTurnOff: onNotNow
         )
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                TrainGlyph()
-                    .fill(TTColor.accent, style: FillStyle(eoFill: true))
-                    .frame(width: 22, height: 22)
+                glyphView
                     .frame(width: 20, height: 20)
                     .accessibilityHidden(true)
-                Text(title)
+                title
                     .font(TTFont.question)
                     .tracking(-0.5)
                     .foregroundStyle(TTColor.ink)
@@ -37,22 +60,22 @@ struct DirectionStripCard: View {
                     .minimumScaleFactor(0.85)
                     .accessibilityAddTraits(.isHeader)
             }
-            Text(line)
+            line
                 .font(TTFont.subhead)
                 .tracking(-0.2)
                 .foregroundStyle(TTColor.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
             HStack(spacing: 10) {
-                // Both answers tap in `AutoRideStrip` (`ok()`, `turnOff()`).
-                Button(feel: nil, action: onOK) {
-                    Text("direction.strip.ok").frame(maxWidth: .infinity)
+                // The automatic ride's answers tap in `AutoRideStrip` (`ok()`, `turnOff()`); the refund strip's here.
+                Button(feel: feel, action: onOK) {
+                    Text(okLabel).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(QuestionButtonStyle(isPrimary: true))
                 .accessibilityIdentifier(id + ".ok")
-                Button(feel: nil, action: onTurnOff) {
+                Button(feel: feel, action: onTurnOff) {
                     // The canvas's 20 pt each side, less the style's 16.
-                    Text("direction.strip.off").padding(.horizontal, TTSpace.s5 - TTSpace.s4)
+                    Text(offLabel).padding(.horizontal, TTSpace.s5 - TTSpace.s4)
                 }
                 .buttonStyle(QuestionButtonStyle(isPrimary: false))
                 .fixedSize()
@@ -65,5 +88,23 @@ struct DirectionStripCard: View {
         .ttSheetCard(cornerRadius: TTRadius.question)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
+    }
+
+    @ViewBuilder private var glyphView: some View {
+        switch glyph {
+        case .train:
+            TrainGlyph()
+                .fill(TTColor.accent, style: FillStyle(eoFill: true))
+                .frame(width: 22, height: 22)
+        case .coin:
+            Circle()
+                .fill(TTColor.accent)
+                .frame(width: 22, height: 22)
+                .overlay {
+                    Text(verbatim: "$")
+                        .font(TTFont.refundCoin)
+                        .foregroundStyle(TTColor.onAccent)
+                }
+        }
     }
 }

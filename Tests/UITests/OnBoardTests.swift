@@ -7,7 +7,8 @@ import XCTest
 /// Demo trains › Depart › Automatic ride, the ride starts by itself when the demo phone leaves Union with the train, and not
 /// when it stays. TT-243 (D120): Not on it ends that ride, and the one-time strip's OK and Turn off. TT-250 (D127): with
 /// Demo trains › Ride › Wrong train, the wrong train warning comes about 10 s into the ride; "I’m fine" takes it away and
-/// "Trains from Oakville" ends the ride and shows the way back.
+/// "Trains from Oakville" ends the ride and shows the way back. TT-289 (D155): with Demo trains › Ride › Arrives late, the
+/// ride reaches Clarkson 18 min late, and back in the app Schedule shows the money back strip and its sheet.
 final class OnBoardTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -260,6 +261,51 @@ final class OnBoardTests: XCTestCase {
         XCTAssertTrue(strip.waitForNonExistence(timeout: 15), "the ride ended")
         XCTAssertFalse(warning.exists)
         expect(from, beginsWith: "Oakville")
+    }
+
+    /// TT-289 (D155): nothing changes at your stop; the arrival after the late ride shows the money back strip, See how opens
+    /// the sheet, Copy trip details turns to Copied, and Not now takes the strip away.
+    @MainActor
+    func testLateDemoRideShowsTheMoneyBackStrip() {
+        let app = XCUIApplication.onFixtures()
+        app.launchArguments += LaunchArguments.fixtureRoute
+            + ["-settings.demoTrains", "ride", "-settings.demoLate", "on"]
+        app.launch()
+
+        let card = app.descendants(matching: .any).matching(identifier: "trip.ride").firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "The ride opens by itself at launch")
+        let done = app.buttons["trip.endRide"]
+        let isDone = NSPredicate(format: "label == %@", "Done")
+        let reachesStop = XCTWaiter().wait(for: [expectation(for: isDone, evaluatedWith: done)], timeout: 300)
+        XCTAssertEqual(reachesStop, .completed, done.label)
+        let strip = app.descendants(matching: .any).matching(identifier: "refund.strip").firstMatch
+        XCTAssertFalse(strip.exists, "Nothing at your stop")
+        // The ride also ends by itself 20 s after Clarkson at 6×: either way it ended at your stop.
+        if done.exists { done.tap() }
+        XCTAssertTrue(card.waitForNonExistence(timeout: 30), "The ride screen closes")
+        XCTAssertFalse(strip.exists, "Not before the next arrival")
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(strip.waitForExistence(timeout: 15), "The next arrival shows the strip")
+        // 18 min 45 s behind; the phone's fix places the train at Clarkson a few seconds before it stops.
+        let title = strip.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Arrived 18 min late"))
+        XCTAssertTrue(title.firstMatch.exists, strip.debugDescription)
+
+        app.buttons["refund.strip.ok"].tap()
+        let sheet = app.descendants(matching: .any).matching(identifier: "refund.sheet").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15), "See how opens the sheet")
+        XCTAssertTrue(app.buttons["refund.claim"].exists)
+        let copy = app.buttons["refund.copy"]
+        copy.tap()
+        let copied = NSPredicate(format: "label CONTAINS %@", "Copied")
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: copied, evaluatedWith: copy)], timeout: 15), .completed, copy.label)
+        app.buttons["refund.close"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 15))
+
+        XCTAssertTrue(strip.exists, "Closing the sheet keeps the strip")
+        app.buttons["refund.strip.off"].tap()
+        XCTAssertTrue(strip.waitForNonExistence(timeout: 15), "Not now takes it away")
     }
 
     /// Demo trains › Ride with Wrong train on, on Schedule. The ride opens by itself at launch (TT-256, D130), so its sheet is

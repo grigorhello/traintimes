@@ -190,9 +190,11 @@ jobs:
                   imported=true
                   break
                 fi
-                # A failed import or an unusable copy will not turn Ready: stop polling.
+                # A failed import or an unusable copy will not turn Ready: stop polling. TT-295: the first copy of a sudo
+                # import shows Unusable beside the Ready second one, and simctl's list can miss that one for a moment
+                # (PR #344's run 833 attempt 4 gave up and downloaded the runtime): keep polling while a copy is Ready.
                 [ "$rc" = 0 ] || break
-                copies | awk 'BEGIN { s = 1 } $2 == "imported" && tolower($4) ~ /^unusable/ { s = 0 } END { exit s }' && break
+                copies | awk '$2 == "imported" && tolower($4) == "ready" { r = 1 } $2 == "imported" && tolower($4) ~ /^unusable/ { u = 1 } END { exit !(u && !r) }' && break
                 sleep 10
               done
               echo "Registered after the import:"

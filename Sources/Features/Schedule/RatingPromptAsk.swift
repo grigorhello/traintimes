@@ -18,18 +18,26 @@ extension EnvironmentValues {
 extension View {
     /// Asks iOS for its rating prompt when Schedule has been at rest for 2 s (TT-287, D153): `rest` still (no sheet, picker,
     /// capsule, question or strip, the splash gone) and not `busy`, at a good moment by `RatingRule`. A change to either,
-    /// a touch among them, starts the wait again. `waiting` is true while the wait runs, so Schedule counts drags.
+    /// a tap among them, starts the wait again; so does a drag, read from `touchedAt` when the wait would end, so a drag
+    /// redraws nothing (TT-293, D156).
     func asksForRating(
-        rest: FeedbackNudge.Stillness, busy: Bool, waiting: Binding<Bool>, screen: @escaping @MainActor () -> RatingScreen
+        rest: FeedbackNudge.Stillness, busy: Bool, touchedAt: @escaping @MainActor () -> Date?,
+        screen: @escaping @MainActor () -> RatingScreen
     ) -> some View {
-        modifier(RatingAsk(rest: rest, busy: busy, waiting: waiting, screen: screen))
+        modifier(RatingAsk(rest: rest, busy: busy, touchedAt: touchedAt, screen: screen))
     }
+}
+
+/// When something was last touched, kept out of observation: writing it redraws nothing (TT-293, D156).
+@MainActor
+final class TouchMark {
+    var at: Date?
 }
 
 private struct RatingAsk: ViewModifier {
     let rest: FeedbackNudge.Stillness
     let busy: Bool
-    @Binding var waiting: Bool
+    let touchedAt: @MainActor () -> Date?
     let screen: @MainActor () -> RatingScreen
     @Environment(\.ratingPrompt) private var rating
     /// iOS's own prompt: nothing of ours is drawn before it, and it plays no haptic of ours (D147).
@@ -43,10 +51,16 @@ private struct RatingAsk: ViewModifier {
     func body(content: Content) -> some View {
         content.task(id: Wait(rest: rest, busy: busy)) {
             guard rest.isStill, !busy, let rating, rating.mayAsk else { return }
-            waiting = true
-            defer { waiting = false }
-            try? await Task.sleep(for: .seconds(RatingRule.rest))
-            guard !Task.isCancelled, rating.ask(screen()) != nil else { return }
+            // 2 s from the start, or from the last drag that came during the wait.
+            var since = Date()
+            while true {
+                let left = RatingRule.rest - Date().timeIntervalSince(since)
+                if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+                guard !Task.isCancelled else { return }
+                guard let touched = touchedAt(), touched > since else { break }
+                since = touched
+            }
+            guard rating.ask(screen()) != nil else { return }
             requestReview()
         }
     }

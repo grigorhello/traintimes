@@ -16,7 +16,7 @@ struct AnalyticsEvent: Equatable, Sendable {
     /// (`Analytics`), never from a launch iOS made unseen. `$screen` follows the same rule.
     static let seenOnScreen: Set<String> = [
         "launch_splash_ended", "offline_shown", "boarding_shown", "train_departed", "weather_unavailable",
-        "feedback_nudge_shown", "refund_strip_shown",
+        "feedback_nudge_shown", "refund_strip_shown", "schedule_hitch",
     ]
 
     var saysSeen: Bool { Self.seenOnScreen.contains(name) }
@@ -122,6 +122,11 @@ enum Analytics {
 
 // MARK: - The events (docs/ANALYTICS.md)
 
+/// `schedule_hitch`'s `phase` (TT-293, D156): the open's arrival, or a scroll by hand.
+enum ScheduleHitchPhase: String, Sendable {
+    case arrival, scroll
+}
+
 /// How Trip details was opened.
 enum TripOpenSource: String, Sendable {
     /// A card on Schedule; `notification` an alert's tap; `ride` the ride strip; `departure` the countdown strip or the
@@ -222,6 +227,15 @@ extension AnalyticsEvent {
     /// The weather tile turned grey, at most once per Schedule visit (TT-226).
     static func weatherUnavailable(_ reason: WeatherUnavailable) -> Self {
         Self("weather_unavailable", ["reason": .string(reason.rawValue)])
+    }
+
+    /// A frame on Schedule came 250 ms or more after the one before it, during an arrival or a scroll by hand (TT-293, D156),
+    /// at most once per app open: `ms` rounded to 50, `turned` when the route turned in that arrival, `cards` the trains the
+    /// day shows. No station, route, line or place.
+    static func scheduleHitch(phase: ScheduleHitchPhase, ms: Int, turned: Bool, cards: Int) -> Self {
+        Self("schedule_hitch", [
+            "phase": .string(phase.rawValue), "ms": .int(ms), "turned": .bool(turned), "cards": .int(cards),
+        ])
     }
 
     /// The saved route's launch splash lifting over Schedule (TT-227): `schedule_ready` is false while Schedule still showed

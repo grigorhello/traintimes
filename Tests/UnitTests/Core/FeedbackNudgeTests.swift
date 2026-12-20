@@ -34,7 +34,7 @@ final class FeedbackNudgeTests: XCTestCase {
         XCTAssertTrue(FeedbackNudge.Stillness().isStill)
         let blockers: [(inout FeedbackNudge.Stillness) -> Void] = [
             { $0.isActive = false }, { $0.isLoaded = false }, { $0.launchCovers = true }, { $0.isCovered = true },
-            { $0.isPicking = true }, { $0.hasCapsule = true }, { $0.hasRideStrip = true }
+            { $0.isPicking = true }, { $0.hasCapsule = true }, { $0.hasRideStrip = true }, { $0.isArriving = true }
         ]
         for block in blockers {
             var stillness = FeedbackNudge.Stillness()
@@ -66,6 +66,20 @@ final class FeedbackNudgeTests: XCTestCase {
         clock.advance(seconds: 1)
         XCTAssertFalse(rule.isDue(stillSince: touchedAt))
         XCTAssertTrue(rule.isDue(stillSince: start))
+    }
+
+    /// A scroll by hand restarts the wait from that touch, with nothing on Schedule redrawn (TT-293, D156).
+    func testAScrollByHandStartsTheWaitAgain() {
+        let rule = nudge()
+        XCTAssertEqual(rule.stillSince(from: start), start)
+        clock.advance(seconds: 1)
+        rule.touched()
+        let touchedAt = clock.now
+        XCTAssertEqual(rule.stillSince(from: start), touchedAt)
+        clock.advance(seconds: 1)
+        XCTAssertFalse(rule.isDue(stillSince: rule.stillSince(from: start)))
+        // A screen still since after the touch counts from its own start.
+        XCTAssertEqual(rule.stillSince(from: clock.now), clock.now)
     }
 
     func testRepeatsEveryTwoMinutesFromTheLastPlay() {

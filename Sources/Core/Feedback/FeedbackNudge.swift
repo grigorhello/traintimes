@@ -55,6 +55,9 @@ final class FeedbackNudge {
     private var isAway = false
     /// The launch argument cannot be removed from the arguments domain, so it forces one showing per run.
     private var launchForceUsed = false
+    /// The last scroll by hand on Schedule: the wait counts from it. Observed by nothing, so a drag never redraws Schedule
+    /// (TT-293, D156).
+    @ObservationIgnored private var touchedAt: Date?
 
     init(defaults: UserDefaults = .standard, clock: any AppClock = SystemClock(), playsByItself: Bool) {
         self.defaults = defaults
@@ -90,12 +93,14 @@ final class FeedbackNudge {
     /// Plays whenever due for as long as the caller's task lives, from now as the moment the screen became still: Schedule,
     /// or the Alerts or Settings tab with nothing over it (TT-252). Cancel the task when the screen stops being still.
     func playWhileStill() async {
-        let stillSince = clock.now
-        while !Task.isCancelled, let at = nextPlay(stillSince: stillSince) {
+        let started = clock.now
+        // A scroll by hand during the wait starts it again from that touch.
+        var since: Date { self.stillSince(from: started) }
+        while !Task.isCancelled, let at = nextPlay(stillSince: since) {
             let wait = at.timeIntervalSince(clock.now)
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             guard !Task.isCancelled else { return }
-            guard isDue(stillSince: stillSince) else { continue }
+            guard isDue(stillSince: since) else { continue }
             // Off screen nothing plays (TT-285): look again a moment later, never at once, so the loop never spins.
             guard Analytics.isOnScreen else {
                 try? await Task.sleep(for: .seconds(Self.stillness))
@@ -126,6 +131,16 @@ final class FeedbackNudge {
         Analytics.track(.feedbackOpened(source: source, afterNudge: afterNudge, nudgesSeen: showings))
     }
 
+    /// A scroll by hand on Schedule: the wait starts again from now, with nothing redrawn (TT-293, D156).
+    func touched() {
+        touchedAt = clock.now
+    }
+
+    /// When a screen still from `started` became still: the last scroll by hand, if one came after.
+    func stillSince(from started: Date) -> Date {
+        max(started, touchedAt ?? started)
+    }
+
     /// Settings › Testing › Feedback animation: it plays on the next still Schedule.
     func playOnNextStill() {
         defaults.set(true, forKey: Key.forced)
@@ -142,8 +157,8 @@ final class FeedbackNudge {
         playedThisOpen = false
     }
 
-    /// What Schedule shows, for the stillness the wait needs: trains on screen, the splash gone, and nothing over or in
-    /// front of them. A touch or scroll bumps `touches`, which restarts the wait.
+    /// What Schedule shows, for the stillness the wait needs: trains on screen, the splash gone, the open's arrival played
+    /// and nothing over or in front of them. A tap bumps `touches`, which restarts the wait; a scroll is `touched()`.
     struct Stillness: Equatable {
         var isActive = true
         var isLoaded = true
@@ -155,9 +170,11 @@ final class FeedbackNudge {
         /// The ride strip or the "On the train?" question.
         var hasRideStrip = false
         var touches = 0
+        /// The open's arrival is playing (TT-293, D156): the 1.5 s count from its end.
+        var isArriving = false
 
         var isStill: Bool {
-            isActive && isLoaded && !launchCovers && !isCovered && !isPicking && !hasCapsule && !hasRideStrip
+            isActive && isLoaded && !launchCovers && !isCovered && !isPicking && !hasCapsule && !hasRideStrip && !isArriving
         }
     }
 }

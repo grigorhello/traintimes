@@ -72,6 +72,8 @@ final class SettingsViewModel {
     private let autoRideCheck: @MainActor () -> AutoRideCheck?
     /// How the last wrong train check ended (TT-251, D127), for Settings › Testing › Last wrong train check; nil before any.
     private let wrongTrainCheck: @MainActor () -> WrongTrainCheckResult?
+    /// Schedule's open meter, for Last open (TT-293, D156).
+    private let openMeter: @MainActor () -> ScheduleOpenMeter?
     /// The Lock Screen card switch (TT-264, D136): the rider's "off". Nil (previews, most tests) reads on.
     private let lockCard: LockCardStore?
     /// Live Activities are allowed for the app in iOS Settings (`ActivityAuthorizationInfo`); true where nothing reads it
@@ -115,6 +117,7 @@ final class SettingsViewModel {
         route: @escaping @MainActor () -> Route? = { nil },
         autoRideCheck: @escaping @MainActor () -> AutoRideCheck? = { nil },
         wrongTrainCheck: @escaping @MainActor () -> WrongTrainCheckResult? = { nil },
+        openMeter: @escaping @MainActor () -> ScheduleOpenMeter? = { nil },
         lockCard: LockCardStore? = nil,
         liveActivitiesEnabled: @escaping @MainActor () -> Bool = { true },
         defaults: UserDefaults = .standard,
@@ -138,6 +141,7 @@ final class SettingsViewModel {
         self.route = route
         self.autoRideCheck = autoRideCheck
         self.wrongTrainCheck = wrongTrainCheck
+        self.openMeter = openMeter
         self.lockCard = lockCard
         self.liveActivitiesEnabled = liveActivitiesEnabled
         self.defaults = defaults
@@ -785,6 +789,30 @@ final class SettingsViewModel {
         }
         let source = String(localized: String.LocalizationValue("settings.last_wrong.source." + result.source.rawValue))
         return text + "\n" + source
+    }
+
+    /// Settings › Testing › Last open (TT-293, D156): what the last open of Schedule did. Nil until one has been measured,
+    /// so the row shows only once there is something to read.
+    var lastOpenText: String? {
+        let meter = openMeter()
+        return Self.lastOpenText(meter?.last, scrollGap: meter?.lastScrollGap)
+    }
+
+    /// An open in words: its scrolls and how many glided, whether the route turned, then the longest gap between two frames
+    /// during the arrival and during the last scroll by hand, in whole milliseconds. Never a place.
+    static func lastOpenText(_ last: ScheduleOpenMeter.Record?, scrollGap: TimeInterval?) -> String? {
+        guard last != nil || scrollGap != nil else { return nil }
+        func ms(_ gap: TimeInterval?) -> String {
+            guard let gap else { return String(localized: "settings.last_open.unread") }
+            return String(format: String(localized: "settings.last_open.ms"), Int((gap * 1000).rounded()))
+        }
+        var lines: [String] = []
+        if let last {
+            let turned = String(localized: String.LocalizationValue(last.turned ? "settings.last_open.turned" : "settings.last_open.stayed"))
+            lines.append(String(format: String(localized: "settings.last_open.moves"), last.scrolls, last.animated) + " · " + turned)
+        }
+        lines.append(String(format: String(localized: "settings.last_open.gaps"), ms(last?.longestGap), ms(scrollGap)))
+        return lines.joined(separator: "\n")
     }
 
     /// Anything on the Testing page is switched on: the row turns amber and Reset appears. A Demo Automatic ride mode

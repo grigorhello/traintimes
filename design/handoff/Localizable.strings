@@ -614,6 +614,13 @@
 "settings.last_wrong.source.alert" = "From an alert";
 "settings.last_wrong.source.on_board" = "From I’m on board";
 "settings.last_wrong.source.departure" = "From the departure question";
+"settings.last_open" = "Last open";
+"settings.last_open.moves" = "Scrolls %d · glided %d";
+"settings.last_open.turned" = "route turned";
+"settings.last_open.stayed" = "route stayed";
+"settings.last_open.gaps" = "Longest frame gap: open %@ · scroll by hand %@";
+"settings.last_open.ms" = "%d ms";
+"settings.last_open.unread" = "–";
 "weather.tile" = "Weather";
 "weather.sky.clear" = "Clear";
 "weather.sky.partly" = "Partly cloudy";

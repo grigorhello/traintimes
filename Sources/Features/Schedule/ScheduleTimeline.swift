@@ -30,6 +30,8 @@ struct ScheduleTimeline: View {
     /// The swell of the card See trains landed on (TT-255, D129), and that card: lifted over its neighbours.
     var landing: LandingCue = .rest
     var landingCard: TripKey?
+    /// How many times each card's bell has been pointed at (TT-288, D159): the first train strip's "Pick my train".
+    var bellHint: (TripKey) -> Int = { _ in 0 }
 
     @Environment(\.playsScheduleMotion) private var playsMotion
 
@@ -150,7 +152,7 @@ struct ScheduleTimeline: View {
                         card: card, bell: bell(card.id), shakes: shakes(card.id), pose: pose, onOpen: { onOpen(card.id) },
                         onBell: { onBell(card.id) },
                         onSize: { size in viewModel.setCardSize(size, for: card.id) },
-                        bellPop: lift.bellScale
+                        bellPop: lift.bellScale, bellHint: bellHint(card.id)
                     )
                     .landingLift(lift)
                     .scaleEffect(pose.scale)
@@ -432,6 +434,8 @@ struct DepartureCardView: View {
     var keepsBell = false
     /// The bell's scale in the landed card's swell (TT-255, D129), its pop; 1 at rest.
     var bellPop: CGFloat = 1
+    /// Each increase points at the bell (TT-288, D159).
+    var bellHint = 0
 
     @State private var height: CGFloat = 0
     @State private var anchor: CGFloat = 0
@@ -773,6 +777,7 @@ struct DepartureCardView: View {
             label: Text(verbatim: String(format: label, card.trainName)),
             glyph: Self.bellGlyph,
             target: Self.bellTarget,
+            hint: bellHint,
             action: onBell
         )
         .accessibilityIdentifier(bellID ?? "schedule.bell.\(card.id.tripId)")

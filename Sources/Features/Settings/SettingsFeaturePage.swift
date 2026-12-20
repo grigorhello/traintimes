@@ -55,6 +55,11 @@ final class FeatureIntroSession {
         outcome = .gotIt
     }
 
+    /// The first train strip's sheet: "Pick my train", just before it goes (TT-288, D159).
+    func pickedMyTrain() {
+        outcome = .pickMyTrain
+    }
+
     /// The page went (back, the edge swipe, another tab): `feature_intro_closed`, once.
     func close() {
         guard let openedAt, !closed else { return }

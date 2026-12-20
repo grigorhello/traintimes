@@ -190,6 +190,7 @@ struct SettingsTestingPage: View {
                 }
                 if viewModel.showsDemoWrongTrain {
                     wrongTrain
+                    arrivesLate
                 }
                 if viewModel.showsDemoAutoRide {
                     autoRide
@@ -210,6 +211,23 @@ struct SettingsTestingPage: View {
             .tint(TTColor.accent)
             .accessibilityIdentifier("settings.demoWrongTrain")
             Text("settings.demo_wrong_train.detail")
+                .font(TTFont.footnote)
+                .foregroundStyle(TTColor.inkSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 2)
+    }
+
+    /// Under Ride (TT-289, D155): the demo ride reaches Clarkson 18 min late, so the money back strip shows on Schedule at
+    /// the next arrival.
+    private var arrivesLate: some View {
+        VStack(alignment: .leading, spacing: TTSpace.s1) {
+            Toggle(isOn: $viewModel.demoLate) {
+                Text("settings.demo_late").font(TTFont.body).foregroundStyle(TTColor.ink)
+            }
+            .tint(TTColor.accent)
+            .accessibilityIdentifier("settings.demoLate")
+            Text("settings.demo_late.detail")
                 .font(TTFont.footnote)
                 .foregroundStyle(TTColor.inkSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -14,7 +14,8 @@ struct TrainTimesApp: App {
                 router: appDelegate.router, ride: appDelegate.ride, nudge: appDelegate.nudge,
                 liveActivity: appDelegate.liveActivity, autoRide: appDelegate.autoRide,
                 autoRideWake: appDelegate.autoRideWake, wrongTrain: appDelegate.wrongTrain,
-                wrongTrainCheck: appDelegate.wrongTrainCheck, lockCard: appDelegate.lockCard, rating: appDelegate.rating
+                wrongTrainCheck: appDelegate.wrongTrainCheck, lateRides: appDelegate.lateRides, lockCard: appDelegate.lockCard,
+                rating: appDelegate.rating
             )
         }
     }

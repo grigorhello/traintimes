@@ -52,6 +52,12 @@ final class AppSettings {
 
     static let demoWrongTrainKey = "settings.demoWrongTrain"
 
+    /// Settings › Testing › Demo trains › Ride › Arrives late (TT-289, D155): the demo ride reaches Clarkson 18 min late, so
+    /// the money back strip shows at the next arrival. `DemoRide.playsLate` reads the same key, in the same "on" form.
+    var demoLate: Bool {
+        didSet { demoLate ? defaults.set("on", forKey: DemoRide.lateKey) : defaults.removeObject(forKey: DemoRide.lateKey) }
+    }
+
     /// The maps app Directions opens (TT-276, D144), chosen in the dialog or on Settings › Maps app; nil until chosen.
     var mapsApp: MapsApp? {
         didSet { defaults.set(mapsApp?.rawValue, forKey: MapsApp.key) }
@@ -72,6 +78,7 @@ final class AppSettings {
         mockTime = MockTime.read(from: defaults)
         demoWeather = defaults.string(forKey: DemoWeather.key) == "on"
         demoWrongTrain = defaults.string(forKey: Self.demoWrongTrainKey) == "on"
+        demoLate = defaults.string(forKey: DemoRide.lateKey) == "on"
         mapsApp = defaults.string(forKey: MapsApp.key).flatMap(MapsApp.init(rawValue:))
     }
 }

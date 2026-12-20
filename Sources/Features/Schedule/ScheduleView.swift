@@ -50,6 +50,8 @@ struct ScheduleView: View {
     @Environment(\.presentsIntroSheet) private var presentsIntroSheet
     /// The automatic ride's one-time strip (TT-243, D120), from `RootView`; nil in previews and snapshots of Schedule alone.
     @Environment(\.autoRideStrip) private var autoRideStrip
+    /// The money back reminder (TT-289, D155), from `RootView`; nil in previews and snapshots of Schedule alone.
+    @Environment(\.lateRides) private var lateRides
     /// The ride opening by itself on each arrival (TT-256, D130), from `RootView`: told what of Schedule's own is up and
     /// its touches.
     @Environment(\.rideOpening) private var rideOpening
@@ -101,7 +103,7 @@ struct ScheduleView: View {
         timeline
             .safeAreaInset(edge: .top, spacing: 0) { header }
             // The timeline moves with the strip under the day strip instead of jumping (TT-175).
-            .rideStripMotion(onBoard, autoRide: autoRideStrip)
+            .rideStripMotion(onBoard, autoRide: autoRideStrip, lateRides: lateRides)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(TTColor.canvas)
             // A tap outside the day panel closes it, and still reaches what it lands on (TT-191).
@@ -123,7 +125,9 @@ struct ScheduleView: View {
             }
             .onChange(of: viewModel.isToday) { direction?.update(directionScene(isActive: scenePhase == .active)) }
             // The ride opens by itself only with nothing of Schedule's own up (TT-256, D130).
-            .onChange(of: isPicking || weatherSheet != nil || feedbackOpen || isPanelOpen || isIntroUp, initial: true) { _, busy in
+            .onChange(
+                of: isPicking || weatherSheet != nil || feedbackOpen || isPanelOpen || isIntroUp || isRefundUp, initial: true
+            ) { _, busy in
                 rideOpening?.scheduleBusy = busy
             }
             .onDisappear { bells?.closePanel() }
@@ -179,6 +183,8 @@ struct ScheduleView: View {
                 viewModel.weather.showedUnavailable(reason)
             }
             .onDisappear { viewModel.weather.visitStarted() }
+            // The money back sheet behind the strip's See how (TT-289, D155).
+            .refundSheet(lateRides, formatter: formatter)
             .sheet(item: $weatherSheet) { request in
                 if let sheet = viewModel.weather.sheet(on: request.day, formatter: formatter) {
                     WeatherSheetView(sheet: sheet, credit: weatherCredit)
@@ -227,7 +233,7 @@ struct ScheduleView: View {
         DirectionLook.Scene(
             isActive: isActive,
             isInFront: !scheduleCovered,
-            isBusy: isPicking || weatherSheet != nil || feedbackOpen || RideStripContent(onBoard) != .otherwise,
+            isBusy: isPicking || weatherSheet != nil || feedbackOpen || isRefundUp || RideStripContent(onBoard) != .otherwise,
             hasBellCapsule: bells?.capsule != nil,
             launchCovers: launchCovers,
             reduceMotion: reduceMotion
@@ -276,12 +282,12 @@ struct ScheduleView: View {
         case .loading, .noConnection, .failed: false
         }
         // The automatic ride's one-time strip counts as a ride strip (TT-243).
-        let rideStrip = RideStripContent(onBoard, autoRide: autoRideStrip)
+        let rideStrip = RideStripContent(onBoard, autoRide: autoRideStrip, lateRides: lateRides)
         return FeedbackNudge.Stillness(
             isActive: scenePhase == .active,
             isLoaded: isLoaded,
             launchCovers: launchCovers,
-            isCovered: scheduleCovered || weatherSheet != nil || isIntroUp,
+            isCovered: scheduleCovered || weatherSheet != nil || isIntroUp || isRefundUp,
             isPicking: isPicking,
             // Automatic direction's capsule counts too, and a turn starts the wait again (TT-234).
             hasCapsule: bells?.capsule != nil || direction?.capsule.shown != nil,
@@ -438,7 +444,7 @@ struct ScheduleView: View {
             // The ride strip takes the watched-trip strip's place while a ride runs (Live-Schedule), and the one-time strips
             // (the automatic ride's, TT-243) until it is answered. Its own view reads the ride, so the ride's
             // every-second changes redraw the strip alone.
-            RideStripSlot(onBoard: onBoard, autoRide: autoRideStrip, onOpen: onOpenRide) {
+            RideStripSlot(onBoard: onBoard, autoRide: autoRideStrip, lateRides: lateRides, onOpen: onOpenRide) {
                 if let strip = viewModel.watchedStrip(formatter) {
                     WatchedTripStripView(strip: strip, onOpen: { onOpenTrip(strip.id) }) {
                         withAnimation(.easeOut(duration: 0.2)) { viewModel.dismissWatchedStrip(strip.id) }
@@ -490,6 +496,9 @@ struct ScheduleView: View {
     // MARK: The first turn's sheet (TT-265, D135)
 
     private var isIntroUp: Bool { direction?.intro != nil }
+
+    /// The money back sheet is up (TT-289, D155): something over Schedule, as the weather sheet is.
+    private var isRefundUp: Bool { lateRides?.showsSheet ?? false }
 
     /// The sheet shows the look's intro; a swipe down closes it as a tap outside does.
     private var introBinding: Binding<DirectionIntro?> {

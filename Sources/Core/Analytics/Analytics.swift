@@ -16,7 +16,7 @@ struct AnalyticsEvent: Equatable, Sendable {
     /// (`Analytics`), never from a launch iOS made unseen. `$screen` follows the same rule.
     static let seenOnScreen: Set<String> = [
         "launch_splash_ended", "offline_shown", "boarding_shown", "train_departed", "weather_unavailable",
-        "feedback_nudge_shown", "schedule_hitch",
+        "feedback_nudge_shown", "refund_strip_shown", "schedule_hitch",
     ]
 
     var saysSeen: Bool { Self.seenOnScreen.contains(name) }
@@ -390,6 +390,32 @@ extension AnalyticsEvent {
         if let seconds = check.secondsAfter { properties["seconds_after"] = .int(seconds) }
         if let armed = check.armed { properties["armed"] = .string(armed.rawValue) }
         return Self("auto_ride_checked", properties)
+    }
+
+    /// A ride that ended at your stop 15 min or more late was kept for the money back strip (TT-289, D155): the minutes
+    /// late by the ride's own measure, and whether it was the demo ride with Arrives late. No station, line or trip.
+    static func lateRideNoted(minutesLate: Int, demo: Bool) -> Self {
+        Self("late_ride_noted", ["minutes_late": .int(minutesLate), "demo": .bool(demo)])
+    }
+
+    /// The money back strip on Schedule, once per arrival it shows on.
+    static func refundStripShown(demo: Bool) -> Self {
+        Self("refund_strip_shown", ["demo": .bool(demo)])
+    }
+
+    /// The strip's answer: `see_how` (opens the sheet) or `not_now` (hides it for 3 days, then the second one ends it).
+    static func refundStripAnswered(_ answer: String, demo: Bool) -> Self {
+        Self("refund_strip_answered", ["answer": .string(answer), "demo": .bool(demo)])
+    }
+
+    /// The sheet's "Claim on GO’s site": traintimes.ca/refund opened, which forwards to GO's claim page.
+    static func refundClaimOpened(demo: Bool) -> Self {
+        Self("refund_claim_opened", ["demo": .bool(demo)])
+    }
+
+    /// The sheet's "Copy trip details": the trip's lines are on the pasteboard.
+    static func refundDetailsCopied(demo: Bool) -> Self {
+        Self("refund_details_copied", ["demo": .bool(demo)])
     }
 
     /// The arrival wish on screen with the app active, once per ride (TT-223, D103).

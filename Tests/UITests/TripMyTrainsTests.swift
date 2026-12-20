@@ -80,12 +80,12 @@ final class TripMyTrainsTests: XCTestCase {
         XCTAssertTrue(item.waitForExistence(timeout: 15), "Undo brings it back")
     }
 
-    /// With notifications off, Add saves nothing, no sheet opens and the capsule in Trip details says "Notifications are off".
+    /// With notifications off, Add saves nothing, the My train sheet stays closed and the notifications-off sheet says
+    /// "Notifications are off" with Turn on in iOS Settings; Not now closes it (TT-294, D157).
     @MainActor
-    func testNotificationsOffShowsTheCapsuleInTheSheet() {
+    func testNotificationsOffShowsTheNotificationsSheet() {
         let app = XCUIApplication.onFixtures()
         app.launchEnvironment["TT_NOTIFICATIONS"] = "off"
-        app.launchEnvironment["TT_TOAST_SECONDS"] = "60"
         app.launchArguments += LaunchArguments.fixtureRoute + LaunchArguments.noAlerts
         app.launch()
         openTrip(app, "LW-0758-20261105")
@@ -93,8 +93,13 @@ final class TripMyTrainsTests: XCTestCase {
         let button = app.buttons["trip.myTrains"]
         XCTAssertTrue(button.waitForExistence(timeout: 15))
         button.tap()
-        XCTAssertTrue(app.staticTexts["Notifications are off"].waitForExistence(timeout: 15))
-        XCTAssertEqual(app.buttons["alert.capsule.action"].label, "Turn on")
+        let later = app.buttons["notifications.sheet.later"]
+        XCTAssertTrue(later.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Notifications are off"].exists)
+        XCTAssertEqual(app.buttons["notifications.sheet.turnOn"].label, "Turn on in iOS Settings")
+        XCTAssertFalse(myTrain(app).exists)
+        later.tap()
+        XCTAssertTrue(later.waitForNonExistence(timeout: 15))
         XCTAssertEqual(button.value as? String, "add", "nothing saved")
         XCTAssertFalse(myTrain(app).exists)
     }

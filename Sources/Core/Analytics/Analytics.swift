@@ -165,6 +165,22 @@ enum AlertRemoveSource: String, Sendable {
     case tripDetails = "trip_details"
 }
 
+/// How the notifications-off sheet closed (TT-294, D157).
+enum NotificationsSheetAnswer: String, Sendable {
+    /// Turn on in iOS Settings: the app's page in iOS Settings opened.
+    case settings
+    case notNow = "not_now"
+    /// Swiped down.
+    case dismissed
+}
+
+/// Where the notifications-off sheet rose (TT-294, D157): over Schedule, the My trains tab, or Trip details.
+enum NotificationsSheetSource: String, Sendable {
+    case schedule
+    case alertsTab = "alerts_tab"
+    case tripDetails = "trip_details"
+}
+
 /// Where the My train sheet opened from (TT-274, D142): Add saved the train first, or the train was already in My trains.
 enum MyTrainSheetSource: String, Sendable {
     case add, saved
@@ -279,9 +295,25 @@ extension AnalyticsEvent {
         Self("alert_removed", ["source": .string(source.rawValue)])
     }
 
-    /// The answer to the iOS notification prompt, sent only when the prompt was shown.
+    /// The answer to the iOS notification prompt, sent each time the app asks iOS: `allowed`, `denied`, or `unanswered`
+    /// when iOS kept no answer (still not asked after the ask, seen on iOS 27; TT-294, D157).
     static func notificationPermission(_ permission: NotificationPermission) -> Self {
-        Self("notification_permission", ["result": .string(permission == .allowed ? "allowed" : "denied")])
+        let result = switch permission {
+        case .allowed: "allowed"
+        case .off: "denied"
+        case .notAsked: "unanswered"
+        }
+        return Self("notification_permission", ["result": .string(result)])
+    }
+
+    /// The notifications-off sheet closed (TT-294, D157): Turn on in iOS Settings, Not now or a swipe down, where it rose,
+    /// and whether iOS had kept no answer to its dialog.
+    static func notificationsSheetAnswered(
+        _ answer: NotificationsSheetAnswer, source: NotificationsSheetSource, unanswered: Bool
+    ) -> Self {
+        Self("notifications_sheet_answered", [
+            "answer": .string(answer.rawValue), "source": .string(source.rawValue), "unanswered": .bool(unanswered)
+        ])
     }
 
     /// A notification tapped: an alert (`alert`), or the departure question (`departure`, with its action, TT-231).

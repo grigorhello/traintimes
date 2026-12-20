@@ -555,13 +555,15 @@ final class TripDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(haptics.played.last, .fail)
     }
 
-    /// With notifications off Add saves nothing: the bell shakes, the capsule shows in the sheet, no My train sheet.
-    func testARefusalShowsTheCapsuleAndNoSheet() async throws {
+    /// With notifications off Add saves nothing: the bell shakes, the notifications-off sheet rises over Trip details
+    /// (TT-294, D157), no capsule and no My train sheet.
+    func testARefusalShowsTheNotificationsSheetAndNoMyTrainSheet() async throws {
         let rules = AlertFixtures.rules(FakeAlertServer(), permission: .off)
         let model = try await alertModel(rules)
 
         await model.addToMyTrains(form: .bell)
-        XCTAssertEqual(model.capsule?.kind, .notificationsOff)
+        XCTAssertNil(model.capsule)
+        XCTAssertEqual(model.bells?.notificationsSheet?.trip, model.departure?.trip)
         XCTAssertEqual(model.bellShakes, 1)
         XCTAssertEqual(model.bell, .off)
         XCTAssertTrue(rules.rules.isEmpty)

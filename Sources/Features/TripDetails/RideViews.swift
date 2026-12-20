@@ -1015,8 +1015,17 @@ struct RideIntroSheet: View {
 
 /// The two location asks' one shape (TT-205, boards 5 and 16): the pin in its soft tile, a title, one line, the accent
 /// button and Not now. No bullets, no footnote. The sheet is `sheetHeight` tall: 400 pt for a line of two rows, and a
-/// longer line says how tall it needs (TT-234, D116).
+/// longer line says how tall it needs (TT-234, D116). The notifications-off sheet wears it too, with the crossed bell
+/// (TT-294, D157).
 struct PermissionAsk: View {
+    /// The tile's glyph.
+    enum Glyph {
+        /// The location pin in the accent's soft tile.
+        case pin
+        /// The crossed bell in the cancelled tile, as on "Notifications are off" (TT-294, D157).
+        case notificationsOff
+    }
+
     let title: LocalizedStringKey
     let line: LocalizedStringKey
     let action: LocalizedStringKey
@@ -1024,6 +1033,9 @@ struct PermissionAsk: View {
     let laterID: String
     /// The sheet's height: `height` unless the caller's line needs more rows.
     var sheetHeight: CGFloat = PermissionAsk.height
+    var glyph: Glyph = .pin
+    /// The button's feel: none for the location asks, whose ride answers with Rail joint once it starts.
+    var actionFeel: HapticMoment?
     var onAction: () -> Void = {}
     var onLater: () -> Void = {}
 
@@ -1035,11 +1047,11 @@ struct PermissionAsk: View {
     var body: some View {
         VStack(spacing: 14) {
             VStack(spacing: 6) {
-                OutlinePin()
-                    .frame(width: 34, height: 34)
-                    .foregroundStyle(TTColor.accent)
+                tile
                     .frame(width: 64, height: 64)
-                    .background(TTColor.accentSoft, in: RoundedRectangle(cornerRadius: 20))
+                    .background(
+                        glyph == .pin ? TTColor.accentSoft : TTColor.cancelFill, in: RoundedRectangle(cornerRadius: 20)
+                    )
                     .padding(.bottom, TTSpace.s2)
                     .accessibilityHidden(true)
                 Text(title)
@@ -1057,8 +1069,8 @@ struct PermissionAsk: View {
             .padding(.top, TTSpace.s1)
             .padding(.bottom, TTSpace.s2)
 
-            // The ride's Rail joint answers once it starts (`startRide`).
-            Button(feel: nil, action: onAction) {
+            // The ride's Rail joint answers once it starts (`startRide`); the notifications sheet's button taps.
+            Button(feel: actionFeel, action: onAction) {
                 Text(action).frame(maxWidth: .infinity).frame(height: 52)
             }
             .buttonStyle(.ttGlassPrimary)
@@ -1079,6 +1091,19 @@ struct PermissionAsk: View {
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(TTRadius.sheet)
         .presentationBackground(TTColor.canvas)
+    }
+
+    @ViewBuilder private var tile: some View {
+        switch glyph {
+        case .pin:
+            OutlinePin()
+                .frame(width: 34, height: 34)
+                .foregroundStyle(TTColor.accent)
+        case .notificationsOff:
+            Image(systemName: "bell.slash.fill")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(TTColor.cancelInk)
+        }
     }
 }
 

@@ -4,7 +4,8 @@ import XCTest
 /// The one-tap bell (TT-141) and its glass capsule (TT-191): a tap turns the alert on with Repeat, a second turns it off
 /// with Undo; repeated taps send one request; nothing is half-kept when the server cannot be reached; Repeat grows the
 /// capsule into the day panel, where each tile saves by itself. Permission from the bell (TT-190): the first tap asks iOS,
-/// a refusal saves nothing and explains, and Turn on brings the tapped bell back on.
+/// a refusal saves nothing and explains (the capsule right after Don't Allow, the notifications-off sheet after that,
+/// TT-294), and Turn on brings the tapped bell back on.
 @MainActor
 final class AlertBellModelTests: XCTestCase {
     private let route = AlertFixtures.route
@@ -75,32 +76,41 @@ final class AlertBellModelTests: XCTestCase {
     }
 
     /// Don't Allow saves nothing: the bell stays an outline and shakes, the warning haptic plays, and the capsule says
-    /// Notifications are off with Turn on. A later tap does not ask again: it explains again.
+    /// Notifications are off with Turn on, as the rider has just chosen. A later tap does not ask again: the bell shakes and
+    /// the notifications-off sheet rises instead of the capsule (TT-294, D157).
     func testDontAllowSavesNothingTheBellShakesAndTheCapsuleExplains() async {
         let server = FakeAlertServer()
         let permission = SettableNotificationPermission(.notAsked, answer: .off)
         let rules = AlertRules(server: server, push: FixturePushRegistration(), permissions: permission, defaults: nil)
-        let bells = AlertBellModel(rules: rules, refusalDelay: .zero, afterPrompt: {})
+        let haptics = FakeHaptics()
+        let bells = AlertBellModel(rules: rules, refusalDelay: .zero, afterPrompt: {}, haptics: haptics)
 
         await bells.tap(trip, on: route)
         XCTAssertEqual(bells.bell(for: trip, on: route), .off)
         XCTAssertEqual(bells.shakes(for: trip), 1)
         XCTAssertEqual(bells.refusedCount, 1)
         XCTAssertEqual(bells.capsule?.kind, .notificationsOff)
+        XCTAssertNil(bells.notificationsSheet, "no sheet right after Don't Allow")
         XCTAssertTrue(rules.rules.isEmpty)
 
         await bells.tap(trip, on: route)
         let asked = await permission.requests
         XCTAssertEqual(asked, 1, "iOS asks once")
         XCTAssertEqual(bells.shakes(for: trip), 2)
-        XCTAssertEqual(bells.capsule?.kind, .notificationsOff)
+        XCTAssertNil(bells.capsule)
+        XCTAssertEqual(bells.notificationsSheet?.trip, trip)
+        XCTAssertEqual(bells.notificationsSheet?.unanswered, false)
+        XCTAssertEqual(haptics.played, [.warning, .warning])
         XCTAssertEqual(bells.enabledCount, 0)
         let saved = await server.saved
         XCTAssertEqual(saved, [])
     }
 
-    /// With notifications off a tap makes no alert; Turn on remembers the bell, and back with notifications on it turns on.
+    /// With notifications off a tap makes no alert and the sheet rises; its Turn on remembers the bell, and back with
+    /// notifications on it turns on (TT-294, D157).
     func testTurnOnInSettingsTurnsTheTappedBellOnWhenBackAllowed() async {
+        let analytics = RecordingAnalytics.install()
+        defer { Analytics.tracker = nil }
         let server = FakeAlertServer()
         let permission = SettableNotificationPermission(.off)
         let rules = AlertRules(server: server, push: FixturePushRegistration(), permissions: permission, defaults: nil)
@@ -108,9 +118,16 @@ final class AlertBellModelTests: XCTestCase {
         let other = AlertFixtures.trip("LW-0758-20261105")
 
         await bells.tap(trip, on: route)
-        XCTAssertEqual(bells.capsule?.kind, .notificationsOff)
-        bells.turnOnInSettings()
         XCTAssertNil(bells.capsule)
+        XCTAssertEqual(bells.notificationsSheet?.trip, trip)
+        bells.closeNotificationsSheet(.settings, source: .schedule)
+        XCTAssertNil(bells.notificationsSheet)
+        bells.closeNotificationsSheet(.dismissed, source: .schedule)
+        XCTAssertEqual(
+            analytics.events.filter { $0.name == "notifications_sheet_answered" },
+            [.notificationsSheetAnswered(.settings, source: .schedule, unanswered: false)],
+            "once per sheet: the swipe down after Turn on sends nothing"
+        )
 
         await permission.set(.allowed)
         await bells.cameBack()
@@ -125,15 +142,18 @@ final class AlertBellModelTests: XCTestCase {
         XCTAssertEqual(bells.bell(for: trip, on: route), .off)
     }
 
-    /// Back from iOS Settings still off: nothing is saved, and the bell is forgotten.
+    /// The capsule's Turn on after Don't Allow, back from iOS Settings still off: nothing is saved, and the bell is
+    /// forgotten.
     func testComingBackWithNotificationsStillOffSavesNothing() async {
         let server = FakeAlertServer()
-        let permission = SettableNotificationPermission(.off)
+        let permission = SettableNotificationPermission(.notAsked, answer: .off)
         let rules = AlertRules(server: server, push: FixturePushRegistration(), permissions: permission, defaults: nil)
         let bells = AlertBellModel(rules: rules, refusalDelay: .zero, afterPrompt: {})
 
         await bells.tap(trip, on: route)
+        XCTAssertEqual(bells.capsule?.kind, .notificationsOff)
         bells.turnOnInSettings()
+        XCTAssertNil(bells.capsule)
         await bells.cameBack()
         XCTAssertTrue(rules.rules.isEmpty)
 
@@ -141,6 +161,57 @@ final class AlertBellModelTests: XCTestCase {
         await bells.cameBack()
         XCTAssertTrue(rules.rules.isEmpty, "forgotten after the first return")
         XCTAssertEqual(bells.bell(for: trip, on: route), .off)
+    }
+
+    /// Not now closes the sheet and forgets the bell: back with notifications on, nothing turns on (TT-294, D157).
+    func testNotNowForgetsTheBell() async {
+        let analytics = RecordingAnalytics.install()
+        defer { Analytics.tracker = nil }
+        let permission = SettableNotificationPermission(.off)
+        let rules = AlertRules(
+            server: FakeAlertServer(), push: FixturePushRegistration(), permissions: permission, defaults: nil
+        )
+        let bells = AlertBellModel(rules: rules, refusalDelay: .zero, afterPrompt: {})
+
+        await bells.tap(trip, on: route)
+        bells.closeNotificationsSheet(.notNow, source: .alertsTab)
+        XCTAssertNil(bells.notificationsSheet)
+        await permission.set(.allowed)
+        await bells.cameBack()
+        XCTAssertTrue(rules.rules.isEmpty)
+        XCTAssertEqual(
+            analytics.events.filter { $0.name == "notifications_sheet_answered" },
+            [.notificationsSheetAnswered(.notNow, source: .alertsTab, unanswered: false)]
+        )
+    }
+
+    /// iOS kept no answer (still not asked after the ask, seen on iOS 27): nothing is saved, `notification_permission` says
+    /// `unanswered`, and the sheet rises at once; the next tap asks iOS again (TT-294, D157).
+    func testNoAnswerFromIOSShowsTheSheetAndTheNextTapAsksAgain() async {
+        let analytics = RecordingAnalytics.install()
+        defer { Analytics.tracker = nil }
+        let permission = SettableNotificationPermission(.notAsked, answer: .notAsked)
+        let rules = AlertRules(
+            server: FakeAlertServer(), push: FixturePushRegistration(), permissions: permission, defaults: nil
+        )
+        let bells = AlertBellModel(rules: rules, refusalDelay: .zero, afterPrompt: {})
+
+        await bells.tap(trip, on: route)
+        XCTAssertTrue(rules.rules.isEmpty)
+        XCTAssertNil(bells.capsule)
+        XCTAssertEqual(bells.shakes(for: trip), 1)
+        XCTAssertEqual(bells.notificationsSheet?.unanswered, true)
+        XCTAssertEqual(analytics.events.filter { $0.name == "notification_permission" }, [.notificationPermission(.notAsked)])
+        XCTAssertEqual(AnalyticsEvent.notificationPermission(.notAsked).properties["result"], .string("unanswered"))
+
+        bells.closeNotificationsSheet(.dismissed, source: .tripDetails)
+        XCTAssertEqual(
+            analytics.events.filter { $0.name == "notifications_sheet_answered" },
+            [.notificationsSheetAnswered(.dismissed, source: .tripDetails, unanswered: true)]
+        )
+        await bells.tap(trip, on: route)
+        let asked = await permission.requests
+        XCTAssertEqual(asked, 2)
     }
 
     /// While the server has not answered the bell waits at half strength and no capsule shows; repeated taps send nothing more.
@@ -511,7 +582,8 @@ final class AlertBellModelTests: XCTestCase {
         XCTAssertEqual(bells.capsule?.kind, .on)
     }
 
-    /// Crossed (TT-190): an alert covers the train but notifications are off. A tap explains and never deletes.
+    /// Crossed (TT-190): an alert covers the train but notifications are off. A tap explains (the sheet, TT-294) and never
+    /// deletes.
     func testACrossedBellExplainsAndNeverDeletes() async {
         let server = FakeAlertServer()
         let rules = AlertFixtures.rules(server, permission: .off)
@@ -522,7 +594,7 @@ final class AlertBellModelTests: XCTestCase {
 
         await bells.tap(trip, on: route)
         XCTAssertEqual(bells.bell(for: trip, on: route), .crossed)
-        XCTAssertEqual(bells.capsule?.kind, .notificationsOff)
+        XCTAssertNotNil(bells.notificationsSheet)
         XCTAssertEqual(bells.shakes(for: trip), 1)
         XCTAssertEqual(rules.rules.count, 1)
         XCTAssertEqual(rules.rules.first?.paused, false)

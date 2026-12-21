@@ -12,7 +12,7 @@ kotlin {
         withHostTest {}
     }
 
-    // Declared for the iPhone, which adopts this module one rule at a time; Kotlin builds them only on a Mac.
+    // Declared for the iPhone, which adopts this module one rule at a time. Their libraries compile on Linux too.
     iosArm64()
     iosSimulatorArm64()
 

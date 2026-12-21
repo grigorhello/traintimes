@@ -162,3 +162,32 @@ TT-234, TT-235 and TT-236 go into the same TestFlight build: no build with only 
 TT-242 and TT-243 go into the same TestFlight build. Real trains stay off behind `AutoRideWatch.isLive` until TT-243, so a build cut between the two merges is unchanged for riders.
 
 TT-250 builds the wrong train warning with nothing that detects: only Settings › Testing's demo raises it, so a build cut between the TT-250 and TT-251 merges shows no warning for real trains.
+
+## Android (D161)
+
+The Android app, milestone Android: Kotlin and Jetpack Compose in `android/`, shared logic in `kmp/` (TT-297 to TT-318). TT-297 to TT-308 put it on Google Play (a closed test first); TT-309 onward bring the rest of the iPhone's features. TT-300 and TT-301 need nothing and run beside TT-297. Each issue's title starts "TT-NNN · Android ·".
+
+| # | Ticket | Issue | Priority | Blocked by |
+|---|---|---|---|---|
+| A1 | TT-297 · Project, shared KMP module and CI | [#356](https://github.com/grigorhello/traintimes/issues/356) | P1 | — |
+| A2 | TT-298 · Strings, design tokens and fixtures from one source | [#357](https://github.com/grigorhello/traintimes/issues/357) | P1 | TT-297 (#356) |
+| A3 | TT-299 · Shared logic, part 1: timetable, live status and Boarding | [#358](https://github.com/grigorhello/traintimes/issues/358) | P1 | TT-297 (#356) |
+| A4 | TT-300 · Alert server: Android installations and Firebase push | [#359](https://github.com/grigorhello/traintimes/issues/359) | P1 | — (Firebase project and its secret: Grigor) |
+| A5 | TT-301 · Design pass: what changes on Android | [#360](https://github.com/grigorhello/traintimes/issues/360) | P1 | — |
+| A6 | TT-302 · Welcome, first route, analytics and haptics plumbing | [#361](https://github.com/grigorhello/traintimes/issues/361) | P1 | TT-298 (#357), TT-299 (#358), TT-301 (#360) |
+| A7 | TT-303 · Schedule header: route card, station picker, day strip, line notices | [#362](https://github.com/grigorhello/traintimes/issues/362) | P1 | TT-302 (#361) |
+| A8 | TT-304 · Schedule timeline: cards, live status, platforms, Boarding, departed trains | [#363](https://github.com/grigorhello/traintimes/issues/363) | P1 | TT-303 (#362) |
+| A9 | TT-305 · Trip details | [#364](https://github.com/grigorhello/traintimes/issues/364) | P1 | TT-304 (#363) |
+| A10 | TT-306 · My trains: the bell, notification permission and push alerts | [#365](https://github.com/grigorhello/traintimes/issues/365) | P1 | TT-300 (#359), TT-304 (#363), TT-305 (#364) |
+| A11 | TT-307 · Settings, feedback and the Testing page | [#366](https://github.com/grigorhello/traintimes/issues/366) | P1 | TT-304 (#363) |
+| A12 | TT-308 · Google Play listing, release pipeline and closed test | [#367](https://github.com/grigorhello/traintimes/issues/367) | P1 | TT-302 to TT-307 (#361 to #366); the Play account and 12 testers: Grigor |
+| A13 | TT-309 · Home Screen widgets | [#368](https://github.com/grigorhello/traintimes/issues/368) | P2 | TT-306 (#365) |
+| A14 | TT-310 · Departure card as a Live Update | [#369](https://github.com/grigorhello/traintimes/issues/369) | P2 | TT-300 (#359), TT-306 (#365) |
+| A15 | TT-311 · Share links, first train strip and rating prompt | [#370](https://github.com/grigorhello/traintimes/issues/370) | P2 | TT-306 (#365), TT-308 (#367) |
+| A16 | TT-312 · Weather through the alert server | [#371](https://github.com/grigorhello/traintimes/issues/371) | P2 | TT-303 (#362); a WeatherKit key: Grigor |
+| A17 | TT-313 · Shared logic, part 2: ride, auto ride, wrong train, direction, late ride | [#372](https://github.com/grigorhello/traintimes/issues/372) | P2 | TT-299 (#358) |
+| A18 | TT-314 · Ride mode, arriving nudge, ride Live Update and money back | [#373](https://github.com/grigorhello/traintimes/issues/373) | P2 | TT-305 (#364), TT-310 (#369), TT-313 (#372) |
+| A19 | TT-315 · Nearest station first | [#374](https://github.com/grigorhello/traintimes/issues/374) | P2 | TT-313 (#372), TT-307 (#366) |
+| A20 | TT-316 · Ride starts by itself | [#375](https://github.com/grigorhello/traintimes/issues/375) | P2 | TT-314 (#373) |
+| A21 | TT-317 · Wrong train warning | [#376](https://github.com/grigorhello/traintimes/issues/376) | P2 | TT-314 (#373) |
+| A22 | TT-318 · Also when the app is closed | [#377](https://github.com/grigorhello/traintimes/issues/377) | P2 | TT-316 (#375) |

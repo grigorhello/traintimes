@@ -7,9 +7,10 @@ compose-bom = "2026.11.01"
 activity = "1.13.1"
 junit = "4.13.2"
 
-# SDK levels (D161): targetSdk is Google Play's floor for new apps and updates (API 36 since 2026-08-31),
-# compileSdk the newest API that AGP 9.5 and Paparazzi's layoutlib support.
+# SDK levels (D161): targetSdk is Google Play's floor for new apps and updates (API 36 since 2026-08-31);
+# compileSdk is 37.1, which Compose 1.13 asks for (the shared module, with no AndroidX, compiles against 37).
 android-compileSdk = "37"
+android-compileSdkMinor = "1"
 android-targetSdk = "36"
 android-minSdk = "29"
 

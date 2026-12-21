@@ -75,7 +75,7 @@ no longer sent; its row stays because older data has it.
 | `alert_saved` | An alert saved and kept (bell, "Alert me" until TT-274, "Add to My trains" and the My train sheet's day circles since, Repeat days, an Alerts card's bell) | `is_on`, `repeats`, `days` (weekdays picked), `is_new` |
 | `alert_shown_in_schedule` | An Alerts card's "See trains" opened Schedule on the alert's route and its train's day (TT-253, D129) | `is_today` (that day is today), `route_changed` (Schedule showed another route before), `is_on` (the alert is switched on) |
 | `alert_removed` | An alert removed by the rider | `source`: `bell` (a one-day alert turned off), `alerts_tab` (Remove alert in Trip details opened from the Alerts tab), `trip_details` (Remove alert in Trip details opened from Schedule, a notification, a widget or the Live Activity; TT-254) |
-| `notification_permission` | The app asked iOS for notification permission and it answered | `result`: `allowed`, `denied`, `unanswered` (iOS kept no answer: still not asked after the ask, seen on iOS 27; TT-294, D157) |
+| `notification_permission` | The app asked iOS for notification permission and it answered | `result`: `allowed`, `denied`, `unanswered` (iOS kept no answer: still not asked after the ask; TT-294, D157; so far only on Apple's review and test phones, iOS 27.2.1 and 27.3, TT-296); iOS's own reply (TT-296): `granted` (what `requestAuthorization` returned), `error` (`domain code` when it threw, such as `UNErrorDomain 1`), `ms` (whole milliseconds the ask took: a few means iOS showed no dialog) |
 | `notifications_sheet_answered` | The notifications-off sheet closed (TT-294, D157): a bell or "Add to My trains" refused while notifications are off, not right after the rider's own Don't Allow | `answer`: `settings` (Turn on in iOS Settings), `not_now`, `dismissed` (swiped down); `source`: `schedule`, `alerts_tab`, `trip_details`; `unanswered` (the sheet came after iOS kept no answer) |
 | `notification_opened` | A notification tapped | `kind`: `alert`, `detection` (retired in TT-243), `departure` (the departure question, TT-231), `other` (ride notifications); `action`: `open`, `start` and `not_me` (on `detection`, retired), and `yes`, `no` on the departure question; `wrong_train` (the wrong train warning, TT-250, D127) with `action`: `open`, `trains` ("Trains from …"), `fine` ("I’m fine") |
 | `ride_started` | A ride started | `source`: `on_board` ("I'm on board"), `detection` (Yes on Schedule's question; retired in TT-243), `notification` (Start On board on the background question; retired in TT-243), `departure` (Yes on the departure question, any surface; TT-231), `auto` (it started by itself once the phone left the station with an alerted train; TT-242, D120), with `seconds_after` (whole seconds from the train leaving to the start) on `auto` only; `demo`; `express` (the trip has the express tag between your two stations); `skipped_stations` (how many stations it passes without stopping on your ride, 0 on a train that stops everywhere) (TT-232); `auto` carries no `express` or `skipped_stations` |
@@ -255,8 +255,11 @@ in PostHog.
 **Internal installs:** when Grigor reinstalls, a new test phone appears or App Review installs again, add the install
 to the cohort (`cohorts-partial-update` on `838359` with a `query` selecting its `person_id` by `distinct_id`). The
 morning check names an install that looks internal (Grigor's iPhone model and town, or App Review's San Jose) so it can be
-added. Added on Dec 18: App Review `01a270b9-3596…`, `01a270b9-3ccb…` (Dec 13), Grigor `01a27648-e526…` (Dec 14),
-`01a28b08-5693…` (his reinstall on Dec 18), and the three TestFlight installs.
+added. Apple's review and test phones also come with a US address and the clock on GMT or Asia/Shanghai, minutes after a
+submission or tapping every 2 s or so, and iOS never shows them its notification dialog (TT-296). Added on Dec 18: App
+Review `01a270b9-3596…`, `01a270b9-3ccb…` (Dec 13), Grigor `01a27648-e526…` (Dec 14), `01a28b08-5693…` (his reinstall
+on Dec 18), and the three TestFlight installs. Added on Dec 21: Apple `01a287a4-c4bf…` (Dec 18) and `01a29642-b56b…`
+(1.0.1's review, Dec 21).
 
 **Still to come:** the share (TT-290, TT-291) and money-back (TT-289) tickets add their events' tiles here in their own
 PRs.

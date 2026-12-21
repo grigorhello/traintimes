@@ -85,6 +85,7 @@ describe('the activity, at the right times', () => {
     const [start] = await cycle('6:43:00');
     assert.equal(start.event, 'start');
     assert.equal(start['attributes-type'], 'RideActivityAttributes');
+    assert.equal(start['input-push-token'], 1, 'iOS hands the app the update token at once (TT-319)');
     assert.deepEqual(start.attributes, {
       tripId: '20261109-LW-1256',
       serviceDate: 20261109,

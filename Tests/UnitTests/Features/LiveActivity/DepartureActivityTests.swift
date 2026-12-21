@@ -118,6 +118,30 @@ final class DepartureActivityTests: XCTestCase {
         XCTAssertTrue(RideLiveActivity.needsUpdate(from: departure, to: boarding, sentAt: deviceNow, now: deviceNow))
     }
 
+    /// TT-319: a card's update token goes again until the server has it, so a push-started card whose token came late, or
+    /// whose report failed, does not keep its first minutes on a locked phone.
+    func testACardsTokenGoesAgainUntilTheServerHasIt() {
+        let token = "ab12"
+        XCTAssertFalse(RideLiveActivity.reportsToken(nil, confirmed: nil, triedAt: nil, now: deviceNow), "No token yet")
+        XCTAssertTrue(RideLiveActivity.reportsToken(token, confirmed: nil, triedAt: nil, now: deviceNow), "Never sent")
+        XCTAssertFalse(
+            RideLiveActivity.reportsToken(token, confirmed: token, triedAt: deviceNow, now: deviceNow.addingTimeInterval(600)),
+            "The server has it"
+        )
+        XCTAssertFalse(
+            RideLiveActivity.reportsToken(token, confirmed: nil, triedAt: deviceNow, now: deviceNow.addingTimeInterval(29)),
+            "Not again within 30 s"
+        )
+        XCTAssertTrue(
+            RideLiveActivity.reportsToken(token, confirmed: nil, triedAt: deviceNow, now: deviceNow.addingTimeInterval(30)),
+            "A failed report goes again after 30 s"
+        )
+        XCTAssertTrue(
+            RideLiveActivity.reportsToken("cd34", confirmed: token, triedAt: deviceNow, now: deviceNow.addingTimeInterval(30)),
+            "iOS gave the card a new token"
+        )
+    }
+
     // MARK: Boarding at the platform (TT-233, D114)
 
     /// The 5:13 PM train, on time, Platform 7 posted, where GO's train feed places it: `metres` from the rider's station,

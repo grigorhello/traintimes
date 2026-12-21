@@ -214,6 +214,25 @@ final class AlertBellModelTests: XCTestCase {
         XCTAssertEqual(asked, 2)
     }
 
+    /// iOS's own reply to the ask rides on `notification_permission` (TT-296): what it returned, the error it threw and how
+    /// long it took, so an ask that kept no answer says why. A source with no iOS behind it adds nothing.
+    func testTheAskSendsIOSsReply() async {
+        let analytics = RecordingAnalytics.install()
+        defer { Analytics.tracker = nil }
+        let reply = PermissionReply(granted: false, error: "UNErrorDomain 1", milliseconds: 4)
+        let rules = AlertRules(
+            server: FakeAlertServer(), push: FixturePushRegistration(), permissions: ReplyingPermission(reply), defaults: nil
+        )
+
+        await rules.requestPermission()
+        let sent = analytics.events.filter { $0.name == "notification_permission" }
+        XCTAssertEqual(sent, [.notificationPermission(.notAsked, reply: reply)])
+        XCTAssertEqual(sent.first?.properties, [
+            "result": .string("unanswered"), "granted": .bool(false), "error": .string("UNErrorDomain 1"), "ms": .int(4)
+        ])
+        XCTAssertEqual(AnalyticsEvent.notificationPermission(.allowed).properties, ["result": .string("allowed")])
+    }
+
     /// While the server has not answered the bell waits at half strength and no capsule shows; repeated taps send nothing more.
     func testRepeatedTapsSendOneRequest() async {
         let server = FakeAlertServer()
@@ -734,6 +753,19 @@ final class AlertBellModelTests: XCTestCase {
         }
         XCTFail("Timed out", file: file, line: line)
     }
+}
+
+/// A permission iOS never answers, whose ask replies with an error (TT-296).
+private struct ReplyingPermission: NotificationPermissionProviding {
+    let reply: PermissionReply
+
+    init(_ reply: PermissionReply) {
+        self.reply = reply
+    }
+
+    func current() async -> NotificationPermission { .notAsked }
+
+    func ask() async -> PermissionReply { reply }
 }
 
 /// Records the bell's face each time iOS's answer comes in (the model's `afterPrompt`).

@@ -152,9 +152,9 @@ final class AlertRules: WatchedTripsProviding, LiveActivityReporting {
     /// notifications" in Settings (D57) or right after a ride starts (D66).
     func requestPermission() async {
         if await permissions.current() == .notAsked {
-            _ = await permissions.request()
+            let reply = await permissions.ask()
             await refreshPermission()
-            if let permission { Analytics.track(.notificationPermission(permission)) }
+            if let permission { Analytics.track(.notificationPermission(permission, reply: reply)) }
             return
         }
         await refreshPermission()

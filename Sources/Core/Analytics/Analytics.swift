@@ -296,14 +296,19 @@ extension AnalyticsEvent {
     }
 
     /// The answer to the iOS notification prompt, sent each time the app asks iOS: `allowed`, `denied`, or `unanswered`
-    /// when iOS kept no answer (still not asked after the ask, seen on iOS 27; TT-294, D157).
-    static func notificationPermission(_ permission: NotificationPermission) -> Self {
+    /// when iOS kept no answer (still not asked after the ask, seen on iOS 27; TT-294, D157). iOS's own reply rides along
+    /// where it gave one (TT-296): `granted`, `error` ("domain code", when the ask threw) and `ms` (how long it took).
+    static func notificationPermission(_ permission: NotificationPermission, reply: PermissionReply = PermissionReply()) -> Self {
         let result = switch permission {
         case .allowed: "allowed"
         case .off: "denied"
         case .notAsked: "unanswered"
         }
-        return Self("notification_permission", ["result": .string(result)])
+        var properties: [String: AnalyticsValue] = ["result": .string(result)]
+        if let granted = reply.granted { properties["granted"] = .bool(granted) }
+        if let error = reply.error { properties["error"] = .string(error) }
+        if let milliseconds = reply.milliseconds { properties["ms"] = .int(milliseconds) }
+        return Self("notification_permission", properties)
     }
 
     /// The notifications-off sheet closed (TT-294, D157): Turn on in iOS Settings, Not now or a swipe down, where it rose,

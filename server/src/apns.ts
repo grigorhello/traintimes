@@ -33,6 +33,11 @@ export interface LiveActivityPush {
   payload: object;
   /** Epoch milliseconds after which APNs drops it. */
   expiration: number;
+  /**
+   * The card's train, as its activity row's key: service date, trip id, origin and destination joined by `|`. APNs needs
+   * none (each card has its own token); an Android phone has one token for every card, so FCM sends it (TT-300).
+   */
+  key?: string;
 }
 
 /**

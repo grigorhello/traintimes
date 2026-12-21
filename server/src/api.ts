@@ -2,7 +2,7 @@
 // installation id; no account (D5, rule 9).
 //
 //   PUT    /v1/installations/:installation                 { deviceToken, timeFormat, environment, startToken?,
-//                                                           liveActivities? }
+//                                                           liveActivities?, platform? }
 //   DELETE /v1/installations/:installation
 //   PUT    /v1/installations/:installation/activities      { tripId, serviceDate, originId, destinationId, token?,
 //                                                           handedOff?, asked?, removed?, holds?, restart? }
@@ -21,6 +21,12 @@
 // installation in `cards_off`, so the minute cycle sends it no push-to-start and follows none of its cards, and takes the
 // token off the cards it follows now (the app ends them at the tap), so their question goes as the notification; `true`
 // takes it out again, and cards start from the next alerted train's window. Left out (older builds), it stays as it is.
+//
+// `platform` on the registration (TT-300, D162): `ios` (left out: every iPhone build) or `android`. An Android phone's
+// `deviceToken` is its FCM registration token, kept as it is (FCM tokens are case-sensitive, not hex), and the minute cycle
+// sends to it through Firebase (`src/fcm.ts`). It sends `startToken` (the same FCM token) only once the app can show the
+// departure card: until then no card starts and the question goes as its notification. A card's `token` on the activities
+// PUT is that FCM token too; `environment` means nothing for it.
 //
 // `restart` on the activities PUT (TT-269): a ride the app followed ended this other train's card (one card at a time) and
 // is over now. The row becomes `restart` with no token, and the minute cycle starts a fresh card while the train has not
@@ -41,6 +47,12 @@ const RULE_ID = /^[A-Za-z0-9._:-]{1,100}$/;
 const TOKEN = /^[0-9a-f]{64,200}$/i;
 /** Live Activity tokens, push-to-start and update (TT-178): hex, longer than a device token. */
 const ACTIVITY_TOKEN = /^[0-9a-f]{32,400}$/i;
+/** An Android phone's FCM registration token (TT-300): its device, push-to-start and card token alike. */
+const FCM_TOKEN = /^[A-Za-z0-9_:.-]{32,4096}$/;
+const FCM_TOKEN_MAX = 4096;
+
+/** APNs tokens are hex and kept in lower case; an FCM token is case-sensitive and kept as it is. */
+const stored = (token: string) => (/^[0-9a-f]+$/i.test(token) ? token.toLowerCase() : token);
 const DATE = /^\d{8}$/;
 
 function text(value: unknown, field: string, max = 100): string {
@@ -188,6 +200,7 @@ export function deleteInstallation(db: D1Database, installation: string) {
     db.prepare('DELETE FROM activities WHERE installation_id = ?').bind(installation),
     db.prepare('DELETE FROM start_tokens WHERE installation_id = ?').bind(installation),
     db.prepare('DELETE FROM cards_off WHERE installation_id = ?').bind(installation),
+    db.prepare('DELETE FROM android_installations WHERE installation_id = ?').bind(installation),
     db.prepare('DELETE FROM installations WHERE id = ?').bind(installation),
   ]);
 }
@@ -205,13 +218,16 @@ export async function handleRequest(request: Request, db: D1Database, now: numbe
   try {
     if (path.length === 3 && method === 'PUT') {
       const input = await body(request);
-      const token = text(input.deviceToken, 'deviceToken', 200);
-      if (!TOKEN.test(token)) throw new BadRequest('deviceToken');
+      // An iPhone unless it says it is an Android phone (TT-300); its tokens are FCM's then.
+      const android = oneOf(input.platform ?? 'ios', ['ios', 'android'] as const, 'platform') === 'android';
+      const token = text(input.deviceToken, 'deviceToken', android ? FCM_TOKEN_MAX : 200);
+      if (!(android ? FCM_TOKEN : TOKEN).test(token)) throw new BadRequest('deviceToken');
       const timeFormat = oneOf(input.timeFormat, ['12h', '24h'] as const, 'timeFormat');
       const environment = oneOf(input.environment ?? 'production', ['production', 'sandbox'] as const, 'environment');
-      // The push-to-start token comes with the registration once iOS issues it (iOS 17.2+); left out, the stored one stays.
-      const startToken = input.startToken === undefined ? undefined : text(input.startToken, 'startToken', 400);
-      if (startToken !== undefined && !ACTIVITY_TOKEN.test(startToken)) throw new BadRequest('startToken');
+      // The push-to-start token comes with the registration once iOS issues it (iOS 17.2+), or once the Android app can
+      // show the departure card; left out, the stored one stays.
+      const startToken = input.startToken === undefined ? undefined : text(input.startToken, 'startToken', android ? FCM_TOKEN_MAX : 400);
+      if (startToken !== undefined && !(android ? FCM_TOKEN : ACTIVITY_TOKEN).test(startToken)) throw new BadRequest('startToken');
       // The Lock Screen card switch (TT-264); left out, the stored choice stays.
       const liveActivities = input.liveActivities;
       if (liveActivities !== undefined && typeof liveActivities !== 'boolean') throw new BadRequest('liveActivities');
@@ -221,12 +237,16 @@ export async function handleRequest(request: Request, db: D1Database, now: numbe
            ON CONFLICT (id) DO UPDATE SET device_token = excluded.device_token, environment = excluded.environment,
              time_format = excluded.time_format, last_seen = excluded.last_seen`,
         )
-        .bind(installation, token.toLowerCase(), environment, timeFormat, now)
+        .bind(installation, stored(token), environment, timeFormat, now)
+        .run();
+      await db
+        .prepare(android ? 'INSERT OR IGNORE INTO android_installations (installation_id) VALUES (?)' : 'DELETE FROM android_installations WHERE installation_id = ?')
+        .bind(installation)
         .run();
       if (startToken !== undefined) {
         await db
           .prepare('INSERT INTO start_tokens (installation_id, token) VALUES (?, ?) ON CONFLICT (installation_id) DO UPDATE SET token = excluded.token')
-          .bind(installation, startToken.toLowerCase())
+          .bind(installation, stored(startToken))
           .run();
       }
       if (liveActivities === false) await turnCardsOff(db, installation);
@@ -241,8 +261,9 @@ export async function handleRequest(request: Request, db: D1Database, now: numbe
       if (!DATE.test(serviceDate)) throw new BadRequest('serviceDate');
       const originId = text(input.originId, 'originId');
       const destinationId = text(input.destinationId, 'destinationId');
-      const token = input.token === undefined ? null : text(input.token, 'token', 400);
-      if (token !== null && !ACTIVITY_TOKEN.test(token)) throw new BadRequest('token');
+      // An iPhone card's update token, or an Android phone's FCM token (TT-300).
+      const token = input.token === undefined ? null : text(input.token, 'token', FCM_TOKEN_MAX);
+      if (token !== null && !ACTIVITY_TOKEN.test(token) && !FCM_TOKEN.test(token)) throw new BadRequest('token');
       const handedOff = input.handedOff === undefined ? false : input.handedOff;
       if (typeof handedOff !== 'boolean') throw new BadRequest('handedOff');
       // The app was in front as the train left (TT-231): the question comes with no alert and no notification.
@@ -312,7 +333,7 @@ export async function handleRequest(request: Request, db: D1Database, now: numbe
                ELSE activities.state END,
              version = activities.version + 1`,
         )
-        .bind(installation, key, serviceDate, token?.toLowerCase() ?? null, state)
+        .bind(installation, key, serviceDate, token === null ? null : stored(token), state)
         .run();
       return noContent();
     }

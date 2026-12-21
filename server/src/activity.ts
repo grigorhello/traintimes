@@ -352,7 +352,9 @@ const seconds = (ms: number) => Math.floor(ms / 1000);
 
 /**
  * `event: start`, sent once at T−30. It must carry an alert: iOS shows the expanded activity and plays the sound (iOS
- * 17.2+). The card's line with its minutes, "7:13 AM departs in 30 min"; no body.
+ * 17.2+). The card's line with its minutes, "7:13 AM departs in 30 min"; no body. `input-push-token` (iOS 18+) has iOS
+ * hand the app the card's update token at once, so the minute cycle can follow it while the phone stays locked (TT-319:
+ * without it the token came 16 to 20 min late and the card kept its first minutes).
  */
 export function startPayload(departure: Departure, attributes: Attributes, state: ContentState, now: number, timeFormat: TimeFormat) {
   const leavesAt = leaves(departure);
@@ -365,6 +367,7 @@ export function startPayload(departure: Departure, attributes: Attributes, state
       'stale-date': seconds(staleDate(departure)),
       'attributes-type': ATTRIBUTES_TYPE,
       attributes,
+      'input-push-token': 1,
       alert: {
         title: format(strings['depart.live.title'], formatTime(leavesAt, timeFormat), minutes),
         body: '',

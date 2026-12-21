@@ -54,6 +54,8 @@ final class RideLiveActivity: RideActivityFollowing {
     /// (TT-251, D127): with no ride and the app in the background no pass comes to send it.
     static let handOffRetryGap: Duration = .seconds(15)
     static let handOffRetries = 40
+    /// A departure card's update token the server has not confirmed is sent again this often (TT-319).
+    static let tokenRetryGap: TimeInterval = 30
 
     private let app: RideEngine?
     private var demo: RideEngine?
@@ -117,6 +119,9 @@ final class RideLiveActivity: RideActivityFollowing {
     private var observesTokens = false
     /// The activities whose update tokens are followed.
     private var followedTokens: Set<String> = []
+    /// Each departure card's update token the server has confirmed, and when one was last sent, by activity id (TT-319).
+    private var confirmedTokens: [String: String] = [:]
+    private var tokenTriedAt: [String: Date] = [:]
     /// The push-to-start token, hex; nil before iOS 17.2 or until iOS issues it.
     private var startToken: String?
     /// The trains the server was told to ask about silently: the app was in front as they left (TT-231).
@@ -551,6 +556,7 @@ final class RideLiveActivity: RideActivityFollowing {
         for attributes in removed {
             await report(LiveActivityReport(attributes, removed: true))
         }
+        await reportTokens(of: current)
         guard let source else { return }
         let ride = source.ride
         let content = RideActivityAttributes.ContentState(
@@ -567,8 +573,8 @@ final class RideLiveActivity: RideActivityFollowing {
             for extra in mine.dropFirst() {
                 await Self.end(extra.id, content: nil, dismissal: nil)
             }
-            if mine.count > 1, let token = shown.pushToken {
-                await report(LiveActivityReport(shown.attributes, token: Self.hex(token)))
+            if mine.count > 1, let token = shown.pushToken.map(Self.hex) {
+                confirmedTokens[shown.id] = await report(LiveActivityReport(shown.attributes, token: token)) ? token : nil
             }
             guard Self.needsUpdate(from: shown.content.state, to: content, sentAt: departureSentAt, now: deviceNow) else { return }
             departureSentAt = deviceNow
@@ -662,7 +668,24 @@ final class RideLiveActivity: RideActivityFollowing {
     private func received(token: String, of id: String) async {
         guard !cardsOff(), let activity = Activity<RideActivityAttributes>.activities.first(where: { $0.id == id }),
               activity.content.state.isDeparture else { return }
-        await report(LiveActivityReport(activity.attributes, token: token))
+        tokenTriedAt[id] = Date()
+        if await report(LiveActivityReport(activity.attributes, token: token)) { confirmedTokens[id] = token }
+    }
+
+    /// Each pass sends a showing departure card's update token again until the server has it (TT-319): iOS handed over a
+    /// push-started card's token 16 to 20 min late, or a report failed, and with no token the server's minute cycle cannot
+    /// update the card, so it kept its first minutes while the phone was locked. Not the wrong train warning's card, which
+    /// the server no longer follows (TT-251).
+    private func reportTokens(of cards: [Activity<RideActivityAttributes>]) async {
+        let now = Date()
+        for card in cards where Ride(card.attributes) != wrongDeparture {
+            let token = card.pushToken.map(Self.hex)
+            guard let token, Self.reportsToken(
+                token, confirmed: confirmedTokens[card.id], triedAt: tokenTriedAt[card.id], now: now
+            ) else { continue }
+            tokenTriedAt[card.id] = now
+            if await report(LiveActivityReport(card.attributes, token: token)) { confirmedTokens[card.id] = token }
+        }
     }
 
     /// True once the server has it.
@@ -796,6 +819,14 @@ final class RideLiveActivity: RideActivityFollowing {
     /// An APNs token as the server keeps it: lowercase hex.
     nonisolated static func hex(_ token: Data) -> String {
         token.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// A card's update token goes to the server while the server has not confirmed it, at most every `tokenRetryGap`
+    /// (TT-319).
+    static func reportsToken(_ token: String?, confirmed: String?, triedAt: Date?, now: Date) -> Bool {
+        guard let token, token != confirmed else { return false }
+        guard let triedAt else { return true }
+        return now.timeIntervalSince(triedAt) >= tokenRetryGap
     }
 
     /// Something a rider would see changed, or the last update is a minute old.

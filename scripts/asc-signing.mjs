@@ -127,7 +127,7 @@ async function bundleId(identifier, name) {
 /// refuses, says where to tick it; it never stops the build itself.
 async function ensureWeatherKit(bundle) {
   try {
-    const capabilities = await api('GET', `/v1/bundleIds/${bundle.id}/bundleIdCapabilities?limit=200`)
+    const capabilities = await api('GET', `/v1/bundleIds/${bundle.id}/bundleIdCapabilities`)
     if (capabilities.data.some((c) => /WEATHER/i.test(c.attributes?.capabilityType ?? ''))) return
     await api('POST', '/v1/bundleIdCapabilities', {
       data: {
@@ -149,7 +149,7 @@ async function ensureWeatherKit(bundle) {
 /// build itself.
 async function ensureAssociatedDomains(bundle) {
   try {
-    const capabilities = await api('GET', `/v1/bundleIds/${bundle.id}/bundleIdCapabilities?limit=200`)
+    const capabilities = await api('GET', `/v1/bundleIds/${bundle.id}/bundleIdCapabilities`)
     if (capabilities.data.some((c) => c.attributes?.capabilityType === 'ASSOCIATED_DOMAINS')) return
     await api('POST', '/v1/bundleIdCapabilities', {
       data: {

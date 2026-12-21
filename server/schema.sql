@@ -100,6 +100,14 @@ CREATE TABLE IF NOT EXISTS cards_off (
   installation_id TEXT PRIMARY KEY
 );
 
+-- Android phones (TT-300, D162): an installation listed here is an Android phone, so its `device_token` (and its push-to-start
+-- and card tokens) are FCM registration tokens, sent through Firebase rather than APNs. Every other installation is an
+-- iPhone. New table only, like the ones above. `PUT /v1/installations/:id` with `platform: 'android'` adds the row; a
+-- registration without it (every iPhone build) removes it.
+CREATE TABLE IF NOT EXISTS android_installations (
+  installation_id TEXT PRIMARY KEY
+);
+
 -- A minute cycle reads only the rules whose watch window is open and one day's watches (Workers Free plan, D43).
 CREATE INDEX IF NOT EXISTS rules_departure ON rules (departure);
 CREATE INDEX IF NOT EXISTS watches_service_date ON watches (service_date);

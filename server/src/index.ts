@@ -8,7 +8,8 @@
 import { handleRequest } from './api.ts';
 import { handleFeedback } from './feedback.ts';
 import { ApnsClient } from './apns.ts';
-import { applyRetention, monitor } from './monitor.ts';
+import { FcmClient, parseServiceAccount } from './fcm.ts';
+import { applyRetention, monitor, type Platform, type Sender } from './monitor.ts';
 import { decodeFeed } from './realtime.ts';
 import { downloadNextService, downloadUnionDepartures, handlePlatforms, PlatformRelay } from './platforms.ts';
 import { downloadFeed, FeedRelay, handleLive, vehiclesOf } from './relay.ts';
@@ -23,6 +24,11 @@ export interface Env {
   APNS_KEY?: string;
   APNS_KEY_ID?: string;
   APNS_TEAM_ID?: string;
+  /**
+   * Secret, the Firebase project's service account key file (its JSON), for Android phones (TT-300, D162). Set by Grigor in
+   * Cloudflare, never in the repo or a chat. Without it Android installations are stored but nothing is sent to them.
+   */
+  FCM_SERVICE_ACCOUNT?: string;
   /** Where GO's GTFS-realtime feeds live: `TripUpdates`, `Alerts` and `VehiclePosition` are resolved against it. */
   GO_FEEDS_URL: string;
   /** Secret, the Metrolinx key. Only this Worker holds it (D88); without it GO is never called and nothing is sent. */
@@ -43,6 +49,30 @@ function apnsClient(env: Env): ApnsClient | null {
     apns = new ApnsClient({ key: env.APNS_KEY, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, topic: env.APNS_TOPIC });
   }
   return apns;
+}
+
+let fcm: { secret: string; client: FcmClient | null } | null = null;
+
+/** One FCM client per isolate, so its access token is reused between cycles; null while the secret is missing or bad. */
+function fcmClient(env: Env): FcmClient | null {
+  if (!env.FCM_SERVICE_ACCOUNT) return null;
+  if (fcm?.secret !== env.FCM_SERVICE_ACCOUNT) {
+    const account = parseServiceAccount(env.FCM_SERVICE_ACCOUNT);
+    fcm = { secret: env.FCM_SERVICE_ACCOUNT, client: account ? new FcmClient(account) : null };
+  }
+  return fcm.client;
+}
+
+/** A sender that counts what its platform's service took, for the cycle's log line. */
+function counted(sender: Sender, platform: Platform, sent: Record<Platform, number>): Sender {
+  const count = (result: Awaited<ReturnType<Sender['send']>>) => {
+    if (result === 'sent') sent[platform]++;
+    return result;
+  };
+  return {
+    send: async (push, now) => count(await sender.send(push, now)),
+    sendLiveActivity: async (push, now) => count(await sender.sendLiveActivity(push, now)),
+  };
 }
 
 let relay: FeedRelay | null = null;
@@ -104,12 +134,16 @@ export default {
       await applyRetention(env.DB, Date.now());
       return;
     }
-    const client = apnsClient(env);
-    if (!client) {
-      console.warn('APNS_KEY, APNS_KEY_ID or APNS_TEAM_ID is not set; no alerts are sent.');
-      return;
-    }
-    const sent = await monitor({ db: env.DB, apns: client, feed: async (trips) => {
+    const apnsSender = apnsClient(env);
+    if (!apnsSender) console.warn('APNS_KEY, APNS_KEY_ID or APNS_TEAM_ID is not set; no iPhone gets anything.');
+    // Android phones (TT-300): idle until FCM_SERVICE_ACCOUNT is set, without a word each minute (README.md).
+    const fcmSender = fcmClient(env);
+    if (!apnsSender && !fcmSender) return;
+    const pushes: Record<Platform, number> = { ios: 0, android: 0 };
+    const sent = await monitor({ db: env.DB,
+      apns: apnsSender ? counted(apnsSender, 'ios', pushes) : undefined,
+      fcm: fcmSender ? counted(fcmSender, 'android', pushes) : undefined,
+      feed: async (trips) => {
         const snapshot = await feedRelay(env).get('TripUpdates');
         try {
           return snapshot ? decodeFeed(snapshot.bytes, trips) : null;
@@ -130,6 +164,7 @@ export default {
       },
       platforms: (stop) => platformRelay(env).get(stop),
       now: Date.now() });
-    if (sent.length) console.log(`Sent ${sent.length} alerts`);
+    // Every push the services took, alerts and card pushes alike, by platform (TT-300).
+    if (pushes.ios + pushes.android > 0) console.log(`Sent ${sent.length} alerts; pushes by platform: iOS ${pushes.ios}, Android ${pushes.android}`);
   },
 } satisfies ExportedHandler<Env>;

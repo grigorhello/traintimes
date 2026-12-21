@@ -1,4 +1,4 @@
-// Test helpers: an in-memory D1 over node:sqlite with the real schema, a fake APNs, and the repo's sample feeds.
+// Test helpers: an in-memory D1 over node:sqlite with the real schema, a fake APNs (and FCM), and the repo's sample feeds.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -130,6 +130,8 @@ export class FakeApns {
 
 export const INSTALLATION = '6f1c2a9e-3b4d-4c5e-9f60-718293a4b5c6';
 export const TOKEN = 'a'.repeat(64);
+/** An Android phone's FCM registration token (TT-300): case-sensitive, with a colon. */
+export const FCM_TOKEN = `cX9dQ2-zR_k:APA91b${'Hq7Lm2'.repeat(24)}`;
 
 /** Calls the API the way the app does. */
 export async function call(

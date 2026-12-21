@@ -3,7 +3,8 @@
 //
 // A cycle stays inside the Workers Free plan (D43): it reads only the rules whose watch window is open, the watched
 // trips' part of the feed and today's timetable (the coming week's only when the usual train is missing today), reads
-// the watches in one query, and makes at most MAX_SENDS calls to APNs. GO's train positions are read once, and only
+// the watches in one query, and makes at most MAX_SENDS calls to APNs and FCM together (TT-300: Android phones through
+// Firebase, `src/fcm.ts`; a platform with no sender set up is neither watched nor swept). GO's train positions are read once, and only
 // while an alerted train is in its Live Activity window; a station's board while one stands at it (TT-233, D114) or is
 // still to leave from it in its window, for the card's platform (TT-245, D122).
 // Every cycle, idle ones too, also reads the Live Activity cards no rule watches any more and ends them (TT-240, D118).
@@ -61,8 +62,9 @@ import type { ApnsEnvironment } from './apns.ts';
  * APNs calls per cycle. The Free plan allows 50 outside requests per run, and the Cache API's calls share that quota
  * with fetch(). Reading something through a relay costs 3 at worst (the cache's match, the call to GO, the cache's
  * put): TripUpdates 3, the train positions 3 and BOARD_STATIONS station boards 3 each (TT-233), Union's 4 with its
- * departures list (TT-245), make 13, which leaves 37 for APNs; 35 keeps 2 spare. The rest are decided again the next
- * minute. On Workers Paid (10,000 per run) this can be raised.
+ * departures list (TT-245), make 13, which leaves 37 for APNs and FCM together (TT-300); 35 keeps 2 spare, one of them for
+ * FCM's sign-in, which a run makes at most once (`src/fcm.ts`). The rest are decided again the next minute. On Workers
+ * Paid (10,000 per run) this can be raised.
  */
 export const MAX_SENDS = 35;
 
@@ -73,6 +75,12 @@ export interface Sender {
   send(push: Push, now: number): Promise<PushResult>;
   sendLiveActivity(push: LiveActivityPush, now: number): Promise<PushResult>;
 }
+
+/** Where an installation's pushes go: APNs for an iPhone, FCM for an Android phone (TT-300, D162). */
+export type Platform = 'ios' | 'android';
+
+/** The installation's platform, from `android_installations`, in a query that joins it as `a`. */
+const PLATFORM_SQL = `CASE WHEN a.installation_id IS NULL THEN 'ios' ELSE 'android' END`;
 
 interface RuleRow {
   installation_id: string;
@@ -90,6 +98,7 @@ interface RuleRow {
   no_train_date: string | null;
   device_token: string;
   environment: ApnsEnvironment;
+  platform: Platform;
   time_format: TimeFormat;
   /**
    * The push-to-start token for the before-departure Live Activity (TT-178); null before iOS 17.2, until the app sends it,
@@ -133,6 +142,7 @@ interface SweptRow extends ActivityRow {
   token: string;
   shown: string;
   environment: ApnsEnvironment;
+  platform: Platform;
 }
 
 interface WatchRow {
@@ -201,7 +211,10 @@ interface Watch {
 
 export interface MonitorDeps {
   db: D1Database;
-  apns: Sender;
+  /** iPhones' sender; left out (no APNs key), no iPhone is watched. */
+  apns?: Sender;
+  /** Android phones' sender (TT-300); left out (no FCM_SERVICE_ACCOUNT yet), no Android phone is watched or swept. */
+  fcm?: Sender;
   /** The latest TripUpdates feed, decoded for these trips only; null when there is none (no key yet, or the fetch failed). */
   feed: (trips: ReadonlySet<string>) => Promise<Feed | null>;
   /**
@@ -256,16 +269,20 @@ const trainKey = (watch: Watch) => `${watch.date}|${watch.tripId}|${watch.rule.o
 const watchKey = (watch: Watch) => `${watch.date}|${watch.tripId}|${watch.rule.origin_id}|${watch.rule.destination_id}`;
 
 /** Runs one cycle and returns the notifications APNs accepted, for logs and tests. */
-export async function monitor({ db, apns, feed: loadFeed, positions: loadPositions, platforms: loadPlatforms, now }: MonitorDeps): Promise<Push[]> {
+export async function monitor({ db, apns, fcm, feed: loadFeed, positions: loadPositions, platforms: loadPlatforms, now }: MonitorDeps): Promise<Push[]> {
   const sent: Push[] = [];
   const gone = new Set<string>();
   let sends = 0;
+  // Only the platforms with a sender are read: the query's filter, 1 or 0 for each (iPhone, Android).
+  const reads = [apns ? 1 : 0, fcm ? 1 : 0];
+  /** The sender for an installation's platform; the queries read only rows whose platform has one. */
+  const senderFor = (platform: Platform): Sender => (platform === 'android' ? fcm : apns)!;
 
   async function deliver(rule: RuleRow, push: Omit<Push, 'token' | 'environment'>): Promise<PushResult> {
     if (gone.has(rule.installation_id)) return 'failed';
     const full = { ...push, token: rule.device_token, environment: rule.environment };
     sends++;
-    const result = await apns.send(full, now);
+    const result = await senderFor(rule.platform).send(full, now);
     if (result === 'sent') sent.push(full);
     if (result === 'unregistered') {
       // The app is gone from the device: remove it with its rules (rule 9).
@@ -290,17 +307,19 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
   });
   const rules = await db
     .prepare(
-      `SELECT r.*, i.device_token, i.environment, i.time_format,
+      `SELECT r.*, i.device_token, i.environment, i.time_format, ${PLATFORM_SQL} AS platform,
          CASE WHEN c.installation_id IS NULL THEN s.token END AS start_token,
          CASE WHEN c.installation_id IS NULL THEN 0 ELSE 1 END AS cards_off FROM rules r
        JOIN installations i ON i.id = r.installation_id
        LEFT JOIN start_tokens s ON s.installation_id = r.installation_id
        LEFT JOIN cards_off c ON c.installation_id = r.installation_id
+       LEFT JOIN android_installations a ON a.installation_id = r.installation_id
        WHERE r.paused = 0 AND r.state = 'on' AND i.device_token IS NOT NULL
          AND (r.departure BETWEEN ? AND ? OR r.departure BETWEEN ? AND ?)
-         AND (r.kind = 'repeat' OR r.service_date IN (?, ?))`,
+         AND (r.kind = 'repeat' OR r.service_date IN (?, ?))
+         AND CASE WHEN a.installation_id IS NULL THEN ? ELSE ? END = 1`,
     )
-    .bind(...windows, ...dates)
+    .bind(...windows, ...dates, ...reads)
     .all<RuleRow>();
   const timetables = new Timetables(db);
   const watches: Watch[] = [];
@@ -437,12 +456,14 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
   async function sweep() {
     const rows = await db
       .prepare(
-        `SELECT a.installation_id, a.key, a.service_date, a.token, a.state, a.shown, a.version, i.environment FROM activities a
-         JOIN installations i ON i.id = a.installation_id
-         WHERE a.service_date IN (?, ?) AND a.state IN ('started', 'asked', 'holding') AND a.token IS NOT NULL
-           AND a.shown IS NOT NULL`,
+        `SELECT v.installation_id, v.key, v.service_date, v.token, v.state, v.shown, v.version, i.environment,
+           ${PLATFORM_SQL} AS platform FROM activities v
+         JOIN installations i ON i.id = v.installation_id
+         LEFT JOIN android_installations a ON a.installation_id = v.installation_id
+         WHERE v.service_date IN (?, ?) AND v.state IN ('started', 'asked', 'holding') AND v.token IS NOT NULL
+           AND v.shown IS NOT NULL AND CASE WHEN a.installation_id IS NULL THEN ? ELSE ? END = 1`,
       )
-      .bind(...dates)
+      .bind(...dates, ...reads)
       .all<SweptRow>();
     if (rows.results.length === 0) return;
     const watched = new Set(watches.map((watch) => `${watch.rule.installation_id}|${watchKey(watch)}`));
@@ -457,8 +478,8 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
         .run();
       if (claimed.meta.changes === 0) continue;
       sends++;
-      const push = { token: row.token, environment: row.environment, payload: endPayload(sweptState(row.shown), now), expiration: now + 60 * MINUTE };
-      if ((await apns.sendLiveActivity(push, now)) !== 'retry') continue;
+      const push = { token: row.token, environment: row.environment, payload: endPayload(sweptState(row.shown), now), expiration: now + 60 * MINUTE, key: row.key };
+      if ((await senderFor(row.platform).sendLiveActivity(push, now)) !== 'retry') continue;
       // Not delivered: the row goes back for the next cycle, unless the app reported a new card meanwhile.
       await db
         .prepare('INSERT OR IGNORE INTO activities (installation_id, key, service_date, token, state, shown, version) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -610,9 +631,11 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
       // A card that starts inside the last 5 min has had time to board: its start's own alert stands in (TT-247). One the
       // server starts at T−30 on a train already boarding (a train laid over at its first station) gets it next cycle.
       const marked = (isBoardTime(train, phase, now) && withinBoardMinutes(train, now) ? BOARDED : '') + signature(state);
+      // An Android phone's card is reached at the token it starts with, its FCM token (TT-300); an iPhone reports its card's
+      // own update token.
       const claimed = await db
-        .prepare(`INSERT OR IGNORE INTO activities (installation_id, key, service_date, state, shown) VALUES (?, ?, ?, 'started', ?)`)
-        .bind(rule.installation_id, key, date, marked)
+        .prepare(`INSERT OR IGNORE INTO activities (installation_id, key, service_date, token, state, shown) VALUES (?, ?, ?, ?, 'started', ?)`)
+        .bind(rule.installation_id, key, date, rule.platform === 'android' ? rule.start_token : null, marked)
         .run();
       if (claimed.meta.changes === 0) return;
       const attributes = {
@@ -626,8 +649,8 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
         stopCount: call.to - call.from + 1,
       };
       sends++;
-      const result = await apns.sendLiveActivity(
-        { token: rule.start_token, environment: rule.environment, payload: startPayload(train, attributes, state, now, rule.time_format), expiration },
+      const result = await senderFor(rule.platform).sendLiveActivity(
+        { token: rule.start_token, environment: rule.environment, payload: startPayload(train, attributes, state, now, rule.time_format), expiration, key },
         now,
       );
       if (result === 'sent') return;
@@ -649,7 +672,8 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
         // Its last look: Departed, or the timetable's for a train that no longer runs; it leaves the Lock Screen at once.
         const last = contentState(status?.kind === 'running' ? train : { ...train, status: null }, 'departed', now, rule.time_format);
         sends++;
-        const result = await apns.sendLiveActivity({ token: activity.token, environment: rule.environment, payload: endPayload(last, now), expiration: now + 60 * MINUTE }, now);
+        const push = { token: activity.token, environment: rule.environment, payload: endPayload(last, now), expiration: now + 60 * MINUTE, key };
+        const result = await senderFor(rule.platform).sendLiveActivity(push, now);
         if (result === 'retry') return;
       }
       await setActivity(activity, { state: 'ended' });
@@ -690,7 +714,7 @@ export async function monitor({ db, apns, feed: loadFeed, positions: loadPositio
     // time (the expected departure moves once the feed drops the station, D89).
     const quiet = silent || asksIn(activity.shown);
     const payload = updatePayload(train, state, now, rule.time_format, quiet, boards);
-    const result = await apns.sendLiveActivity({ token: activity.token, environment: rule.environment, payload, expiration }, now);
+    const result = await senderFor(rule.platform).sendLiveActivity({ token: activity.token, environment: rule.environment, payload, expiration, key }, now);
     // Each alert goes once (TT-278, D146): a second copy would pop the card up again, not only buzz.
     if (result === 'sent' && payload.aps.alert !== undefined && !state.asks) console.log('Time to board: a card buzzed');
     if (result === 'unregistered' || result === 'badToken') {
@@ -806,6 +830,7 @@ export async function applyRetention(db: D1Database, now: number): Promise<void>
     db.prepare('DELETE FROM feedback WHERE created_at < ?').bind(now - 365 * DAY),
     db.prepare('DELETE FROM start_tokens WHERE installation_id NOT IN (SELECT id FROM installations)'),
     db.prepare('DELETE FROM cards_off WHERE installation_id NOT IN (SELECT id FROM installations)'),
+    db.prepare('DELETE FROM android_installations WHERE installation_id NOT IN (SELECT id FROM installations)'),
     db.prepare('DELETE FROM timetables WHERE service_date < ?').bind(addDays(today, -1)),
   ]);
 }

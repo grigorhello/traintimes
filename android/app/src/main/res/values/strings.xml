@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- D7: the name under the icon. -->
+    <string name="app_name">Train Times</string>
+    <!-- The placeholder screen until the first real screen (TT-302). -->
+    <string name="placeholder_line">Coming soon to Android.</string>
+</resources>

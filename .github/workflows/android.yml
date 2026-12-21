@@ -1,0 +1,109 @@
+name: Android
+
+# Build, lint and test the Android app (android/) and the shared Kotlin module (kmp/) on Linux, with Paparazzi
+# screenshot tests on one reference phone (TT-297, D161). A screenshot test with no reference yet is recorded on a
+# pull request and committed to its branch, as the iPhone's are; a changed reference is never re-recorded: delete
+# it in the PR to have CI record it again.
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'kmp/**'
+      - 'design/handoff/**'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'kmp/**'
+      - 'design/handoff/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  statuses: write
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # On a pull request, check out the branch itself so recorded snapshots can be pushed back to it.
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Build, lint and unit tests
+        run: ./gradlew build test
+
+      - name: Record screenshot tests that have no reference yet
+        id: record
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        working-directory: .
+        run: |
+          (cd android && ./gradlew recordPaparazziDebug)
+          # Recording rewrites every reference: keep only the new ones.
+          git diff --name-only -- 'android/*/snapshots/*' 'kmp/*/snapshots/*' | xargs -r git checkout --
+          new=$(git ls-files --others --exclude-standard -- 'android/*/snapshots/*' 'kmp/*/snapshots/*')
+          if [ -z "$new" ]; then
+            echo "Every screenshot test has its reference."
+            exit 0
+          fi
+          echo "$new"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "$new" | xargs git add --
+          # [skip ci]: a run for a commit pushed with GITHUB_TOKEN waits for manual approval. This job verifies
+          # against the new references itself and reports the result on the pushed commit below.
+          git commit -m "Record Paparazzi reference snapshots [skip ci]"
+          git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
+          echo "recorded=true" >> "$GITHUB_OUTPUT"
+
+      - name: Compare screenshots with their references
+        id: verify
+        run: ./gradlew verifyPaparazziDebug
+
+      - name: Report the result on the recorded-snapshots commit
+        if: always() && steps.record.outputs.recorded == 'true'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          state=failure
+          [ "$OUTCOME" = success ] && state=success
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" \
+            -f state="$state" \
+            -f context="Android / Build and test" \
+            -f description="Screenshots compared with the recorded references" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+      - name: Upload the reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: AndroidReports
+          path: |
+            android/app/build/reports/
+            kmp/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7

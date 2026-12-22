@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window's canvas before Compose draws (TTColor.canvas), so Android's splash and the first frame match. -->
+    <color name="tt_canvas">#F6F7FB</color>
+    <!-- The green icon's ground (the iPhone's design/handoff/AppIcon.svg). -->
+    <color name="ic_launcher_background">#0C7B53</color>
+</resources>

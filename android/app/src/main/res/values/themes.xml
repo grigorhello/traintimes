@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The window behind Compose, before the first frame. Compose draws everything else. -->
-    <style name="Theme.TrainTimes" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The window behind Compose, before the first frame: the canvas colour. Compose draws everything else. -->
+    <style name="Theme.TrainTimes" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/tt_canvas</item>
+    </style>
 </resources>

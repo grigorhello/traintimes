@@ -11,6 +11,7 @@ on:
       - 'kmp/**'
       - 'design/handoff/**'
       - '.github/workflows/android.yml'
+      - 'scripts/check-android-button-haptics.sh'
       # The iPhone's files the Android tests read (TT-298, TT-299): its strings script, colours, tokens and sample feeds.
       - 'scripts/make-android-strings.py'
       - 'Resources/Colors.xcassets/**'
@@ -24,6 +25,7 @@ on:
       - 'kmp/**'
       - 'design/handoff/**'
       - '.github/workflows/android.yml'
+      - 'scripts/check-android-button-haptics.sh'
       # The iPhone's files the Android tests read (TT-298, TT-299): its strings script, colours, tokens and sample feeds.
       - 'scripts/make-android-strings.py'
       - 'Resources/Colors.xcassets/**'
@@ -66,6 +68,11 @@ jobs:
       - name: Android strings match the handoff
         working-directory: .
         run: python3 scripts/make-android-strings.py --check
+
+      # Every button answers the finger (D147): a tap made any other way than TTButton fails here.
+      - name: Every button has its haptic
+        working-directory: .
+        run: scripts/check-android-button-haptics.sh
 
       - name: Build, lint and unit tests
         run: ./gradlew build test

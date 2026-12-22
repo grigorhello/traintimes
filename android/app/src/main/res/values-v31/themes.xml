@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android's own splash (D164 o): the icon on the canvas colour, then Bloom. -->
+    <style name="Theme.TrainTimes" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/tt_canvas</item>
+        <item name="android:windowSplashScreenBackground">@color/tt_canvas</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

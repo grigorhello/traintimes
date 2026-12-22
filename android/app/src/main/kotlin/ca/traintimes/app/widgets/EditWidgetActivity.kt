@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.lifecycle.lifecycleScope
 import ca.traintimes.app.R
 import ca.traintimes.app.TrainTimesApplication
 import ca.traintimes.app.design.AndroidHaptics
@@ -63,7 +62,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /**
  * Edit widget (the iPhone's `TrainWidgetIntent`, TT-183, D113; Android board 6 of the TT-301 canvas, D164 (l)): the
@@ -97,11 +95,11 @@ class EditWidgetActivity : ComponentActivity() {
                         onDone = {
                             configs.save(id, model.config.value)
                             setResult(RESULT_OK, result)
-                            lifecycleScope.launch {
-                                process.widgetFile.write()
-                                WidgetUpdates.refresh(applicationContext)
-                                finish()
-                            }
+                            // The widget is drawn at once from the file as it stands, and again once the file holds its
+                            // routes (a timetable still to download must not hold the screen).
+                            WidgetUpdates.refreshSoon(applicationContext)
+                            process.widgetFile.update()
+                            finish()
                         },
                         onBack = ::finish,
                     )

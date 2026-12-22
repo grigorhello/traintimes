@@ -84,7 +84,9 @@ private fun style(token: ComposeStyle, color: ColorProvider, size: TextUnit = to
 @Composable
 private fun open(link: String): GlanceModifier {
     val context = LocalContext.current
+    // As a notification's tap (TT-306): the open app takes the link in `onNewIntent` rather than a second copy of it.
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setClass(context, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     return GlanceModifier.clickable(actionStartActivity(intent))
 }
 

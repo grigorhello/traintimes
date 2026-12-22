@@ -32,6 +32,9 @@ object SwapMotion {
     const val DOT_GAP = 0.07
     const val DOT_LENGTH = 0.32
     const val DOT_COUNT = 3
+    /** The calm form: the From marker's ring starts giving way to the location arrow here, a linear cross-fade this long. */
+    const val MARKER_START = 0.31
+    const val MARKER_FADE = 0.18
 
     data class NamePose(val y: Float = 0f, val x: Float = 0f, val scale: Float = 1f, val pill: Float = 0f)
 
@@ -42,12 +45,18 @@ object SwapMotion {
         val buttonScale: Float = 1f,
         val dotLights: List<Float> = List(DOT_COUNT) { 0f },
         val pinScale: Float = 1f,
+        /** How far the From marker's ring has given way to the location arrow, 0 to 1; a tap leaves it as it is (1). */
+        val marker: Float = 1f,
     )
 
     val REST = Pose()
 
-    /** `elapsed` seconds after the tap, with the names already traded: each starts in the other's row (`step` away). */
-    fun pose(elapsed: Double, step: Float): Pose {
+    /**
+     * `elapsed` seconds after the tap, with the names already traded: each starts in the other's row (`step` away). [calm]
+     * is the form for a turn nobody tapped (Automatic direction, its Undo and its Switch; TT-235, D116): no press, no pin
+     * pop, the arrows on the names' spring, and the location arrow coming in on From from 310 ms.
+     */
+    fun pose(elapsed: Double, step: Float, calm: Boolean = false): Pose {
         if (elapsed >= DURATION) return REST
         val t = max(0.0, elapsed)
         val moved = (1 - TTMotion.cross.at(t)).toFloat()
@@ -61,10 +70,11 @@ object SwapMotion {
         return Pose(
             from = name(step, 1f),
             to = name(-step, -1f),
-            arrowDegrees = (-180 * (1 - TTMotion.turn.at(t))).toFloat(),
-            buttonScale = 1 - (1 - PRESS_SCALE) * (1 - TTMotion.press.at(t)).toFloat(),
+            arrowDegrees = (-180 * (1 - (if (calm) TTMotion.cross else TTMotion.turn).at(t))).toFloat(),
+            buttonScale = if (calm) 1f else 1 - (1 - PRESS_SCALE) * (1 - TTMotion.press.at(t)).toFloat(),
             dotLights = List(DOT_COUNT) { dotLight(t - DOT_START - DOT_GAP * it).toFloat() },
-            pinScale = pinScale(t),
+            pinScale = if (calm) 1f else pinScale(t),
+            marker = if (calm) ((t - MARKER_START) / MARKER_FADE).coerceIn(0.0, 1.0).toFloat() else 1f,
         )
     }
 

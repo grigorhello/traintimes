@@ -22,7 +22,8 @@ object WidgetFileMaker {
     /**
      * [alertFor]: the alert that covers a train on a route (D70's one lookup, `AlertRules.alert`). The open route is
      * written in its morning way (D107): as it shows before 12 PM, its reverse after, since Schedule's route is where the
-     * rider last looked, not where the day starts.
+     * rider last looked, not where the day starts. [morningWay] is the rider's own (Nearest station first's store,
+     * TT-315, D116): when it joins the open route's two stations it wins, so a turn by itself never flips the widgets.
      */
     suspend fun make(
         repository: ScheduleRepository,
@@ -30,6 +31,7 @@ object WidgetFileMaker {
         openRoute: Route?,
         placed: List<Route>,
         rules: List<AlertRule>,
+        morningWay: WidgetFile.RouteKey? = null,
         alertFor: (Trip, Route) -> AlertRule?,
     ): WidgetFile {
         val firstDay = ServiceDay.containing(now)
@@ -52,7 +54,7 @@ object WidgetFileMaker {
         }
         val morning = openRoute?.let { route ->
             val key = WidgetFile.RouteKey(route.from.id, route.to.id)
-            if (ServiceDay.isBeforeNoon(now)) key else key.reversed
+            morningWay?.takeIf { it == key || it == key.reversed } ?: if (ServiceDay.isBeforeNoon(now)) key else key.reversed
         }
         return WidgetFile(
             firstDay = firstDay,

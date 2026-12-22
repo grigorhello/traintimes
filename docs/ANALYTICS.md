@@ -18,9 +18,9 @@ app sends and what each property means.
   properties, with the same event names and properties as the iPhone's below; an iPhone event has no `platform`, so
   `platform is_not android` is the iPhone. So far Android sends `Application Installed`/`Opened`/`Backgrounded`, `$screen`
   (`welcome`, `schedule`, `route_form`, `line_notices`), `route_set` (also from the station picker, a Recent row and the
-  route form, TT-303), `route_swapped` (no `auto` until Nearest station first, TT-315), `day_changed`,
+  route form, TT-303), `route_swapped` (with `auto` from Schedule since TT-315), `day_changed`,
   `launch_splash_ended`, and from Schedule's timeline (TT-304, D167) `trip_opened` (`source` `schedule`), `train_departed`,
-  `boarding_shown` (`surface` `schedule`), `offline_shown`, `back_to_now` (`reopen`) and `schedule_hitch` (`turned` always false until TT-315), and from Trip details (TT-305, D168) `$screen`
+  `boarding_shown` (`surface` `schedule`), `offline_shown`, `back_to_now` (`reopen`) and `schedule_hitch` (`turned` since TT-315), and from Trip details (TT-305, D168) `$screen`
   `trip_details`, `trip_stops_toggled`, `directions_opened` (`app` `default`, `asked` false: Android opens the default
   maps app) and `boarding_shown` (`surface` `trip`), and from My trains (TT-306, D169) `$screen` `alerts`, `alert_saved`,
   `alert_removed` (`bell`, `trip_details`: Android sends `trip_details` from Trip details however it opened),
@@ -41,7 +41,10 @@ app sends and what each property means.
   `watched_seconds`, `opens`, `auto_opens`, `source`), `arrival_wish_shown`/`arrival_wish_closed`, `ride_stops_toggled`,
   `trip_opened` (`source` `ride`: the strip or the ride's card), `late_ride_noted`, `refund_strip_shown`,
   `refund_strip_answered`, `refund_claim_opened` and `refund_details_copied`; the ride screen's share button is not
-  built yet. Only while on screen, as below: the activity's `onStart`/`onStop`.
+  built yet; and from Nearest station first (TT-315, D176) `setting_changed` (`auto_direction`, `from` `intro`) and
+  `feature_intro_opened`/`feature_intro_closed` (`nearest_station`, `source` `row` or `first_turn`; `steps_seen` 3, the
+  page and the sheet show all three steps' words), with no event when the route turns by itself, is undone or asks.
+  Only while on screen, as below: the activity's `onStart`/`onStop`.
 - Claude reads it through PostHog's MCP connector (`https://mcp.posthog.com/mcp`, TT-210), signed in as Grigor in
   claude.ai, so any project thread can query it: project **737150** ("Default project"), timezone UTC.
 

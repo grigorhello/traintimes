@@ -84,6 +84,8 @@ class WidgetFileWriter(
     private val routes: RouteStore,
     private val alerts: AlertRules,
     private val configs: WidgetConfigs,
+    /** The rider's own morning way (Nearest station first's store, TT-315), so a turn by itself never flips it. */
+    private val morningWay: () -> WidgetFile.RouteKey? = { null },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
@@ -104,6 +106,7 @@ class WidgetFileWriter(
                 placed = placed.flatMap { it.config.routes(it.kind) },
                 rules = snapshot.rules,
                 alertFor = snapshot::alert,
+                morningWay = morningWay(),
             )
         }.getOrNull() ?: return@withLock false
         val changed = WidgetFiles.write(context, file.encoded())

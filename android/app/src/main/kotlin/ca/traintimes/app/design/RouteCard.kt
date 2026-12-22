@@ -1,6 +1,11 @@
 package ca.traintimes.app.design
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +31,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -54,14 +61,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import ca.traintimes.app.R
 import ca.traintimes.app.welcome.LaunchMotion
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
 import ca.traintimes.app.welcome.animateOn
@@ -112,6 +124,13 @@ fun RouteCard(
     onClose: (() -> Unit)? = null,
     /** False where the card already casts the union shadow with the list under it. */
     castsShadow: Boolean = true,
+    /** Bumped when the route turned without the swap button (D116): the calm swap plays from the clock. */
+    turnPlay: Int = 0,
+    /** The From marker is the location arrow, not the ring: the app turned the route from the rider's place. */
+    marksFrom: Boolean = false,
+    /** AUTO under the swap arrows (TT-265, D135), popping once each time [autoMarkPops] is bumped. */
+    autoMark: Boolean = false,
+    autoMarkPops: Int = 0,
 ) {
     val plays = LocalPlaysLaunchMotion.current
     val showsClose = picking != null || onClose != null
@@ -124,7 +143,17 @@ fun RouteCard(
 
     // The swap from the tap's frame: the pose comes from the clock, the names having traded at once.
     var swapStart by remember { mutableLongStateOf(0L) }
+    var calm by remember { mutableStateOf(false) }
     var elapsed by remember { mutableDoubleStateOf(SwapMotion.DURATION) }
+    // A turn nobody tapped plays the calm form; one already played when the card first shows does not play again.
+    var playedTurn by remember { mutableIntStateOf(turnPlay) }
+    LaunchedEffect(turnPlay) {
+        if (turnPlay == playedTurn) return@LaunchedEffect
+        playedTurn = turnPlay
+        if (!plays) return@LaunchedEffect
+        calm = true
+        swapStart = System.nanoTime()
+    }
     LaunchedEffect(swapStart) {
         if (swapStart == 0L) return@LaunchedEffect
         val start = withFrameNanos { it }
@@ -133,7 +162,7 @@ fun RouteCard(
         } while (elapsed < SwapMotion.DURATION)
     }
     val step = RouteCardSize.row.value + 1f / LocalDensity.current.density
-    val pose = if (picking != null || elapsed >= SwapMotion.DURATION) SwapMotion.REST else SwapMotion.pose(elapsed, step)
+    val pose = if (picking != null || elapsed >= SwapMotion.DURATION) SwapMotion.REST else SwapMotion.pose(elapsed, step, calm)
 
     Row(
         modifier = modifier
@@ -148,6 +177,7 @@ fun RouteCard(
             Modifier.padding(top = (RouteCardSize.row - 12.dp) / 2).width(20.dp).height(RouteCardSize.row * 2),
             dotLights = pose.dotLights,
             pinScale = pose.pinScale,
+            here = if (marksFrom) pose.marker else 0f,
         )
         // The names stay inside their column and the pill's 8 dp, so a name arcing sideways never covers the rail.
         Column(
@@ -166,6 +196,8 @@ fun RouteCard(
                 enabled = showsClose || canSwap,
                 arrowDegrees = pose.arrowDegrees,
                 scale = pose.buttonScale,
+                autoMark = autoMark && !showsClose,
+                autoMarkPops = autoMarkPops,
                 tag = picking?.cancelTag ?: if (showsClose) closeTag else swapTag.orEmpty(),
                 label = picking?.cancelLabel ?: if (showsClose) closeLabel else swapLabel,
                 onClick = {
@@ -173,7 +205,10 @@ fun RouteCard(
                         picking != null -> picking.onCancel()
                         onClose != null -> onClose()
                         else -> {
-                            if (plays) swapStart = System.nanoTime()
+                            if (plays) {
+                                calm = false
+                                swapStart = System.nanoTime()
+                            }
                             onSwap?.invoke()
                         }
                     }
@@ -188,6 +223,9 @@ object RouteCardSize {
 }
 
 private val PILL_INSET = 8.dp
+
+/** The arrows over AUTO (board 26). */
+private const val AUTO_ARROW_SCALE = 0.86f
 
 @Composable
 private fun NameRow(
@@ -311,7 +349,22 @@ private fun CornerButton(
     tag: String,
     label: String?,
     onClick: () -> Unit,
+    autoMark: Boolean = false,
+    autoMarkPops: Int = 0,
 ) {
+    val plays = LocalPlaysLaunchMotion.current
+    // AUTO (TT-265, D135): the arrows a little smaller and 5 dp higher over it, easing over 200 ms; a pop when earned.
+    val auto by animateFloatAsState(if (autoMark) 1f else 0f, if (plays) tween(200, easing = LinearOutSlowInEasing) else snap(), label = "auto")
+    val pop = remember { Animatable(1f) }
+    var poppedAt by remember { mutableIntStateOf(autoMarkPops) }
+    LaunchedEffect(autoMarkPops) {
+        if (autoMarkPops == poppedAt) return@LaunchedEffect
+        poppedAt = autoMarkPops
+        if (!plays) return@LaunchedEffect
+        pop.snapTo(0f)
+        pop.animateTo(1f, TTMotion.pop.spec())
+    }
+    val autoLabel = stringResource(R.string.route_swap_auto)
     val close = animateOn(showsClose, if (showsClose) LaunchMotion.Spring(0.46, 0.82).spec() else LaunchMotion.close())
     // The swap plays its Tap as the names land, in the model (`HapticMoment.SWAP`); the X taps at once.
     TTButton(
@@ -325,7 +378,10 @@ private fun CornerButton(
                 scaleY = scale
             }
             .testTag(tag)
-            .semantics { label?.let { contentDescription = it } },
+            .semantics {
+                label?.let { contentDescription = it }
+                if (autoMark) stateDescription = autoLabel
+            },
     ) {
         Box(Modifier.background(TTColor.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) {
             val arrows = if (enabled) TTColor.accent else TTColor.inkTertiary.copy(alpha = 0.55f)
@@ -335,11 +391,29 @@ private fun CornerButton(
                     Modifier.size(TTSize.iconButtonGlyph).graphicsLayer {
                         alpha = 1 - close
                         rotationZ = arrowDegrees + 90 * close
-                        val half = 1 - 0.5f * close
+                        val half = (1 - 0.5f * close) * (1 - (1 - AUTO_ARROW_SCALE) * auto)
                         scaleX = half
                         scaleY = half
+                        translationY = -5.dp.toPx() * auto
                     },
                 )
+                if (auto > 0f) {
+                    Text(
+                        autoLabel,
+                        style = TTFont.autoMark.copy(letterSpacing = 0.5.sp),
+                        color = TTColor.accent,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 6.dp)
+                            .graphicsLayer {
+                                alpha = auto * (1 - close)
+                                scaleX = pop.value
+                                scaleY = pop.value
+                            }
+                            .clearAndSetSemantics { },
+                    )
+                }
             }
             if (close > 0f) {
                 CloseGlyph(
@@ -359,10 +433,11 @@ private fun CornerButton(
 
 /**
  * The ring, three dots and the pin (the iPhone's `RouteMarkers`, regular size), 6 dp apart. The swap lights the dots
- * (accent, 1.8 times their size) and pops the pin from near its tip.
+ * (accent, 1.8 times their size) and pops the pin from near its tip. [here] cross-fades the ring into the accent
+ * location arrow (TT-235, D116): the app turned the route to leave from the rider's place.
  */
 @Composable
-fun RouteMarkers(modifier: Modifier = Modifier, dotLights: List<Float> = emptyList(), pinScale: Float = 1f) {
+fun RouteMarkers(modifier: Modifier = Modifier, dotLights: List<Float> = emptyList(), pinScale: Float = 1f, here: Float = 0f) {
     val ring = TTColor.inkSecondary
     val dot = TTColor.inkTertiary
     val pin = TTColor.accent
@@ -370,7 +445,13 @@ fun RouteMarkers(modifier: Modifier = Modifier, dotLights: List<Float> = emptyLi
         val x = size.width / 2
         val gap = 6.dp.toPx()
         var y = 6.dp.toPx()
-        drawCircle(ring, radius = (12.dp.toPx() - 2.5.dp.toPx()) / 2, center = Offset(x, y), style = Stroke(2.5.dp.toPx()))
+        if (here < 1f) {
+            drawCircle(ring.copy(alpha = ring.alpha * (1 - here)), radius = (12.dp.toPx() - 2.5.dp.toPx()) / 2, center = Offset(x, y), style = Stroke(2.5.dp.toPx()))
+        }
+        if (here > 0f) {
+            val arrow = 13.dp.toPx()
+            drawPath(locationArrowPath(Offset(x - arrow / 2, y - arrow / 2), arrow), pin.copy(alpha = pin.alpha * here))
+        }
         y += 6.dp.toPx() + gap
         repeat(3) { index ->
             val light = dotLights.getOrElse(index) { 0f }
@@ -383,6 +464,27 @@ fun RouteMarkers(modifier: Modifier = Modifier, dotLights: List<Float> = emptyLi
         val path = pinPath(origin, unit)
         scale(pinScale, pivot = origin + Offset(12f * unit, 20f * unit)) { drawPath(path, pin) }
     }
+}
+
+/**
+ * The location arrow (the iPhone's `location.fill`), the app's own glyph (D164): an arrowhead pointing up and right with
+ * its notch, in a square of [size] from [origin].
+ */
+internal fun locationArrowPath(origin: Offset, size: Float): Path {
+    fun p(px: Float, py: Float) = Offset(origin.x + px * size / 24f, origin.y + py * size / 24f)
+    return Path().apply {
+        moveTo(p(21f, 3f).x, p(21f, 3f).y)
+        lineTo(p(13.4f, 21f).x, p(13.4f, 21f).y)
+        lineTo(p(11.2f, 12.8f).x, p(11.2f, 12.8f).y)
+        lineTo(p(3f, 10.6f).x, p(3f, 10.6f).y)
+        close()
+    }
+}
+
+/** The location arrow alone, in [tint]: Automatic direction's capsule (TT-315). */
+@Composable
+fun LocationGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) { drawPath(locationArrowPath(Offset.Zero, size.minDimension), tint) }
 }
 
 /** The pin (the iPhone's `RoutePin`) on a 24-unit grid from `origin`: a drop with a hole, even-odd filled. */

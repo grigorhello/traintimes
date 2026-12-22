@@ -39,6 +39,7 @@ import ca.traintimes.shared.realtime.hasLeft
 import ca.traintimes.shared.realtime.lineNotice
 import ca.traintimes.shared.realtime.live
 import ca.traintimes.shared.realtime.orNull
+import ca.traintimes.shared.rules.DirectionRule
 import ca.traintimes.shared.realtime.tripUpdates
 import ca.traintimes.shared.rules.Freshness
 import kotlin.math.abs
@@ -142,6 +143,10 @@ class GtfsScheduleRepository(
 
     override suspend fun route(from: Station, to: Station): Route =
         Route(from, to, store.timetable().line(from.id, to.id))
+
+    /** The track between [route]'s two stations, for Automatic direction's train check (TT-234, TT-315); null with none. */
+    suspend fun directionTrack(route: Route, day: ServiceDay): DirectionRule.Track? =
+        orNull { store.timetable().directionTrack(route.from.id, route.to.id, day) }
 
     // Ride data (TT-313): the iPhone's `RideDataProviding`, `RivalTrainsProviding`, `WrongTrainTimetable` and
     // `LiveStopsProviding` on its repository.

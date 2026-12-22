@@ -30,7 +30,9 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
         )
 
         /** The swap button, on Schedule's route card and on the route form (no `auto` on Android yet: TT-315). */
-        fun routeSwapped(): AnalyticsEvent = AnalyticsEvent("route_swapped")
+        /** The swap button; on Schedule `auto` says what Nearest station first stood at: `on`, `held` or `off` (TT-315). */
+        fun routeSwapped(auto: String? = null): AnalyticsEvent =
+            AnalyticsEvent("route_swapped", auto?.let { mapOf("auto" to it) } ?: emptyMap())
 
         /** Another day picked on the day strip: `offset` days from today, -1 is yesterday (TT-160). */
         fun dayChanged(offset: Int): AnalyticsEvent = AnalyticsEvent("day_changed", mapOf("offset" to offset))
@@ -64,9 +66,9 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
          */
         fun directionsOpened() = AnalyticsEvent("directions_opened", mapOf("app" to "default", "asked" to false))
 
-        /** A frame gap of 250 ms or more during an open's arrival or a scroll by hand (TT-293, D156); never turned on Android yet. */
-        fun scheduleHitch(phase: String, ms: Int, cards: Int) =
-            AnalyticsEvent("schedule_hitch", mapOf("phase" to phase, "ms" to ms, "turned" to false, "cards" to cards))
+        /** A frame gap of 250 ms or more during an open's arrival or a scroll by hand (TT-293, D156); [turned]: the route turned by itself in this open (TT-315). */
+        fun scheduleHitch(phase: String, ms: Int, cards: Int, turned: Boolean = false) =
+            AnalyticsEvent("schedule_hitch", mapOf("phase" to phase, "ms" to ms, "turned" to turned, "cards" to cards))
 
         /** Schedule turns Offline (TT-217): `timetable` when the first timetable could not download, else `live`. */
         fun offlineShown(timetable: Boolean) =
@@ -152,14 +154,17 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
             },
         )
 
-        /** A feature's page in Settings opened, from its row (TT-262; on Android only the Lock Screen card's, TT-310). */
+        /** A feature's page in Settings opened, from its row (TT-262; on Android the Lock Screen card's, TT-310, and Nearest station first's, TT-315), or the first turn's sheet rose (`first_turn`). */
         fun featureIntroOpened(feature: String, source: String) =
             AnalyticsEvent("feature_intro_opened", mapOf("feature" to feature, "source" to source))
 
-        /** The page went: Android's page is one step, read with no tapping, so `steps_seen` 1 and `by_hand` false. */
-        fun featureIntroClosed(feature: String, seconds: Int, outcome: String) = AnalyticsEvent(
+        /**
+         * The page went: Android's pages show their steps' words at once, read with no tapping, so `steps_seen` is how
+         * many it shows (1 on the Lock Screen card's, 3 on Nearest station first's, TT-315) and `by_hand` false.
+         */
+        fun featureIntroClosed(feature: String, seconds: Int, outcome: String, stepsSeen: Int = 1) = AnalyticsEvent(
             "feature_intro_closed",
-            mapOf("feature" to feature, "steps_seen" to 1, "by_hand" to false, "seconds" to seconds, "outcome" to outcome),
+            mapOf("feature" to feature, "steps_seen" to stepsSeen, "by_hand" to false, "seconds" to seconds, "outcome" to outcome),
         )
 
         /** A widget's tap opened the app (TT-183, TT-309): which widget, what it opened (`trip`, `route`, `alerts`) and its Show. */

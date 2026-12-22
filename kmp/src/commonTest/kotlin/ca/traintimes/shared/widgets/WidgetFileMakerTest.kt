@@ -64,6 +64,14 @@ class WidgetFileMakerTest {
     }
 
     @Test
+    fun theRidersOwnMorningWayWinsSoATurnNeverFlipsTheWidgets() = runTest {
+        val way = WidgetFile.RouteKey(repository.route.from.id, repository.route.to.id)
+        val turned = repository.route.copy(from = repository.route.to, to = repository.route.from)
+        val file = WidgetFileMaker.make(repository, repository.now, turned, emptyList(), emptyList(), morningWay = way) { _, _ -> null }
+        assertEquals(way, file.openRoute)
+    }
+
+    @Test
     fun withNoRouteTheFileHoldsNoTimetable() = runTest {
         val file = WidgetFileMaker.make(repository, repository.now, null, emptyList(), emptyList()) { _, _ -> null }
         assertNull(file.openRoute)

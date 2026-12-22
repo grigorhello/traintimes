@@ -10,13 +10,21 @@ import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.design.play
+import ca.traintimes.app.direction.DemoPlace
+import ca.traintimes.app.direction.DirectionLocating
+import ca.traintimes.app.direction.DirectionLook
+import ca.traintimes.app.direction.DirectionPermission
+import ca.traintimes.app.direction.DirectionStore
+import ca.traintimes.app.direction.readsOn
 import ca.traintimes.app.feedback.FeedbackNudge
 import ca.traintimes.app.livecard.LockCardSwitch
 import ca.traintimes.app.rating.RatingPrompt
 import ca.traintimes.app.schedule.FirstTrainStrip
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.GoTime
+import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.ServiceDay
+import ca.traintimes.shared.models.Station
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
@@ -78,8 +86,23 @@ class SettingsViewModel(
     private val rating: RatingPrompt? = null,
     /** Settings › Testing › Demo ride (TT-314): plays the demo ride over Schedule; null shows no rows. */
     private val demoRide: (() -> Unit)? = null,
+    /** Nearest station first (TT-315, D116): the look's reader, with Demo place over it; null shows no row. */
+    private val direction: DirectionLocating? = null,
+    private val directionStore: DirectionStore? = null,
+    /** The look, for Last look, First-turn intro and the sheet that goes when the setting turns off. */
+    private val look: DirectionLook? = null,
+    /** Schedule's route: Demo place's two stations. */
+    private val route: () -> Route? = { null },
+    /** Opens the app's page in Android's Settings, where location and Precise Location are allowed. */
+    private val openAppSettings: () -> Unit = {},
 ) : ViewModel() {
-    enum class Page { MAIN, TESTING, HAPTICS, LOCK_CARD }
+    enum class Page { MAIN, TESTING, HAPTICS, LOCK_CARD, NEAREST_STATION }
+
+    /** A location feature's row (the iPhone's `FeatureState`): On, Off, or allowed by the rider but not by Android. */
+    enum class FeatureState { ON, OFF, NEEDS_LOCATION }
+
+    /** Nearest station first's quiet line: where the location stays, or what Android still has to allow. */
+    enum class NearestLine { STAYS, NEEDS_LOCATION, NEEDS_PRECISE }
 
     data class State(
         val page: Page = Page.MAIN,
@@ -102,12 +125,25 @@ class SettingsViewModel(
         val ratingQueued: Boolean? = null,
         /** Demo ride › Arrives late is on (D155); null without the Demo ride rows. */
         val demoLate: Boolean? = null,
+        /** Nearest station first (TT-315); null without the row. */
+        val nearestStation: FeatureState? = null,
+        val nearestLine: NearestLine = NearestLine.STAYS,
+        /** Settings › Testing › Demo place: the station the phone reads as at, of [demoPlaces]; null is Off. */
+        val demoPlace: String? = null,
+        /** Schedule's two stations, Demo place's choices; empty without a route or the row. */
+        val demoPlaces: List<Station> = emptyList(),
+        /** Settings › Testing › Last look; null without the look. */
+        val lastLook: DirectionLook.LastLook? = null,
+        val hasLook: Boolean = false,
+        /** Settings › Testing › First-turn intro: the next turn by itself brings the sheet; null without the look. */
+        val firstTurnIntroQueued: Boolean? = null,
     ) {
         /** The My trains card on the page: notifications off and a switched-on alert they cannot reach (D58). */
         val warnsNotificationsOff: Boolean get() = permission == NotificationPermission.OFF && switchedOn > 0
 
         /** Anything on the Testing page is on: the row turns amber and Reset appears. */
-        val isTestingActive: Boolean get() = demoTrains != DemoTrains.OFF || mockLive != MockLive.OFF || mockTimeStart != null
+        val isTestingActive: Boolean
+            get() = demoTrains != DemoTrains.OFF || mockLive != MockLive.OFF || mockTimeStart != null || demoPlace != null
     }
 
     private val _state = MutableStateFlow(read(State()))
@@ -129,6 +165,7 @@ class SettingsViewModel(
     /** The back button or Android's back: Haptics to Testing, Testing and the Lock Screen card's page to the main page. */
     fun back() {
         if (_state.value.page == Page.LOCK_CARD) closeLockCard()
+        if (_state.value.page == Page.NEAREST_STATION) closeNearestStation()
         _state.update { it.copy(page = if (it.page == Page.HAPTICS) Page.TESTING else Page.MAIN) }
     }
 
@@ -166,6 +203,92 @@ class SettingsViewModel(
         lockCardOpenedAt = null
         val seconds = (realClock.now() - opened).inWholeSeconds.toInt()
         Analytics.track(AnalyticsEvent.featureIntroClosed(LOCK_CARD, seconds, lockCardOutcome ?: "back"))
+    }
+
+    // Nearest station first (TT-234, TT-262, D116, D134; TT-315 on Android): its row opens its page, whose button turns it
+    // on or off with the same rules as the iPhone's switch.
+
+    private var nearestOpenedAt: Instant? = null
+    private var nearestOutcome: String? = null
+
+    /** The row: the page, counted as `feature_intro_opened` from the row. */
+    fun openNearestStation() {
+        nearestOpenedAt = realClock.now()
+        nearestOutcome = null
+        Analytics.track(AnalyticsEvent.featureIntroOpened(NEAREST_STATION, source = "row"))
+        _state.update { read(it).copy(page = Page.NEAREST_STATION) }
+    }
+
+    /**
+     * Turn on or Turn off (the iPhone's `turn(.nearestStation, on:)` over `tapAutoDirection(_:)`). Off stores the "off".
+     * On clears it, then: location never asked shows Android's dialog at once; refused, or Precise Location off, opens the
+     * app's page in Android's Settings and the setting stays off. Rail joint when it turned on, Tap off, Warning when
+     * Android kept it off. `setting_changed` only when the tap left it changed.
+     */
+    fun tapNearestStation() {
+        val location = direction ?: return
+        val store = directionStore ?: return
+        val was = location.readsOn(store)
+        val on = !was
+        if (on) {
+            store.isOff = false
+            when (location.permission) {
+                DirectionPermission.NOT_ASKED -> {
+                    viewModelScope.launch {
+                        location.requestWhenInUse()
+                        nearestSettled(was, on)
+                    }
+                    return
+                }
+                DirectionPermission.REFUSED -> openAppSettings()
+                DirectionPermission.ALLOWED -> if (!location.isPrecise) openAppSettings()
+                DirectionPermission.UNAVAILABLE -> Unit
+            }
+        } else {
+            store.isOff = true
+            look?.turnedOffInSettings()
+        }
+        nearestSettled(was, on)
+    }
+
+    private fun nearestSettled(was: Boolean, on: Boolean) {
+        val location = direction ?: return
+        val store = directionStore ?: return
+        val isOn = location.readsOn(store)
+        haptics.play(
+            when {
+                isOn && !was -> HapticMoment.FEATURE_ON
+                on && !isOn -> HapticMoment.FEATURE_REFUSED
+                else -> HapticMoment.FEATURE_OFF
+            },
+        )
+        if (isOn != was) {
+            Analytics.track(AnalyticsEvent.settingChanged("auto_direction", isOn, fromIntro = true))
+            nearestOutcome = if (isOn) "turned_on" else "turned_off"
+        }
+        look?.settingChanged()
+        _state.update(::read)
+    }
+
+    /** The page went: `feature_intro_closed`, once per visit. */
+    fun closeNearestStation() {
+        val opened = nearestOpenedAt ?: return
+        nearestOpenedAt = null
+        val seconds = (realClock.now() - opened).inWholeSeconds.toInt()
+        Analytics.track(AnalyticsEvent.featureIntroClosed(NEAREST_STATION, seconds, nearestOutcome ?: "back", stepsSeen = 3))
+    }
+
+    /** Settings › Testing › Demo place: the phone reads as at one of the route's two stations; null for the real place. */
+    fun setDemoPlace(stationId: String?) {
+        testing.setDemoPlace(stationId)
+        look?.settingChanged()
+        _state.update(::read)
+    }
+
+    /** Settings › Testing › First-turn intro: the next turn by itself brings the sheet, seen or not. */
+    fun showFirstTurnIntro() {
+        look?.showIntroNext()
+        _state.update(::read)
     }
 
     /** Settings › Testing › Demo departure card: its four moments, a few seconds each. */
@@ -265,11 +388,13 @@ class SettingsViewModel(
         _state.update(::read)
     }
 
-    /** Reset: Demo trains, Live data and Mock time off. */
+    /** Reset: Demo trains, Live data, Mock time and Demo place off. */
     fun resetTesting() {
         testing.setDemoTrains(DemoTrains.OFF)
         testing.setMockLive(MockLive.OFF)
         testing.setMockTime(null)
+        testing.setDemoPlace(null)
+        look?.settingChanged()
         _state.update(::read)
     }
 
@@ -284,11 +409,40 @@ class SettingsViewModel(
         firstTrainQueued = firstTrain?.state?.value?.forced,
         ratingQueued = rating?.isForced,
         demoLate = if (demoRide != null && testing.enabled) testing.demoLate() else null,
+        nearestStation = nearestState(),
+        nearestLine = nearestLine(),
+        demoPlace = route().let { DemoPlace.station(it, testing.demoPlace()) },
+        demoPlaces = route()?.takeIf { direction != null && testing.enabled }?.let { listOf(it.from, it.to) } ?: emptyList(),
+        lastLook = look?.lastLook,
+        hasLook = look != null && testing.enabled,
+        firstTurnIntroQueued = look?.takeIf { testing.enabled }?.introQueued,
     )
+
+    /** Android still has to allow something: location refused, or allowed without Precise Location. */
+    private fun locationBlock(): NearestLine? {
+        val location = direction ?: return null
+        return when (location.permission) {
+            DirectionPermission.REFUSED -> NearestLine.NEEDS_LOCATION
+            DirectionPermission.ALLOWED -> if (location.isPrecise) null else NearestLine.NEEDS_PRECISE
+            DirectionPermission.NOT_ASKED, DirectionPermission.UNAVAILABLE -> null
+        }
+    }
+
+    private fun nearestState(): FeatureState? {
+        val location = direction ?: return null
+        val store = directionStore ?: return null
+        if (location.readsOn(store)) return FeatureState.ON
+        if (locationBlock() != null && !store.isOff) return FeatureState.NEEDS_LOCATION
+        return FeatureState.OFF
+    }
+
+    private fun nearestLine(): NearestLine = if (nearestState() != FeatureState.ON) locationBlock() ?: NearestLine.STAYS else NearestLine.STAYS
 
     companion object {
         /** The Lock Screen card's name in `feature_intro_*` (TT-264). */
         const val LOCK_CARD = "lock_card"
+        /** Nearest station first's name in `feature_intro_*` (TT-262). */
+        const val NEAREST_STATION = DirectionLook.NEAREST_STATION
         const val PRIVACY_URL = "https://traintimes.ca/privacy"
         const val DATA_URL = "https://traintimes.ca/data"
         /** The app's Play listing: the Play Store app, else the web page. */

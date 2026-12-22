@@ -1,13 +1,5 @@
 package ca.traintimes.app.schedule
 
-import ca.traintimes.app.analytics.Analytics
-import ca.traintimes.app.analytics.AnalyticsEvent
-import ca.traintimes.app.ride.LocalOnBoard
-import ca.traintimes.app.ride.RefundSheetView
-import ca.traintimes.app.ride.RefundStripCard
-import ca.traintimes.app.ride.RideStripCard
-import ca.traintimes.shared.onboard.RefundSheet
-import ca.traintimes.shared.onboard.RefundStrip
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -16,12 +8,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,10 +31,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,6 +45,9 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ca.traintimes.app.R
 import ca.traintimes.app.alerts.AlertBellModel
+import ca.traintimes.app.analytics.Analytics
+import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.design.DayStrip
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.LineTile
@@ -85,18 +83,25 @@ import ca.traintimes.app.design.TTRadius
 import ca.traintimes.app.design.TTSize
 import ca.traintimes.app.design.TTSpace
 import ca.traintimes.app.design.play
+import ca.traintimes.app.direction.DirectionIntroSheet
+import ca.traintimes.app.direction.DirectionLook
+import ca.traintimes.app.direction.LocalDirectionLook
 import ca.traintimes.app.feedback.FEEDBACK_PILL_CHROME
 import ca.traintimes.app.feedback.FeedbackButton
 import ca.traintimes.app.feedback.FeedbackNudgeWhileStill
 import ca.traintimes.app.feedback.FeedbackOpenSource
 import ca.traintimes.app.feedback.LocalFeedback
 import ca.traintimes.app.feedback.restartsNudge
+import ca.traintimes.app.rating.RatingPromptWhileStill
+import ca.traintimes.app.ride.LocalOnBoard
+import ca.traintimes.app.ride.RefundSheetView
+import ca.traintimes.app.ride.RefundStripCard
+import ca.traintimes.app.ride.RideStripCard
 import ca.traintimes.app.route.RouteForm
 import ca.traintimes.app.route.StationPickerPanel
 import ca.traintimes.app.route.attachedShadow
 import ca.traintimes.app.tripdetails.TripDetailsSheet
 import ca.traintimes.app.tripdetails.TripDetailsViewModel
-import ca.traintimes.app.rating.RatingPromptWhileStill
 import ca.traintimes.app.welcome.LaunchMotion
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
 import ca.traintimes.app.welcome.animateOn
@@ -106,9 +111,11 @@ import ca.traintimes.shared.models.Line
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.models.TripKey
-import kotlinx.coroutines.delay
+import ca.traintimes.shared.onboard.RefundSheet
+import ca.traintimes.shared.onboard.RefundStrip
 import ca.traintimes.shared.rules.StationSuggestions.Field
 import kotlin.time.Instant
+import kotlinx.coroutines.delay
 
 /**
  * Schedule (the iPhone's `ScheduleView`, TT-156, D49): its header (TT-303) over the timeline (TT-304). The
@@ -127,6 +134,8 @@ fun ScheduleScreen(
     bells: AlertBellModel? = null,
     /** The first train strip (TT-311), one per app; none without it. */
     firstTrain: FirstTrainStrip? = LocalFirstTrainStrip.current,
+    /** False in screenshots, which draw the first turn's sheet themselves (the iPhone's `\.presentsIntroSheet`). */
+    presentsIntroSheet: Boolean = true,
 ) {
     val state by model.state.collectAsState()
     val form by model.picker.collectAsState()
@@ -173,15 +182,39 @@ fun ScheduleScreen(
         bellHints = bellHints + (next to (bellHints[next] ?: 0) + 1)
     }
 
+    // Nearest station first's look (TT-315) and its first turn's sheet.
+    val look = LocalDirectionLook.current
+    val intro = look?.intro?.collectAsState()?.value
+
     // The Feedback button asks once Schedule is still: loaded, its arrival played, nothing over it (TT-228, D112).
     val feedback = LocalFeedback.current
     val capsule = bells?.state?.collectAsState()?.value?.capsule
     val still = state.content != ScheduleViewModel.Content.Loading && !state.isArriving && !picking &&
-        !state.noticesOpen && state.openedTrip == null && capsule == null && firstTrainState?.introOpen != true
+        !state.noticesOpen && state.openedTrip == null && capsule == null && firstTrainState?.introOpen != true && intro == null
     FeedbackNudgeWhileStill(still)
     // The rating prompt asks after 2 s of the same stillness, at a good moment only (TT-287, D153).
     val snapshot = bells?.rules?.snapshot
     RatingPromptWhileStill(still) { state.ratingScreen(snapshot?.value) }
+
+    // Nearest station first (TT-315, D116, D135): Schedule tells the look what is over it, and its touches; the look
+    // brings the first turn's sheet and AUTO.
+    val autoMark = look?.showsMark?.collectAsState()?.value ?: false
+    val autoMarkPops = look?.markPops?.collectAsState()?.value ?: 0
+    val busy = picking || state.noticesOpen || firstTrainState?.introOpen == true || lateState?.sheetOpen == true || rideStrip != null
+    val inFront = state.openedTrip == null && feedback?.isOpen != true && bells?.state?.collectAsState()?.value?.sheet == null
+    LaunchedEffect(look, inFront, busy, capsule != null, state.underSplash) {
+        look ?: return@LaunchedEffect
+        look.update(
+            DirectionLook.Scene(
+                isActive = look.scene.isActive,
+                isInFront = inFront,
+                isBusy = busy,
+                hasBellCapsule = capsule != null,
+                launchCovers = state.underSplash,
+            ),
+        )
+    }
+    DisposableEffect(look) { onDispose { look?.let { it.update(it.scene.copy(isInFront = false)) } } }
 
     // Android's back closes the picker first, with the X's Tap (D164 (f)).
     BackHandler(enabled = picking) {
@@ -189,7 +222,7 @@ fun ScheduleScreen(
         model.closePicker()
     }
 
-    Box(modifier.fillMaxSize().background(TTColor.canvas).restartsNudge(feedback?.nudge)) {
+    Box(modifier.fillMaxSize().background(TTColor.canvas).restartsNudge(feedback?.nudge).touchesLook(look)) {
         Column(Modifier.fillMaxSize().padding(top = top + TTSpace.s3)) {
             Column(Modifier.padding(horizontal = TTSpace.s5)) {
                 state.route?.line?.let { line ->
@@ -209,6 +242,10 @@ fun ScheduleScreen(
                     swapLabel = stringResource(R.string.route_swap),
                     onSwap = model::swap,
                     castsShadow = !picking,
+                    turnPlay = state.turnPlay,
+                    marksFrom = state.marksFrom,
+                    autoMark = autoMark,
+                    autoMarkPops = autoMarkPops,
                     modifier = Modifier.onGloballyPositioned { cardBottom = it.boundsInRoot().bottom.toInt() },
                 )
             }
@@ -321,6 +358,8 @@ fun ScheduleScreen(
 
     if (firstTrainState?.introOpen == true) FirstTrainSheet(firstTrain)
 
+    if (look != null && intro != null && presentsIntroSheet) DirectionIntroSheet(look, intro, formatter, now())
+
     val lateRide = lateState?.entry?.ride
     if (lateState?.sheetOpen == true && lateRide != null) {
         RefundSheetView(
@@ -429,3 +468,13 @@ private fun NoticeChip(onClick: () -> Unit, compact: Boolean) {
 
 /** The canvas's 10 dp between the line row and the card, and between the tile and the name. */
 private val LINE_ROW_GAP = 10.dp
+
+/** Any finger on Schedule tells the look the rider is reading (the iPhone's `touched()`): a later answer asks. */
+private fun Modifier.touchesLook(look: DirectionLook?): Modifier = if (look == null) this else pointerInput(look) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Press && look.listensForTouch) look.touched()
+        }
+    }
+}

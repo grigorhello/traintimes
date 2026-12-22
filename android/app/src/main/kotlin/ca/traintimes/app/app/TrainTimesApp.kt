@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +32,9 @@ import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.analytics.AnalyticsScreen
 import ca.traintimes.app.design.TTSpace
+import ca.traintimes.app.direction.DirectionCapsule
+import ca.traintimes.app.direction.DirectionCapsuleStage
+import ca.traintimes.app.direction.LocalDirectionLook
 import ca.traintimes.app.feedback.FeedbackAccess
 import ca.traintimes.app.feedback.FeedbackSheet
 import ca.traintimes.app.feedback.FeedbackViewModel
@@ -206,6 +209,16 @@ private fun Tabs(
                 onDay = bells::toggleDay,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = TTSpace.s3),
             )
+            // Nearest station first's capsule (TT-315, D116) on the same stage, while no bell's capsule is up.
+            LocalDirectionLook.current?.let { look ->
+                val direction by look.capsule.shown.collectAsState()
+                DirectionCapsuleStage(
+                    capsule = direction.takeIf { tab == Tab.SCHEDULE && bellState.capsule == null },
+                    onAction = { if (direction?.kind is DirectionCapsule.Kind.Turned) look.undo() else look.switchRoute() },
+                    onHold = look::holdCapsule,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = TTSpace.s3),
+                )
+            }
         }
         TabBar(
             selected = tab,

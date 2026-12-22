@@ -35,4 +35,7 @@
     <string name="android_settings_mock_time_later">Later</string>
     <!-- The first train sheet's quiet line (TT-311): the iPhone's names iOS. -->
     <string name="android_firsttrain_sheet_quiet">Tap a train’s bell. Allow notifications when Android asks.</string>
+    <!-- Nearest station first's quiet line (TT-315): the iPhone's names iOS Settings. -->
+    <string name="android_auto_direction_needs_location">Needs your location. Allow it in Android Settings.</string>
+    <string name="android_auto_direction_needs_precise">Needs your precise location. Allow it in Android Settings.</string>
 </resources>

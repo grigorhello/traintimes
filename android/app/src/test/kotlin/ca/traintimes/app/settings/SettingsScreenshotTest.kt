@@ -1,7 +1,7 @@
 package ca.traintimes.app.settings
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -11,6 +11,9 @@ import ca.traintimes.app.app.Tab
 import ca.traintimes.app.app.TabBar
 import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.design.TrainTimesTheme
+import ca.traintimes.app.direction.DirectionPermission
+import ca.traintimes.app.direction.DirectionStore
+import ca.traintimes.app.direction.FakeDirectionLocation
 import ca.traintimes.app.feedback.FeedbackAccess
 import ca.traintimes.app.feedback.FeedbackNudge
 import ca.traintimes.app.feedback.LocalFeedback
@@ -51,12 +54,23 @@ class SettingsScreenshotTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val nudge = FeedbackNudge(preferences, clock, playsByItself = false)
 
-    private fun model(permissions: FakePermissions = FakePermissions(), rules: List<AlertRule> = emptyList(), lockCard: LockCardSwitch? = null): SettingsViewModel {
+    private fun model(
+        permissions: FakePermissions = FakePermissions(),
+        rules: List<AlertRule> = emptyList(),
+        lockCard: LockCardSwitch? = null,
+        location: FakeDirectionLocation? = null,
+    ): SettingsViewModel {
         val store = AlertFixtures.rules(scope, permissions = permissions)
         runBlocking { for (rule in rules) store.commit(rule) }
         store.refreshPermission()
-        return SettingsViewModel(store, TestingSettings(preferences, enabled = true), nudge, FakeHaptics(), clock, "1.0", "1", realClock = clock, lockCard = lockCard)
+        return SettingsViewModel(
+            store, TestingSettings(preferences, enabled = true), nudge, FakeHaptics(), clock, "1.0", "1", realClock = clock, lockCard = lockCard,
+            direction = location, directionStore = location?.let { DirectionStore(null) }, route = { ScheduleFixtures.route },
+        )
     }
+
+    /** Nearest station first's page (TT-315): on, or allowed by the rider with Android's location refused. */
+    private fun nearestPage(location: FakeDirectionLocation) = model(location = location).apply { openNearestStation() }
 
     private class LockCard(override val isOff: Boolean) : LockCardSwitch {
         override fun setOff(off: Boolean) = Unit
@@ -100,6 +114,23 @@ class SettingsScreenshotTest {
     @Test fun lockCardOnDark() = lockCardPage(off = false).let { model -> shoot(dark = true) { Settings(model) } }
     @Test fun lockCardOffLight() = lockCardPage(off = true).let { model -> shoot(dark = false) { Settings(model) } }
     @Test fun lockCardOffDark() = lockCardPage(off = true).let { model -> shoot(dark = true) { Settings(model) } }
+
+    @Test fun featuresLight() = model(lockCard = LockCard(false), location = FakeDirectionLocation()).let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun featuresDark() = model(lockCard = LockCard(false), location = FakeDirectionLocation()).let { model -> shoot(dark = true) { Settings(model) } }
+    @Test fun nearestStationOnLight() = nearestPage(FakeDirectionLocation()).let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun nearestStationOnDark() = nearestPage(FakeDirectionLocation()).let { model -> shoot(dark = true) { Settings(model) } }
+    @Test fun nearestStationNeedsLocationLight() =
+        nearestPage(FakeDirectionLocation(DirectionPermission.REFUSED)).let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun nearestStationNeedsLocationDark() =
+        nearestPage(FakeDirectionLocation(DirectionPermission.REFUSED)).let { model -> shoot(dark = true) { Settings(model) } }
+    @Test fun demoPlaceLight() = demoPlace().let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun demoPlaceDark() = demoPlace().let { model -> shoot(dark = true) { Settings(model) } }
+
+    /** Settings › Testing with Demo place at Union (TT-315), Last look and First-turn intro over the time section. */
+    private fun demoPlace() = model(location = FakeDirectionLocation()).apply {
+        open(SettingsViewModel.Page.TESTING)
+        setDemoPlace("UN")
+    }
 
     @Test fun hapticsLight() = shoot(dark = false) { Box(Modifier.fillMaxSize()) { SettingsHapticsPage(onBack = {}) } }
     @Test fun hapticsDark() = shoot(dark = true) { Box(Modifier.fillMaxSize()) { SettingsHapticsPage(onBack = {}) } }

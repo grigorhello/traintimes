@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ca.traintimes.app.R
 import ca.traintimes.app.design.HapticFeel
@@ -45,8 +46,11 @@ import ca.traintimes.app.design.TTSize
 import ca.traintimes.app.design.TTSpace
 import ca.traintimes.app.design.monospacedDigit
 import ca.traintimes.app.design.play
+import ca.traintimes.app.direction.DirectionLook
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
+import ca.traintimes.shared.models.StationNames
+import ca.traintimes.shared.rules.DirectionRule
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
 import java.time.ZoneId
@@ -112,6 +116,51 @@ fun SettingsTestingPage(state: SettingsViewModel.State, model: SettingsViewModel
                 }
             },
         )
+        if (state.demoPlaces.isNotEmpty()) {
+            // Demo place (TT-234, D116; TT-315): one of the route's two stations, read as the phone standing there.
+            SettingsHeader(stringResource(R.string.settings_demo_place))
+            SettingsCard {
+                Column(Modifier.padding(TTSpace.s3), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SegmentedSwitch(
+                        selected = state.demoPlace,
+                        options = listOf(SwitchOption<String?>(null, stringResource(R.string.settings_demo_place_off), "settings.demoPlace.off")) +
+                            state.demoPlaces.map { SwitchOption<String?>(it.id, StationNames.short(it.name), "settings.demoPlace.${it.id}") },
+                        onSelect = model::setDemoPlace,
+                    )
+                    Text(
+                        stringResource(R.string.settings_demo_place_detail),
+                        style = TTFont.footnote,
+                        color = TTColor.inkSecondary,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    )
+                }
+            }
+        }
+        if (state.hasLook) {
+            Spacer(Modifier.height(TTSpace.s3))
+            SettingsCard {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = TTSize.targetMin + TTSpace.s1).padding(horizontal = TTSpace.s4, vertical = TTSpace.s2).testTag("settings.lastLook"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TTSpace.s3),
+                ) {
+                    Text(stringResource(R.string.settings_last_look), style = TTFont.body, color = TTColor.ink)
+                    Text(
+                        lastLookText(state.lastLook),
+                        style = TTFont.subhead,
+                        color = TTColor.inkSecondary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                state.firstTurnIntroQueued?.let { queued ->
+                    SettingsHairline()
+                    SettingsRow(stringResource(R.string.settings_first_turn_intro), "settings.firstTurnIntro", onClick = model::showFirstTurnIntro) {
+                        QueuedValue(queued, R.string.settings_first_turn_intro_play, R.string.settings_first_turn_intro_queued)
+                    }
+                }
+            }
+        }
         SettingsHeader(stringResource(R.string.settings_testing_time))
         MockTimeCard(state.mockTimeStart, model)
         Text(
@@ -174,6 +223,35 @@ fun SettingsTestingPage(state: SettingsViewModel.State, model: SettingsViewModel
             }
         }
     }
+}
+
+/** A look in words (the iPhone's `lastLookText`): the seconds it waited, one decimal, and what it did. Never a place. */
+@Composable
+private fun lastLookText(last: DirectionLook.LastLook?): String {
+    last ?: return stringResource(R.string.settings_last_look_none)
+    val seconds = String.format(Locale.US, "%.1f", last.waited)
+    return when (val outcome = last.outcome) {
+        DirectionRule.Outcome.Turn -> stringResource(R.string.settings_last_look_turn, seconds)
+        DirectionRule.Outcome.Ask -> stringResource(R.string.settings_last_look_ask, seconds)
+        is DirectionRule.Outcome.Nothing -> stringResource(R.string.settings_last_look_nothing, seconds, stringResource(reasonWords(outcome.reason)))
+    }
+}
+
+private fun reasonWords(reason: DirectionRule.Reason): Int = when (reason) {
+    DirectionRule.Reason.ALREADY_CLOSER -> R.string.settings_last_look_reason_alreadyCloser
+    DirectionRule.Reason.IN_BETWEEN -> R.string.settings_last_look_reason_inBetween
+    DirectionRule.Reason.NO_READING -> R.string.settings_last_look_reason_noReading
+    DirectionRule.Reason.COVERED -> R.string.settings_last_look_reason_covered
+    DirectionRule.Reason.NO_PLACES -> R.string.settings_last_look_reason_noPlaces
+    DirectionRule.Reason.LEFT -> R.string.settings_last_look_reason_left
+    DirectionRule.Reason.OFF -> R.string.settings_last_look_reason_off
+    DirectionRule.Reason.RIDING -> R.string.settings_last_look_reason_riding
+    DirectionRule.Reason.CHOSEN_BY_HAND -> R.string.settings_last_look_reason_chosenByHand
+    DirectionRule.Reason.CHOSEN_BY_LINK -> R.string.settings_last_look_reason_chosenByLink
+    DirectionRule.Reason.UNDONE -> R.string.settings_last_look_reason_undone
+    DirectionRule.Reason.NO_ROUTE -> R.string.settings_last_look_reason_noRoute
+    DirectionRule.Reason.RESTARTED -> R.string.settings_last_look_reason_restarted
+    DirectionRule.Reason.RIDE_PROOF -> R.string.settings_last_look_reason_rideProof
 }
 
 /** A Testing row's value: the action in the accent, or what it waits for in grey once tapped. */

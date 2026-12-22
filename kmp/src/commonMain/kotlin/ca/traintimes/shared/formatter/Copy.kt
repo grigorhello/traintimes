@@ -1,0 +1,63 @@
+package ca.traintimes.shared.formatter
+
+/**
+ * The words the shared code writes itself, by their `Localizable.strings` key and exactly as
+ * `design/handoff/Localizable.strings` has them (a test checks), so a time, a wait or a duration reads the same on both
+ * phones. The app is English only (D19); its other strings live in the Android app's resources (TT-298).
+ */
+object Copy {
+    val templates: Map<String, String> = mapOf(
+        "duration.minutes" to "%d min",
+        "duration.hours" to "%d h",
+        "duration.hours_minutes" to "%1\$d h %2\$d min",
+        "duration.days" to "%d d",
+        "duration.days_hours" to "%1\$d d %2\$d h",
+        "schedule.departing" to "Departing",
+        "schedule.in_wait" to "in %@",
+        "schedule.updated_just_now" to "Updated just now",
+        "schedule.updated_ago" to "Updated %@ ago",
+        "schedule.trip_length" to "%@ ride",
+        "schedule.no_trains_gap" to "No trains for %1\$@ · next %2\$@",
+    )
+
+    /** The key's words with [arguments] in place of `%@`, `%d` and their numbered forms (`%1$@`). */
+    fun text(key: String, vararg arguments: Any): String =
+        format(templates[key] ?: error("No copy for $key"), arguments.toList())
+
+    /** Fills a `Localizable.strings` template: `%@` and `%d` take the next argument, `%2$@` the second, `%%` is "%". */
+    fun format(template: String, arguments: List<Any>): String {
+        val result = StringBuilder()
+        var next = 0
+        var index = 0
+        while (index < template.length) {
+            val char = template[index]
+            if (char != '%' || index + 1 >= template.length) {
+                result.append(char)
+                index += 1
+                continue
+            }
+            if (template[index + 1] == '%') {
+                result.append('%')
+                index += 2
+                continue
+            }
+            var cursor = index + 1
+            var position: Int? = null
+            val digits = template.drop(cursor).takeWhile { it.isDigit() }
+            if (digits.isNotEmpty() && template.getOrNull(cursor + digits.length) == '$') {
+                position = digits.toInt() - 1
+                cursor += digits.length + 1
+            }
+            val specifier = template.getOrNull(cursor)
+            if (specifier != '@' && specifier != 'd') {
+                result.append(char)
+                index += 1
+                continue
+            }
+            val argument = arguments[position ?: next++]
+            result.append(argument.toString())
+            index = cursor + 1
+        }
+        return result.toString()
+    }
+}

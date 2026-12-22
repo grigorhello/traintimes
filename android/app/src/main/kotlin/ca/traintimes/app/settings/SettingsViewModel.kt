@@ -12,6 +12,8 @@ import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.design.play
 import ca.traintimes.app.feedback.FeedbackNudge
 import ca.traintimes.app.livecard.LockCardSwitch
+import ca.traintimes.app.rating.RatingPrompt
+import ca.traintimes.app.schedule.FirstTrainStrip
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.GoTime
 import ca.traintimes.shared.models.ServiceDay
@@ -70,6 +72,10 @@ class SettingsViewModel(
     private val lockCard: LockCardSwitch? = null,
     /** Settings › Testing's demo departure card (TT-310); null shows no row. */
     private val demoCard: (suspend () -> Unit)? = null,
+    /** Settings › Testing › First train strip (TT-311); null shows no row. */
+    private val firstTrain: FirstTrainStrip? = null,
+    /** Settings › Testing › Rating prompt (TT-311); null shows no row. */
+    private val rating: RatingPrompt? = null,
 ) : ViewModel() {
     enum class Page { MAIN, TESTING, HAPTICS, LOCK_CARD }
 
@@ -88,6 +94,10 @@ class SettingsViewModel(
         /** The Lock Screen card is on (D136); null where the app has no card. */
         val lockCardOn: Boolean? = null,
         val hasDemoCard: Boolean = false,
+        /** The first train strip shows on the next ready Schedule; null without the row. */
+        val firstTrainQueued: Boolean? = null,
+        /** The rating prompt asks on the next still Schedule; null without the row. */
+        val ratingQueued: Boolean? = null,
     ) {
         /** The My trains card on the page: notifications off and a switched-on alert they cannot reach (D58). */
         val warnsNotificationsOff: Boolean get() = permission == NotificationPermission.OFF && switchedOn > 0
@@ -228,6 +238,18 @@ class SettingsViewModel(
         _state.update(::read)
     }
 
+    /** Settings › Testing › First train strip: it shows on the next ready Schedule whatever the rule says. */
+    fun showFirstTrainStrip() {
+        firstTrain?.showForTesting()
+        _state.update(::read)
+    }
+
+    /** Settings › Testing › Rating prompt: Play's prompt is asked for on the next still Schedule (Play shows it only in an app it installed). */
+    fun askForRating() {
+        rating?.askOnNextStill()
+        _state.update(::read)
+    }
+
     /** Reset: Demo trains, Live data and Mock time off. */
     fun resetTesting() {
         testing.setDemoTrains(DemoTrains.OFF)
@@ -244,6 +266,8 @@ class SettingsViewModel(
         nudgeQueued = nudge.isForced,
         lockCardOn = lockCard?.let { !it.isOff },
         hasDemoCard = demoCard != null && testing.enabled,
+        firstTrainQueued = firstTrain?.state?.value?.forced,
+        ratingQueued = rating?.isForced,
     )
 
     companion object {

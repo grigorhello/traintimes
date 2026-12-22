@@ -29,6 +29,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A shared train's link opens its Trip details (TT-290, TT-311): an App Link that Android verifies against
+                 website/.well-known/assetlinks.json (D173). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="traintimes.ca" />
+                <data android:pathPrefix="/ride" />
+            </intent-filter>
         </activity>
 
         <!-- Edit widget (TT-309): opened when a widget is placed and from its long-press menu. -->
@@ -90,6 +100,11 @@
         <!-- The departure card's No and the rider's swipe (TT-310): handled without opening the app. -->
         <receiver
             android:name=".livecard.LiveCardReceiver"
+            android:exported="false" />
+
+        <!-- Android's share sheet says which app took a shared train (TT-311): `train_shared`. -->
+        <receiver
+            android:name=".share.ShareChosenReceiver"
             android:exported="false" />
 
         <!-- The alert server's pushes (TT-300, D162). -->

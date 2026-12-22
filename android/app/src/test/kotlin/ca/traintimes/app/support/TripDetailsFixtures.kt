@@ -3,6 +3,7 @@ package ca.traintimes.app.support
 import ca.traintimes.app.alerts.AlertBellModel
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.schedule.BoardingShown
+import ca.traintimes.app.share.TrainSharing
 import ca.traintimes.app.tripdetails.MapsOpening
 import ca.traintimes.app.tripdetails.TripDetailsViewModel
 import ca.traintimes.shared.models.AppClock
@@ -24,6 +25,17 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 
 /** Records the directions asked for. */
+/** The share sheet in tests: what each share sent. */
+class FakeSharing : TrainSharing {
+    data class Shared(val text: String, val url: String, val surface: String)
+
+    val shared = mutableListOf<Shared>()
+
+    override fun share(text: String, url: String, surface: String) {
+        shared += Shared(text, url, surface)
+    }
+}
+
 class FakeMaps : MapsOpening {
     val opened = mutableListOf<Pair<String, GeoPoint>>()
 
@@ -50,7 +62,8 @@ object TripDetailsFixtures {
         boardingShown: BoardingShown = BoardingShown(),
         bells: AlertBellModel? = null,
         alertId: String? = null,
-    ) = TripDetailsViewModel(key, route, repository, clock, haptics, maps, boardingShown, bells, alertId).also { runBlocking { it.load() } }
+        sharing: TrainSharing? = null,
+    ) = TripDetailsViewModel(key, route, repository, clock, haptics, maps, boardingShown, bells, alertId, sharing).also { runBlocking { it.load() } }
 
     val expressKey = TripKey(ScheduleFixtures.day, "LW-0821-EXPRESS")
     val expressRoute = Route(station("CL"), GoNetwork.union, ScheduleFixtures.lakeshoreWest)

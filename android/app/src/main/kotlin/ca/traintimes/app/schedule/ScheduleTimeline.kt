@@ -459,6 +459,7 @@ internal fun DepartureCardView(
                     onClick = it.onTap,
                     shakes = it.shakes,
                     tag = it.tag,
+                    hint = it.hint,
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = BELL_TOP).departedLook(look),
                 )
             }
@@ -469,8 +470,11 @@ internal fun DepartureCardView(
     }
 }
 
-/** A card's bell (TT-306): its face from the bells' model, the shakes of a refusal, and the tap. */
-data class CardBell(val face: BellFace, val label: String, val shakes: Int, val tag: String, val onTap: () -> Unit)
+/**
+ * A card's bell (TT-306): its face from the bells' model, the shakes of a refusal, and the tap; [hint] points at it once
+ * per increase (the first train strip's "Pick my train", TT-311).
+ */
+data class CardBell(val face: BellFace, val label: String, val shakes: Int, val tag: String, val onTap: () -> Unit, val hint: Int = 0)
 
 @Composable
 private fun timeInk(card: DepartureCard): Color = when {

@@ -50,6 +50,8 @@ object Copy {
         "widget.lock.in" to "in %@",
         "widget.large.more" to "+%d more",
         "widget.large.more_detail" to "%1\$@, %2\$@",
+        "share.before" to "I’m taking the %1\$@ from %2\$@. Arriving at %3\$@ at %4\$@.",
+        "share.on_train" to "I’m on the %1\$@ train. Arriving at %2\$@ at %3\$@.",
     )
 
     /** The key's words with [arguments] in place of `%@`, `%d` and their numbered forms (`%1$@`). */

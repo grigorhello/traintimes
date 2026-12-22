@@ -29,11 +29,18 @@ import ca.traintimes.app.feedback.FeedbackViewModel
 import ca.traintimes.app.livecard.DemoCard
 import ca.traintimes.app.livecard.LiveCardNotifications
 import ca.traintimes.app.push.NotificationLink
+import ca.traintimes.app.rating.LocalRatingPrompt
+import ca.traintimes.app.rating.RatingAccess
+import ca.traintimes.app.rating.RatingNotingFeedbackSender
+import ca.traintimes.app.rating.RatingPrompt
 import ca.traintimes.app.route.RecentRoutes
 import ca.traintimes.app.route.RouteStore
 import ca.traintimes.app.schedule.DismissedNotices
+import ca.traintimes.app.schedule.FirstTrainStrip
+import ca.traintimes.app.schedule.LocalFirstTrainStrip
 import ca.traintimes.app.schedule.ScheduleViewModel
 import ca.traintimes.app.settings.SettingsViewModel
+import ca.traintimes.app.share.AndroidShareSheet
 import ca.traintimes.app.tripdetails.AndroidMaps
 import ca.traintimes.app.tripdetails.TripDetailsViewModel
 import ca.traintimes.app.welcome.LaunchPace
@@ -41,6 +48,7 @@ import ca.traintimes.app.welcome.WelcomeViewModel
 import ca.traintimes.app.widgets.PlacedWidgets
 import ca.traintimes.app.widgets.WidgetConfigs
 import ca.traintimes.app.widgets.WidgetsPlacedCount
+import ca.traintimes.shared.alerts.AlertRuleState
 import ca.traintimes.shared.models.GoNetwork
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.ServiceDay
@@ -50,6 +58,7 @@ import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.livecard.CardKey
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.schedule.GoNetworkStations
+import ca.traintimes.shared.share.SharedTrainLink
 import ca.traintimes.shared.widgets.WidgetLink
 import ca.traintimes.shared.widgets.WidgetMode
 import android.text.format.DateFormat
@@ -79,6 +88,11 @@ class MainActivity : ComponentActivity() {
     /** The Feedback button's nudge, one per app (TT-228, D112), and the sheet it opens. */
     private val nudge by lazy { FeedbackNudge(preferences, SystemClock, playsByItself = true) }
     private val feedback by lazy { FeedbackAccess(nudge) }
+    /** The first train strip (TT-288, D159; TT-311) and the rating prompt (TT-287, D153; TT-311), one per app. */
+    private val firstTrain by lazy { FirstTrainStrip(preferences, SystemClock) }
+    private val versionName by lazy { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
+    private val rating by lazy { RatingPrompt(preferences, SystemClock, versionName, asksByItself = true) }
+    private val ratingAccess by lazy { RatingAccess(rating) }
     private val schedule: ScheduleViewModel by viewModels {
         factory {
             ScheduleViewModel(
@@ -113,6 +127,8 @@ class MainActivity : ComponentActivity() {
                 build = info.longVersionCode.toString(),
                 lockCard = process.cards,
                 demoCard = { DemoCard.play(process.cards) { Instant.fromEpochMilliseconds(System.currentTimeMillis()) } },
+                firstTrain = firstTrain,
+                rating = rating,
             )
         }
     }
@@ -123,12 +139,18 @@ class MainActivity : ComponentActivity() {
         if (Analytics.tracker == null) PostHogAnalytics.start(this)?.let(Analytics::start)
         process.permissions.attach(this)
         val pace = LaunchPace(preferences)
-        // A notification's, the departure card's or a widget's tap opens its train or route at once: no splash over it.
-        val coldStart = savedInstanceState == null && NotificationLink.of(intent) == null && widgetLink(intent) == null && cardLink(intent) == null
+        // A notification's, the departure card's, a widget's or a shared train's tap opens its train or route at once: no
+        // splash over it.
+        val coldStart = savedInstanceState == null && NotificationLink.of(intent) == null && widgetLink(intent) == null &&
+            cardLink(intent) == null && sharedLink(intent) == null
         opensUnderSplash = coldStart && app.route.value != null
         setContent {
             TrainTimesTheme {
-                CompositionLocalProvider(LocalHaptics provides haptics) {
+                CompositionLocalProvider(
+                    LocalHaptics provides haptics,
+                    LocalFirstTrainStrip provides firstTrain,
+                    LocalRatingPrompt provides ratingAccess,
+                ) {
                     TrainTimesApp(
                         app = app,
                         welcome = welcome,
@@ -140,13 +162,18 @@ class MainActivity : ComponentActivity() {
                                 key, route, data.repository, data.clock, haptics, AndroidMaps(this), schedule.boardingShown,
                                 bells = alerts.bells.sibling(),
                                 alertId = alertId,
+                                sharing = AndroidShareSheet(this),
                             )
                         },
                         alerts = alerts,
                         settings = settings,
                         feedback = feedback,
                         feedbackModel = {
-                            FeedbackViewModel(HttpFeedbackSender(ScheduleDependencies.Http), FeedbackContext.of(applicationContext), haptics)
+                            FeedbackViewModel(
+                                RatingNotingFeedbackSender(HttpFeedbackSender(ScheduleDependencies.Http), rating),
+                                FeedbackContext.of(applicationContext),
+                                haptics,
+                            )
                         },
                     )
                 }
@@ -160,7 +187,15 @@ class MainActivity : ComponentActivity() {
                 process.widgetFile.update()
                 // A departure card ends with its alert (TT-240, D118).
                 process.cards.alertsChanged()
+                firstTrain.alertsChanged()
             }
+        }
+        // The first train in My trains, kept by the server, answers the first train strip for good (TT-288, D159); an
+        // install that already has one never sees it.
+        lifecycleScope.launch {
+            process.alerts.snapshot.map { snapshot ->
+                snapshot.rules.any { snapshot.state(it) in KEEPS_A_TRAIN }
+            }.distinctUntilChanged().collect { if (it) firstTrain.trainKept() }
         }
     }
 
@@ -174,6 +209,46 @@ class MainActivity : ComponentActivity() {
         openNotification(intent)
         openWidget(intent)
         openCard(intent)
+        openSharedTrain(intent)
+    }
+
+    /** A shared train's link (TT-290, D158) that Android handed to the app: `https://traintimes.ca/ride/…`. */
+    private fun sharedLink(intent: Intent?): String? = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.toString()
+        ?.takeIf { it.startsWith("https://") }
+
+    /**
+     * A friend's shared train (the iPhone's `RootView.openSharedTrain(_:)`, TT-291, D160; TT-311): its Trip details over
+     * Schedule on the sharer's two stations and the train's day (`trip_opened`, source `shared_link`). A past day's train
+     * opens Schedule on its route at Now; a train that day's timetable lacks, or a link that is not a whole train, opens
+     * Schedule only.
+     */
+    private fun openSharedTrain(intent: Intent?) {
+        val link = sharedLink(intent) ?: return
+        intent?.data = null
+        app.showTab(Tab.SCHEDULE)
+        val today = ServiceDay.containing(data.clock.now())
+        when (val target = SharedTrainLink.target(link, today)) {
+            null -> schedule.closeTrip()
+            is SharedTrainLink.Target.Route -> {
+                schedule.closeTrip()
+                val route = routeOf(target.originId, target.destinationId) ?: return
+                schedule.land(route, today)
+            }
+            is SharedTrainLink.Target.Trip -> {
+                val route = routeOf(target.originId, target.destinationId) ?: return schedule.closeTrip()
+                lifecycleScope.launch {
+                    val runs = runCatching { data.repository.trips(route, target.key.serviceDay) }.getOrDefault(emptyList())
+                        .any { it.key == target.key }
+                    if (!runs) {
+                        schedule.closeTrip()
+                        return@launch schedule.land(route, target.key.serviceDay)
+                    }
+                    Analytics.track(AnalyticsEvent.tripOpened(source = "shared_link", isToday = target.key.serviceDay == today))
+                    Analytics.screen(AnalyticsScreen.TRIP_DETAILS)
+                    schedule.land(route, target.key.serviceDay, open = target.key)
+                }
+            }
+        }
     }
 
     /** The departure card's tap or its Yes, with the card's train. */
@@ -298,6 +373,7 @@ class MainActivity : ComponentActivity() {
         followCards()
         alerts.cameToForeground()
         nudge.cameToForeground()
+        rating.opened()
         // A widget placed or edited meanwhile gets its routes, and `widgets_placed` its counts (TT-309).
         process.widgetFile.update()
         WidgetsPlacedCount(preferences).report(PlacedWidgets.all(this, WidgetConfigs(preferences)))
@@ -309,11 +385,15 @@ class MainActivity : ComponentActivity() {
         followsCards?.cancel()
         schedule.wentToBackground()
         nudge.wentToBackground()
+        rating.wentToBackground()
         haptics.hidden()
         Analytics.sceneChanged(onScreen = false)
         super.onStop()
     }
 }
+
+/** My trains holds a train the server keeps: On, saved with notifications off, or waiting for review. */
+private val KEEPS_A_TRAIN = setOf(AlertRuleState.ON, AlertRuleState.NOTIFICATIONS_OFF, AlertRuleState.REVIEW_NEEDED)
 
 private inline fun <T : ViewModel> factory(crossinline make: () -> T) = object : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")

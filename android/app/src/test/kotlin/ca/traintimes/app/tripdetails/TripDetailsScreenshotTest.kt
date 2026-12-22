@@ -61,6 +61,10 @@ class TripDetailsScreenshotTest {
     @Test fun stopsOpenLight() = shoot(dark = false) { Sheet(late(), stopsOpen = true) }
     @Test fun stopsOpenDark() = shoot(dark = true) { Sheet(late(), stopsOpen = true) }
 
+    /** The share button before close (TT-311, D160): only for a train still to leave. */
+    @Test fun shareLight() = shoot(dark = false) { Sheet(onTime(), onShare = {}) }
+    @Test fun shareDark() = shoot(dark = true) { Sheet(onTime(), onShare = {}) }
+
     private fun shoot(dark: Boolean, content: @Composable () -> Unit) {
         if (dark) paparazzi.unsafeUpdateConfig(deviceConfig = ReferencePhone.dark)
         paparazzi.snapshot {
@@ -73,7 +77,7 @@ class TripDetailsScreenshotTest {
 
 /** The sheet's content on its canvas under the room Material keeps for the drag handle; the sheet itself is Material's. */
 @Composable
-private fun Sheet(state: TripDetailsViewModel.State, stopsOpen: Boolean = false) {
+private fun Sheet(state: TripDetailsViewModel.State, stopsOpen: Boolean = false, onShare: (() -> Unit)? = null) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f))) {
         Box(
             Modifier
@@ -89,6 +93,7 @@ private fun Sheet(state: TripDetailsViewModel.State, stopsOpen: Boolean = false)
                 onStopsToggled = { _, _ -> },
                 onDirections = {},
                 stopsOpen = stopsOpen,
+                onShare = onShare,
             )
         }
     }

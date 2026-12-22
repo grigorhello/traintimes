@@ -2,6 +2,7 @@ package ca.traintimes.app.schedule
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import ca.traintimes.app.alerts.AlertRules
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.analytics.AnalyticsScreen
@@ -21,6 +22,7 @@ import ca.traintimes.shared.models.Station
 import ca.traintimes.shared.models.Trip
 import ca.traintimes.shared.models.TripKey
 import ca.traintimes.shared.models.secondsSince
+import ca.traintimes.shared.rules.RatingScreen
 import ca.traintimes.shared.rules.BoardingRule
 import ca.traintimes.shared.rules.Freshness
 import ca.traintimes.shared.rules.StationSuggestions.Field
@@ -137,6 +139,16 @@ class ScheduleViewModel(
          */
         val nextDepartureId: TripKey?
             get() = if (!isToday) null else departures.firstOrNull { it.isUsable && !it.hasLeft(now) }?.id
+
+        /**
+         * What the rating rule reads at rest (the iPhone's `ratingScreen`, TT-287): Today's switched-on My trains on the
+         * route by status; none on another day or without My trains.
+         */
+        fun ratingScreen(alerts: AlertRules.Snapshot?): RatingScreen {
+            val route = route
+            if (!isToday || route == null || alerts == null) return RatingScreen(isToday, freshness, emptyList())
+            return RatingScreen(true, freshness, departures.filter { alerts.isAlerted(it.trip, route) }.map { it.status })
+        }
 
         /** Every train on a past day; on Today, one that has left by the boarding rule (D86, D114). */
         fun hasDeparted(departure: Departure): Boolean = isPastDay || (isToday && departure.hasLeft(now))

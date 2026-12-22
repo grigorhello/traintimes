@@ -137,6 +137,22 @@ fun SettingsTestingPage(state: SettingsViewModel.State, model: SettingsViewModel
                 )
             }
         }
+        state.firstTrainQueued?.let { queued ->
+            Spacer(Modifier.height(TTSpace.s3))
+            SettingsCard {
+                SettingsRow(stringResource(R.string.settings_first_train_strip), "settings.firstTrainStrip", onClick = model::showFirstTrainStrip) {
+                    QueuedValue(queued, R.string.settings_first_train_strip_play, R.string.settings_first_train_strip_queued)
+                }
+            }
+        }
+        state.ratingQueued?.let { queued ->
+            Spacer(Modifier.height(TTSpace.s3))
+            SettingsCard {
+                SettingsRow(stringResource(R.string.settings_rating_prompt), "settings.ratingPrompt", onClick = model::askForRating) {
+                    QueuedValue(queued, R.string.settings_rating_prompt_play, R.string.settings_rating_prompt_queued)
+                }
+            }
+        }
         if (state.hasDemoCard) {
             Spacer(Modifier.height(TTSpace.s3))
             SettingsCard {
@@ -146,6 +162,17 @@ fun SettingsTestingPage(state: SettingsViewModel.State, model: SettingsViewModel
             }
         }
     }
+}
+
+/** A Testing row's value: the action in the accent, or what it waits for in grey once tapped. */
+@Composable
+private fun QueuedValue(queued: Boolean, play: Int, waiting: Int) {
+    Text(
+        stringResource(if (queued) waiting else play),
+        style = TTFont.body,
+        color = if (queued) TTColor.inkSecondary else TTColor.accent,
+        maxLines = 1,
+    )
 }
 
 /** A switch in its card with the chosen mode's line under it, cross-faded. */

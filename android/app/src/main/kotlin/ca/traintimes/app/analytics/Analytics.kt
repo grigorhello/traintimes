@@ -166,6 +166,28 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
         fun widgetOpened(widget: String, target: String, mode: String) =
             AnalyticsEvent("widget_opened", mapOf("widget" to widget, "target" to target, "mode" to mode))
 
+        /**
+         * The share button was tapped and Android's share sheet opens (TT-291, D160; TT-311). `riding`: a ride runs on the
+         * phone (no ride on Android until TT-314). No station, line or trip.
+         */
+        fun trainShareOpened(surface: String, riding: Boolean) =
+            AnalyticsEvent("train_share_opened", mapOf("surface" to surface, "riding" to riding))
+
+        /** The share sheet said the train went to an app (Android names the target it picked); never which app. */
+        fun trainShared(surface: String) = AnalyticsEvent("train_shared", mapOf("surface" to surface))
+
+        /** The first train strip showed on Schedule, once per install (TT-288, D159; TT-311). */
+        fun firstTrainStripShown() = AnalyticsEvent("first_train_strip_shown")
+
+        /** The strip's answer: `show_me` (the first tap only), `not_now`, `saved` (a train kept after it showed). */
+        fun firstTrainStripAnswered(answer: String) = AnalyticsEvent("first_train_strip_answered", mapOf("answer" to answer))
+
+        /** Schedule asked for the rating prompt at a good moment (TT-287, D153; Play's In-App Review on Android, TT-311). */
+        fun ratingPromptRequested(moment: String, daysUsed: Int, rides: Int) = AnalyticsEvent(
+            "rating_prompt_requested",
+            mapOf("moment" to moment, "days_used" to daysUsed, "rides" to rides),
+        )
+
         /** The placed widgets, when their counts change (`WidgetsPlacedCount`); Android has no Lock Screen sizes, so `lock` is 0. */
         fun widgetsPlaced(nextTrain: Int, departures: Int, myTrains: Int, route: Int, large: Int, twoRoutes: Int) = AnalyticsEvent(
             "widgets_placed",

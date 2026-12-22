@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,6 +88,7 @@ import ca.traintimes.app.route.StationPickerPanel
 import ca.traintimes.app.route.attachedShadow
 import ca.traintimes.app.tripdetails.TripDetailsSheet
 import ca.traintimes.app.tripdetails.TripDetailsViewModel
+import ca.traintimes.app.rating.RatingPromptWhileStill
 import ca.traintimes.app.welcome.LaunchMotion
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
 import ca.traintimes.app.welcome.animateOn
@@ -93,6 +98,7 @@ import ca.traintimes.shared.models.Line
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.models.TripKey
+import kotlinx.coroutines.delay
 import ca.traintimes.shared.rules.StationSuggestions.Field
 import kotlin.time.Instant
 
@@ -111,6 +117,8 @@ fun ScheduleScreen(
     tripDetails: ((TripKey, Route) -> TripDetailsViewModel)? = null,
     /** The cards' bells (TT-306); none drawn without them. Their capsule and sheet are drawn by the app's root. */
     bells: AlertBellModel? = null,
+    /** The first train strip (TT-311), one per app; none without it. */
+    firstTrain: FirstTrainStrip? = LocalFirstTrainStrip.current,
 ) {
     val state by model.state.collectAsState()
     val form by model.picker.collectAsState()
@@ -126,13 +134,37 @@ fun ScheduleScreen(
         TimeFormatter(TimeFormat.DEVICE, deviceUsesTwentyFourHour = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(false))
     }
 
+    // The first train strip (TT-288, D159): it waits for the cards on Today and the open's arrival to end, so it drops in
+    // after the timeline has settled; once in, a later arrival leaves it where it is.
+    val firstTrainState = firstTrain?.state?.collectAsState()?.value
+    val hasTrain = bells?.rules?.snapshot?.collectAsState()?.value?.rules?.isNotEmpty() ?: false
+    val stripReady = state.isToday && state.content == ScheduleViewModel.Content.Timeline &&
+        (firstTrainState?.scheduleReady == true || !state.isArriving)
+    LaunchedEffect(firstTrain, stripReady) { firstTrain?.setScheduleReady(stripReady) }
+    val showsStrip = firstTrain != null && firstTrainState != null && firstTrain.isShown(hasTrain, firstTrainState) && !picking
+    LaunchedEffect(showsStrip) { if (showsStrip) firstTrain.stripAppeared(hasTrain) }
+    // "Pick my train": back to Now, then the next train's bell pops once, 400 ms after the sheet starts to go. Silent.
+    var bellHints by remember { mutableStateOf(emptyMap<TripKey, Int>()) }
+    var picksSeen by remember { mutableIntStateOf(firstTrainState?.pickRequest ?: 0) }
+    LaunchedEffect(firstTrainState?.pickRequest) {
+        val picks = firstTrainState?.pickRequest ?: return@LaunchedEffect
+        if (picks == picksSeen) return@LaunchedEffect
+        picksSeen = picks
+        model.backToNow()
+        delay(FirstTrainStrip.HINT_DELAY_MS)
+        val next = model.state.value.nextDepartureId ?: return@LaunchedEffect
+        bellHints = bellHints + (next to (bellHints[next] ?: 0) + 1)
+    }
+
     // The Feedback button asks once Schedule is still: loaded, its arrival played, nothing over it (TT-228, D112).
     val feedback = LocalFeedback.current
     val capsule = bells?.state?.collectAsState()?.value?.capsule
-    FeedbackNudgeWhileStill(
-        still = state.content != ScheduleViewModel.Content.Loading && !state.isArriving && !picking &&
-            !state.noticesOpen && state.openedTrip == null && capsule == null,
-    )
+    val still = state.content != ScheduleViewModel.Content.Loading && !state.isArriving && !picking &&
+        !state.noticesOpen && state.openedTrip == null && capsule == null && firstTrainState?.introOpen != true
+    FeedbackNudgeWhileStill(still)
+    // The rating prompt asks after 2 s of the same stillness, at a good moment only (TT-287, D153).
+    val snapshot = bells?.rules?.snapshot
+    RatingPromptWhileStill(still) { state.ratingScreen(snapshot?.value) }
 
     // Android's back closes the picker first, with the X's Tap (D164 (f)).
     BackHandler(enabled = picking) {
@@ -175,7 +207,26 @@ fun ScheduleScreen(
             state.statusRow?.let { row ->
                 FreshnessLine(row, formatter, Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s2).graphicsLayer { alpha = strip })
             }
-            ScheduleBody(model, state, formatter, Modifier.weight(1f).padding(top = TTSpace.s3), bells = bells)
+            // The one-time strip slot (the iPhone's `RideStripSlot`): the first train strip, dropping in (TT-288).
+            val plays = LocalPlaysLaunchMotion.current
+            AnimatedVisibility(
+                visible = showsStrip,
+                enter = if (plays) {
+                    expandVertically(LaunchMotion.Spring(0.5, 0.86).spec<IntSize>(), expandFrom = Alignment.Top) +
+                        fadeIn(tween(200)) + scaleIn(LaunchMotion.Spring(0.5, 0.86).spec(), initialScale = 0.97f) +
+                        slideInVertically(LaunchMotion.Spring(0.5, 0.86).spec()) { -with(density) { 10.dp.roundToPx() } }
+                } else {
+                    fadeIn(tween(0))
+                },
+                exit = if (plays) shrinkVertically(tween(200), shrinkTowards = Alignment.Top) + fadeOut(tween(150)) else fadeOut(tween(0)),
+            ) {
+                FirstTrainStripCard(
+                    onShowMe = { firstTrain?.showMe() },
+                    onNotNow = { firstTrain?.notNow() },
+                    modifier = Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s3 - 2.dp),
+                )
+            }
+            ScheduleBody(model, state, formatter, Modifier.weight(1f).padding(top = TTSpace.s3), bells = bells, bellHint = { bellHints[it] ?: 0 })
         }
 
         // The picker: the veil from the card's bottom edge, and the list hanging under the card.
@@ -232,6 +283,8 @@ fun ScheduleScreen(
             onClose = model::closeNotices,
         )
     }
+
+    if (firstTrainState?.introOpen == true) FirstTrainSheet(firstTrain)
 
     val opened = state.openedTrip
     val route = state.route

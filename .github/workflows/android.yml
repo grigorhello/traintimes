@@ -11,7 +11,7 @@ on:
       - 'kmp/**'
       - 'design/handoff/**'
       - '.github/workflows/android.yml'
-      # The iPhone's files the Android tests read (TT-298): its colours, tokens and sample feeds.
+      # The iPhone's files the Android tests read (TT-298, TT-299): its strings script, colours, tokens and sample feeds.
       - 'scripts/make-android-strings.py'
       - 'Resources/Colors.xcassets/**'
       - 'Shared/DesignTokens.swift'
@@ -24,7 +24,7 @@ on:
       - 'kmp/**'
       - 'design/handoff/**'
       - '.github/workflows/android.yml'
-      # The iPhone's files the Android tests read (TT-298): its colours, tokens and sample feeds.
+      # The iPhone's files the Android tests read (TT-298, TT-299): its strings script, colours, tokens and sample feeds.
       - 'scripts/make-android-strings.py'
       - 'Resources/Colors.xcassets/**'
       - 'Shared/DesignTokens.swift'

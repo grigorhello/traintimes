@@ -318,6 +318,10 @@ class OnBoard(
             following = null
             this.engine = null
             this.isDemo = false
+            // A real ride that ran meanwhile is followed again.
+            val app = app ?: return
+            val ride = app.ride ?: return
+            if (app.state?.phase != RidePhase.ENDED) follow(app, isDemo = false, routeOf(ride))
         }
     }
 

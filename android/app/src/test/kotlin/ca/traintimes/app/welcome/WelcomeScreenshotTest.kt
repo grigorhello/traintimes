@@ -11,23 +11,25 @@ import ca.traintimes.app.design.TrainTimesTheme
 import ca.traintimes.app.support.EVENING
 import ca.traintimes.app.support.FakeHaptics
 import ca.traintimes.app.support.MORNING
-import ca.traintimes.app.ui.PlaceholderScreen
+import ca.traintimes.app.support.MainDispatcherRule
 import ca.traintimes.app.ui.ReferencePhone
 import ca.traintimes.app.ui.referencePhone
 import ca.traintimes.shared.models.AppClock
-import ca.traintimes.shared.models.GoNetwork
-import ca.traintimes.shared.models.Route
+import ca.traintimes.shared.rules.StationSuggestions.Field
 import org.junit.Rule
 import org.junit.Test
 
 /**
  * The first launch at rest, against the Route and stations canvas's boards 1 to 5 (TT-206) with TT-301's Android
- * choices: the welcome, step 1, step 2 before and after noon, a moment of Bloom, and the route on the placeholder
- * Schedule. Light and dark.
+ * choices: the welcome, step 1, step 2 before and after noon, a moment of Bloom, and the route form behind "Search
+ * stations" (TT-303). Light and dark.
  */
 class WelcomeScreenshotTest {
     @get:Rule
     val paparazzi = referencePhone()
+
+    @get:Rule
+    val main = MainDispatcherRule()
 
     @Test fun welcomeLight() = shoot(dark = false) { Flow(model()) }
     @Test fun welcomeDark() = shoot(dark = true) { Flow(model()) }
@@ -46,15 +48,14 @@ class WelcomeScreenshotTest {
     @Test fun bloomLight() = shoot(dark = false) { Bloom(0.8) }
     @Test fun bloomDark() = shoot(dark = true) { Bloom(0.8) }
 
-    @Test fun firstRouteLight() = shoot(dark = false) { PlaceholderScreen(route = oakvilleToUnion()) }
-    @Test fun firstRouteDark() = shoot(dark = true) { PlaceholderScreen(route = oakvilleToUnion()) }
+    // The route form behind "Search stations" (TT-303): from step 1, and from a name in step 2 with Union kept.
+    @Test fun searchLight() = shoot(dark = false) { Flow(model().apply { chooseYourLine(); searchStations() }) }
+    @Test fun searchDark() = shoot(dark = true) { Flow(model().apply { chooseYourLine(); searchStations() }) }
+
+    @Test fun searchFromStepTwoLight() = shoot(dark = false) { Flow(model().apply { pick("LW"); search(Field.FROM) }) }
+    @Test fun searchFromStepTwoDark() = shoot(dark = true) { Flow(model().apply { pick("LW"); search(Field.FROM) }) }
 
     private fun model(clock: AppClock = MORNING) = WelcomeViewModel(clock, FakeHaptics())
-
-    private fun oakvilleToUnion(): Route {
-        val line = GoNetwork.line("LW")!!
-        return Route(line.stations.first { it.id == "OA" }, GoNetwork.union, line.line)
-    }
 
     private fun shoot(dark: Boolean, content: @Composable () -> Unit) {
         if (dark) paparazzi.unsafeUpdateConfig(deviceConfig = ReferencePhone.dark)

@@ -24,26 +24,30 @@ fun lineColor(line: Line, towardWhite: Double = 0.0): Color =
     GoLineColor.rgb(line, towardWhite)?.let { Color(0xFF000000 or it.toLong()) } ?: TTColor.ink
 
 /**
- * A line's tile (the iPhone's `LineTile`, D49): the code in white on the line's colour, 32 dp with a 9 dp radius; in
- * dark a 1 dp white 16 % edge keeps the darker lines off the canvas.
+ * A line's tile (the iPhone's `LineTile`, D49): the code in white on the line's colour, 32 dp with a 9 dp radius (26 dp
+ * and 7 when `small`, the picker's Recent rows); in dark a 1 dp white 16 % edge keeps the darker lines off the canvas.
  */
 @Composable
-fun LineTile(line: Line, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(LineTileSize.radius)
+fun LineTile(line: Line, modifier: Modifier = Modifier, small: Boolean = false) {
+    val shape = RoundedCornerShape(if (small) LineTileSize.smallRadius else LineTileSize.radius)
     Box(
         modifier = modifier
-            .size(LineTileSize.size)
+            .size(if (small) LineTileSize.small else LineTileSize.size)
             .background(lineColor(line), shape)
             .then(if (LocalTTDark.current) Modifier.border(1.dp, Color.White.copy(alpha = 0.16f), shape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = line.id, style = TTFont.lineCode.copy(letterSpacing = 0.4.sp), color = Color.White, maxLines = 1)
+        val style = if (small) TTFont.lineCodeSmall.copy(letterSpacing = 0.3.sp) else TTFont.lineCode.copy(letterSpacing = 0.4.sp)
+        Text(text = line.id, style = style, color = Color.White, maxLines = 1)
     }
 }
 
 object LineTileSize {
     val size = 32.dp
     val radius = 9.dp
+    /** The picker's Recent rows (the iPhone's `PanelLineTile`, D54). */
+    val small = 26.dp
+    val smallRadius = 7.dp
 }
 
 /** A hairline across its width (the iPhone's `Divider`): one pixel of the hairline colour. */

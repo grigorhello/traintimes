@@ -17,8 +17,9 @@ app sends and what each property means.
   Android event carries `platform: android` and `channel` (`play` when Google Play installed it, else `sideload`) as super
   properties, with the same event names and properties as the iPhone's below; an iPhone event has no `platform`, so
   `platform is_not android` is the iPhone. So far Android sends `Application Installed`/`Opened`/`Backgrounded`, `$screen`
-  (`welcome`, `schedule`), `route_set` and `launch_splash_ended` (its `schedule_ready` is true until Android's Schedule
-  loads trains, TT-304). Only while on screen, as below: the activity's `onStart`/`onStop`.
+  (`welcome`, `schedule`, `route_form`, `line_notices`), `route_set` (also from the station picker, a Recent row and the
+  route form, TT-303), `route_swapped` (no `auto` until Nearest station first, TT-315), `day_changed` and
+  `launch_splash_ended` (its `schedule_ready` is true until Android's Schedule loads trains, TT-304). Only while on screen, as below: the activity's `onStart`/`onStop`.
 - Claude reads it through PostHog's MCP connector (`https://mcp.posthog.com/mcp`, TT-210), signed in as Grigor in
   claude.ai, so any project thread can query it: project **737150** ("Default project"), timezone UTC.
 

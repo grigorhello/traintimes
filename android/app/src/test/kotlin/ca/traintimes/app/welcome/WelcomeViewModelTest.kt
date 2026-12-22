@@ -4,13 +4,51 @@ import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.support.EVENING
 import ca.traintimes.app.support.FakeHaptics
 import ca.traintimes.app.support.MORNING
+import ca.traintimes.app.support.MainDispatcherRule
 import ca.traintimes.shared.models.GoNetwork
+import ca.traintimes.shared.rules.StationSuggestions.Field
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class WelcomeViewModelTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+
     private val haptics = FakeHaptics()
+
+    @Test
+    fun searchStationsOpensTheRouteFormAndBackReturns() {
+        val model = WelcomeViewModel(MORNING, haptics)
+        model.chooseYourLine()
+        model.searchStations()
+        assertEquals(WelcomeViewModel.Step.Search, model.step.value)
+        val form = model.routeForm.value!!
+        assertNull(form.state.value.from)
+        assertFalse(form.state.value.isPicking)
+        model.backFromSearch()
+        assertEquals(WelcomeViewModel.Step.Lines, model.step.value)
+        assertNull(model.routeForm.value)
+    }
+
+    @Test
+    fun aNameInStepTwoSearchesItsRowWithUnionKept() {
+        val model = WelcomeViewModel(MORNING, haptics)
+        model.chooseYourLine()
+        model.pick("LW")
+        // Before noon Union is the To station: a tap on From searches From.
+        model.search(Field.FROM)
+        val form = model.routeForm.value!!
+        assertEquals(GoNetwork.union, form.state.value.to)
+        assertNull(form.state.value.from)
+        assertTrue(form.state.value.isPicking)
+        assertEquals(Field.FROM, form.state.value.field)
+        model.backFromSearch()
+        assertEquals(WelcomeViewModel.Step.Station("LW", fromMap = false, unionIsFirst = false), model.step.value)
+    }
 
     @Test
     fun startsOnTheWelcomeAndWalksTheTwoSteps() {

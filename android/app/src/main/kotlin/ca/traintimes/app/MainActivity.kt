@@ -12,20 +12,39 @@ import androidx.lifecycle.ViewModelProvider
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.PostHogAnalytics
 import ca.traintimes.app.app.AppModel
+import ca.traintimes.app.app.ScheduleDependencies
 import ca.traintimes.app.app.TrainTimesApp
 import ca.traintimes.app.design.AndroidHaptics
 import ca.traintimes.app.design.LocalHaptics
 import ca.traintimes.app.design.TrainTimesTheme
+import ca.traintimes.app.route.RecentRoutes
 import ca.traintimes.app.route.RouteStore
+import ca.traintimes.app.schedule.DismissedNotices
+import ca.traintimes.app.schedule.ScheduleViewModel
 import ca.traintimes.app.welcome.LaunchPace
 import ca.traintimes.app.welcome.WelcomeViewModel
 import ca.traintimes.shared.models.SystemClock
+import ca.traintimes.shared.schedule.GoNetworkStations
 
 class MainActivity : ComponentActivity() {
     private val haptics by lazy { AndroidHaptics(this) }
     private val preferences by lazy { getSharedPreferences("traintimes", Context.MODE_PRIVATE) }
-    private val app: AppModel by viewModels { factory { AppModel(RouteStore(preferences), haptics) } }
-    private val welcome: WelcomeViewModel by viewModels { factory { WelcomeViewModel(SystemClock, haptics) } }
+    private val app: AppModel by viewModels { factory { AppModel(RouteStore(preferences), haptics, RecentRoutes(preferences)) } }
+    private val welcome: WelcomeViewModel by viewModels {
+        factory { WelcomeViewModel(SystemClock, haptics, GoNetworkStations, app.recents) }
+    }
+    private val schedule: ScheduleViewModel by viewModels {
+        factory {
+            ScheduleViewModel(
+                routes = app,
+                repository = ScheduleDependencies.app(applicationContext),
+                stations = GoNetworkStations,
+                dismissed = DismissedNotices(preferences),
+                clock = SystemClock,
+                haptics = haptics,
+            )
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -36,7 +55,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             TrainTimesTheme {
                 CompositionLocalProvider(LocalHaptics provides haptics) {
-                    TrainTimesApp(app = app, welcome = welcome, pace = pace, coldStart = coldStart)
+                    TrainTimesApp(app = app, welcome = welcome, schedule = schedule, pace = pace, coldStart = coldStart)
                 }
             }
         }
@@ -47,6 +66,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         haptics.shown(window.decorView)
         Analytics.sceneChanged(onScreen = true)
+        // Midnight may have passed while the app was away.
+        if (app.route.value != null) schedule.rollOverIfNeeded()
     }
 
     override fun onStop() {

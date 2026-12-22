@@ -6,26 +6,60 @@ import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.design.play
+import ca.traintimes.app.route.RecentRoutes
 import ca.traintimes.app.route.RouteStore
 import ca.traintimes.shared.models.Route
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** The route on screen and the ways the rider changes it (the iPhone's `ScheduleViewModel.show` and `swap`). */
+interface RouteShowing {
+    val route: StateFlow<Route?>
+    val recents: RecentRoutes
+
+    /** A route the rider picked: saved, put first in Recent and counted as `route_set`. */
+    fun show(route: Route)
+
+    /** The swap button: From and To trade places, saved and recorded as a pick is; Tap as the names land. */
+    fun swap()
+}
+
 /**
  * The app's root state (the iPhone's `RootView`): the saved route, and with none the first launch (TT-206, D94).
  * `coldStartRoute` is the route the launch opened with, which plays Bloom's fold over Schedule once.
  */
-class AppModel(private val store: RouteStore, private val haptics: HapticPlaying) : ViewModel() {
+class AppModel(
+    private val store: RouteStore,
+    private val haptics: HapticPlaying,
+    override val recents: RecentRoutes = RecentRoutes(null),
+) : ViewModel(), RouteShowing {
     private val _route = MutableStateFlow(store.load())
-    val route: StateFlow<Route?> = _route.asStateFlow()
+    override val route: StateFlow<Route?> = _route.asStateFlow()
 
-    /** The first route, picked on the welcome's step 2: saved, counted, and Rail joint as the first trains land (D100). */
+    /** The first route, picked on the welcome: saved, counted, and Rail joint as the first trains land (D100). */
     fun setFirstRoute(route: Route) {
         if (_route.value != null) return
-        store.save(route)
-        _route.value = route
+        set(route)
         Analytics.track(AnalyticsEvent.routeSet(route, isFirst = true))
         haptics.play(HapticMoment.FIRST_TRAINS)
+    }
+
+    override fun show(route: Route) {
+        Analytics.track(AnalyticsEvent.routeSet(route, isFirst = _route.value == null))
+        set(route)
+    }
+
+    override fun swap() {
+        val route = _route.value ?: return
+        haptics.play(HapticMoment.SWAP)
+        Analytics.track(AnalyticsEvent.routeSwapped())
+        set(Route(from = route.to, to = route.from, line = route.line))
+    }
+
+    private fun set(route: Route) {
+        store.save(route)
+        recents.record(route)
+        _route.value = route
     }
 }

@@ -27,6 +27,12 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
             },
         )
 
+        /** The swap button, on Schedule's route card and on the route form (no `auto` on Android yet: TT-315). */
+        fun routeSwapped(): AnalyticsEvent = AnalyticsEvent("route_swapped")
+
+        /** Another day picked on the day strip: `offset` days from today, -1 is yesterday (TT-160). */
+        fun dayChanged(offset: Int): AnalyticsEvent = AnalyticsEvent("day_changed", mapOf("offset" to offset))
+
         /** The Bloom splash lifts over Schedule on a cold start with a saved route (TT-227). */
         fun launchSplashEnded(scheduleReady: Boolean, full: Boolean) =
             AnalyticsEvent("launch_splash_ended", mapOf("schedule_ready" to scheduleReady, "full" to full))

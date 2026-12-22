@@ -20,10 +20,14 @@ app sends and what each property means.
   (`welcome`, `schedule`, `route_form`, `line_notices`), `route_set` (also from the station picker, a Recent row and the
   route form, TT-303), `route_swapped` (no `auto` until Nearest station first, TT-315), `day_changed`,
   `launch_splash_ended`, and from Schedule's timeline (TT-304, D167) `trip_opened` (`source` `schedule`), `train_departed`,
-  `boarding_shown` (`surface` `schedule`), `offline_shown`, `back_to_now` (`reopen`; `tab` once TT-306 brings the tab
-  bar) and `schedule_hitch` (`turned` always false until TT-315), and from Trip details (TT-305, D168) `$screen`
+  `boarding_shown` (`surface` `schedule`), `offline_shown`, `back_to_now` (`reopen`) and `schedule_hitch` (`turned` always false until TT-315), and from Trip details (TT-305, D168) `$screen`
   `trip_details`, `trip_stops_toggled`, `directions_opened` (`app` `default`, `asked` false: Android opens the default
-  maps app) and `boarding_shown` (`surface` `trip`). Only while on screen, as below: the activity's `onStart`/`onStop`.
+  maps app) and `boarding_shown` (`surface` `trip`), and from My trains (TT-306, D169) `$screen` `alerts`, `alert_saved`,
+  `alert_removed` (`bell`, `trip_details`: Android sends `trip_details` from Trip details however it opened),
+  `alert_shown_in_schedule`, `my_train_sheet_opened` (`form` `button` only), `notification_permission` (Android's dialog:
+  `allowed`, `denied`, or `unanswered` when Android will still ask; no iOS reply fields), `notifications_sheet_answered`,
+  `notification_opened` (`kind` `alert`, `action` `open`), `trip_opened` (`source` `alerts`, `notification`) and
+  `back_to_now` (`tab`). Only while on screen, as below: the activity's `onStart`/`onStop`.
 - Claude reads it through PostHog's MCP connector (`https://mcp.posthog.com/mcp`, TT-210), signed in as Grigor in
   claude.ai, so any project thread can query it: project **737150** ("Default project"), timezone UTC.
 

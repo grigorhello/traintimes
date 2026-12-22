@@ -23,7 +23,13 @@ interface RouteShowing {
 
     /** The swap button: From and To trade places, saved and recorded as a pick is; Tap as the names land. */
     fun swap()
+
+    /** A train's link (My trains' See trains, a notification): its route, saved and recorded, not counted as picked. */
+    fun follow(route: Route) = show(route)
 }
+
+/** The tabs (D164 (c)): Schedule and My trains; Settings comes with TT-307. */
+enum class Tab { SCHEDULE, ALERTS }
 
 /**
  * The app's root state (the iPhone's `RootView`): the saved route, and with none the first launch (TT-206, D94).
@@ -55,6 +61,17 @@ class AppModel(
         haptics.play(HapticMoment.SWAP)
         Analytics.track(AnalyticsEvent.routeSwapped())
         set(Route(from = route.to, to = route.from, line = route.line))
+    }
+
+    override fun follow(route: Route) {
+        if (route != _route.value) set(route)
+    }
+
+    private val _tab = MutableStateFlow(Tab.SCHEDULE)
+    val tab: StateFlow<Tab> = _tab.asStateFlow()
+
+    fun showTab(tab: Tab) {
+        _tab.value = tab
     }
 
     private fun set(route: Route) {

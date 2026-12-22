@@ -29,6 +29,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -54,6 +57,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import ca.traintimes.app.R
+import ca.traintimes.app.alerts.AlertBellModel
+import ca.traintimes.app.alerts.rememberCardBells
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.LocalTTDark
 import ca.traintimes.app.design.TTButton
@@ -78,14 +83,23 @@ import kotlin.math.ceil
  * glide; a frame that comes 250 ms late during the open's arrival or a scroll by hand is reported (TT-293, D156).
  */
 @Composable
-internal fun ScheduleBody(model: ScheduleViewModel, state: ScheduleViewModel.State, formatter: TimeFormatter, modifier: Modifier = Modifier) {
+internal fun ScheduleBody(
+    model: ScheduleViewModel,
+    state: ScheduleViewModel.State,
+    formatter: TimeFormatter,
+    modifier: Modifier = Modifier,
+    bells: AlertBellModel? = null,
+) {
     val scroll = rememberScrollState()
     val plays = LocalPlaysLaunchMotion.current
     val density = LocalDensity.current
     val latest by rememberUpdatedState(state)
 
+    // A scroll request is played once: back from the My trains tab the timeline keeps its place (TT-306).
+    var playedScroll by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(state.cues.scroll) {
-        if (state.cues.scroll == 0) return@LaunchedEffect
+        if (state.cues.scroll == 0 || state.cues.scroll == playedScroll) return@LaunchedEffect
+        playedScroll = state.cues.scroll
         // Two frames, so the new trains are laid out and the scroll knows its length.
         withFrameNanos {}
         withFrameNanos {}
@@ -100,11 +114,16 @@ internal fun ScheduleBody(model: ScheduleViewModel, state: ScheduleViewModel.Sta
             ScheduleViewModel.Content.Timeline -> Column(Modifier.fillMaxSize().verticalScroll(scroll).testTag("schedule.timeline")) {
                 val cards = remember(state, formatter) { state.cards(formatter) }
                 // Cards waiting for another day's trains take no taps and show nothing (D61).
+                // The bells (TT-306): none on a cancelled train.
+                val route = state.route
+                val trips = remember(state.departures) { state.departures.associate { it.id to it.trip } }
+                val bell = bells?.let { rememberCardBells(it, formatter) { trip -> "schedule.bell.${trip.key.tripId}" } }
                 ScheduleTimeline(
                     state = state,
                     cards = if (state.awaitsNewTrains) emptyList() else cards,
                     formatter = formatter,
                     onOpen = model::openTrip,
+                    bell = { card -> if (bell == null || route == null || card.isCancelled) null else trips[card.id]?.let { bell(it, route) } },
                 )
                 Spacer(Modifier.navigationBarsPadding().height(TTSpace.s5))
             }

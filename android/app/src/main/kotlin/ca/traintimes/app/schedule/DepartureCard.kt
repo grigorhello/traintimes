@@ -42,6 +42,8 @@ data class DepartureCard(
     val isDeparted: Boolean,
     /** Standing at the rider's station with its platform posted (D114): the pill filled and "Boarding". */
     val isBoarding: Boolean,
+    /** My trains' card only (TT-253, D129): when its train runs, "Tomorrow", in grey after the platform. */
+    val dayWord: String? = null,
 ) {
     /** "Departed" once the train has left, unless cancelled; "Boarding" at its platform; else its status. */
     val shownStatus: TripStatus

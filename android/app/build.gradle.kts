@@ -30,6 +30,8 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+        // Firebase (TT-306, D169): read from google-services.json when it is in the repo, else empty and push stays off.
+        firebaseConfig().forEach { (name, value) -> buildConfigField("String", name, "\"$value\"") }
     }
 
     buildFeatures {
@@ -74,6 +76,33 @@ fun postHogToken(): String = repo.file("Config/App.xcconfig").asFile.readLines()
     .firstOrNull { it.trim().startsWith("POSTHOG_PROJECT_TOKEN") }
     ?.substringAfter("=")?.trim().orEmpty()
 
+/**
+ * The Firebase project's values from `google-services.json` (Firebase's config file for this app, which holds no secret;
+ * Firebase's docs say it may be committed), for starting Firebase by hand (D169). Empty strings while it is missing.
+ */
+fun firebaseConfig(): Map<String, String> {
+    val names = listOf("FIREBASE_APP_ID", "FIREBASE_API_KEY", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID")
+    val empty = names.associateWith { "" }
+    val file = layout.projectDirectory.file("google-services.json").asFile
+    if (!file.exists()) return empty
+    @Suppress("UNCHECKED_CAST")
+    val json = groovy.json.JsonSlurper().parse(file) as Map<String, Any?>
+    val project = json["project_info"] as? Map<String, Any?> ?: return empty
+    @Suppress("UNCHECKED_CAST")
+    val client = (json["client"] as? List<Map<String, Any?>>).orEmpty().firstOrNull { entry ->
+        val info = entry["client_info"] as? Map<String, Any?>
+        (info?.get("android_client_info") as? Map<String, Any?>)?.get("package_name") == "ca.traintimes.app"
+    } ?: return empty
+    @Suppress("UNCHECKED_CAST")
+    val apiKey = (client["api_key"] as? List<Map<String, Any?>>)?.firstOrNull()?.get("current_key")
+    return mapOf(
+        "FIREBASE_APP_ID" to ((client["client_info"] as Map<String, Any?>)["mobilesdk_app_id"] ?: ""),
+        "FIREBASE_API_KEY" to (apiKey ?: ""),
+        "FIREBASE_PROJECT_ID" to (project["project_id"] ?: ""),
+        "FIREBASE_SENDER_ID" to (project["project_number"] ?: ""),
+    ).mapValues { it.value.toString() }
+}
+
 abstract class HandoffAssets : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
@@ -106,9 +135,12 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.lifecycle.viewmodel)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.posthog.android)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.serialization.json)

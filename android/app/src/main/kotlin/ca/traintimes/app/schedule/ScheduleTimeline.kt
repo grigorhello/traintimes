@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import ca.traintimes.app.R
+import ca.traintimes.app.alerts.BellFace
+import ca.traintimes.app.design.AlertBellButton
 import ca.traintimes.app.design.CascadeMotion
 import ca.traintimes.app.design.DeparturePlay
 import ca.traintimes.app.design.ExpressBolt
@@ -127,6 +129,8 @@ internal fun ScheduleTimeline(
     formatter: TimeFormatter,
     onOpen: (TripKey) -> Unit,
     modifier: Modifier = Modifier,
+    /** Each card's bell (TT-306); none drawn without it. */
+    bell: (DepartureCard) -> CardBell? = { null },
 ) {
     val layout = state.layout
     val cues = state.cues
@@ -281,6 +285,7 @@ internal fun ScheduleTimeline(
                 card = card,
                 pose = pose,
                 onOpen = { onOpen(card.id) },
+                bell = bell(card),
                 modifier = Modifier
                     .padding(start = CARD_X, end = TTSpace.s5)
                     .offset(y = place.top.dp)
@@ -396,7 +401,18 @@ private fun LabelText(text: String, y: Double, colour: Color) {
  * Trip details with a Tap and the card's 0.98 press (D147).
  */
 @Composable
-internal fun DepartureCardView(card: DepartureCard, pose: DeparturePlay.Card, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DepartureCardView(
+    card: DepartureCard,
+    pose: DeparturePlay.Card,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** The bell at the time row's end (TT-306): a button of its own over the card; null draws none. */
+    bell: CardBell? = null,
+    /** My trains' fourth row under a hairline (TT-253, D129): the days row; [footerAccessory] at its right, a button. */
+    footer: (@Composable () -> Unit)? = null,
+    footerAccessory: (@Composable () -> Unit)? = null,
+    tag: String = "schedule.card.${card.id.tripId}",
+) {
     val shape = RoundedCornerShape(TTRadius.lg)
     val dark = LocalTTDark.current
     val look = pose.look
@@ -405,7 +421,7 @@ internal fun DepartureCardView(card: DepartureCard, pose: DeparturePlay.Card, on
         feel = HapticMoment.PRESS,
         onClick = onOpen,
         pressScale = CARD_PRESS,
-        modifier = modifier.fillMaxWidth().height(CARD_HEIGHT).testTag("schedule.card.${card.id.tripId}"),
+        modifier = modifier.fillMaxWidth().height(if (footer == null) CARD_HEIGHT else CARD_HEIGHT + FOOTER_HEIGHT).testTag(tag),
     ) {
         Box(
             shadow
@@ -413,7 +429,7 @@ internal fun DepartureCardView(card: DepartureCard, pose: DeparturePlay.Card, on
                 .then(if (look > 0f) Modifier.background(TTColor.canvas.copy(alpha = look), shape).border(1.dp, TTColor.hairline.copy(alpha = look), shape) else Modifier),
             contentAlignment = Alignment.TopStart,
         ) {
-            Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 10.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(ROW_GAP)) {
+            Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 10.dp, bottom = if (footer == null) 14.dp else FOOTER_BOTTOM), verticalArrangement = Arrangement.spacedBy(ROW_GAP)) {
                 TimeRow(card, pose, Modifier.departedLook(look))
                 DetailRow(card, pose, Modifier.departedLook(look))
                 Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -429,10 +445,32 @@ internal fun DepartureCardView(card: DepartureCard, pose: DeparturePlay.Card, on
                         )
                     }
                 }
+                if (footer != null) {
+                    Column(Modifier.padding(top = FOOTER_TOP), verticalArrangement = Arrangement.spacedBy(FOOTER_GAP)) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(TTColor.hairline))
+                        Box(Modifier.fillMaxWidth().height(FOOTER_ROW), contentAlignment = Alignment.CenterStart) { footer() }
+                    }
+                }
+            }
+            bell?.let {
+                AlertBellButton(
+                    face = it.face,
+                    label = it.label,
+                    onClick = it.onTap,
+                    shakes = it.shakes,
+                    tag = it.tag,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = BELL_TOP).departedLook(look),
+                )
+            }
+            footerAccessory?.let {
+                Box(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = FOOTER_BOTTOM)) { it() }
             }
         }
     }
 }
+
+/** A card's bell (TT-306): its face from the bells' model, the shakes of a refusal, and the tap. */
+data class CardBell(val face: BellFace, val label: String, val shakes: Int, val tag: String, val onTap: () -> Unit)
 
 @Composable
 private fun timeInk(card: DepartureCard): Color = when {
@@ -467,7 +505,8 @@ private fun TimeRow(card: DepartureCard, pose: DeparturePlay.Card, modifier: Mod
         }
         if (!card.isCancelled && card.isExpress) ExpressBolt(isExpress = true, modifier = Modifier.padding(start = TTSpace.s2))
         Spacer(Modifier.weight(1f))
-        // The bell's room: its 48 dp target less the trailing padding it bleeds into, and the 8 dp gap (TT-306 adds it).
+        // The bell's room: its 48 dp target less the trailing padding it bleeds into, and the 8 dp gap; the bell is drawn
+        // over the card as a button of its own (TT-306).
         Spacer(Modifier.width(BELL_ROOM))
     }
 }
@@ -487,6 +526,9 @@ private fun DetailRow(card: DepartureCard, pose: DeparturePlay.Card, modifier: M
                     Text("·", style = TTFont.subhead, color = TTColor.inkTertiary, modifier = Modifier.padding(horizontal = TTSpace.s2))
                     Text(relative, style = TTFont.subhead.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"), color = TTColor.ink, maxLines = 1)
                 }
+            } ?: card.dayWord?.let { day ->
+                Text("·", style = TTFont.subhead, color = TTColor.inkTertiary, modifier = Modifier.padding(horizontal = TTSpace.s2))
+                Text(day, style = TTFont.subhead, color = TTColor.inkSecondary, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))
         }
@@ -539,6 +581,13 @@ private val LABEL_HEIGHT = 24.dp
 private val CARD_HEIGHT = 118.dp
 private val ROW_GAP = 4.dp
 private val BELL_ROOM = 48.dp - 10.dp + TTSpace.s2
+/** The bell's 48 dp target centred on the 38 dp time row, which starts 14 dp down. */
+private val BELL_TOP = 14.dp + 19.dp - 24.dp
+private val FOOTER_TOP = 6.dp
+private val FOOTER_GAP = 8.dp
+private val FOOTER_ROW = 32.dp
+private val FOOTER_BOTTOM = 10.dp
+private val FOOTER_HEIGHT = ROW_GAP + FOOTER_TOP + 1.dp + FOOTER_GAP + FOOTER_ROW - (14.dp - FOOTER_BOTTOM)
 private const val CARD_PRESS = 0.98f
 private const val GLINT_PERIOD_MS = 1600
 private const val GLINT_TRAVEL_MS = 900

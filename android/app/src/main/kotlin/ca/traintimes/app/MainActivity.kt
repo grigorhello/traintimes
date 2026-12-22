@@ -13,6 +13,7 @@ import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.PostHogAnalytics
 import ca.traintimes.app.app.AppModel
 import ca.traintimes.app.app.ScheduleDependencies
+import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.app.TrainTimesApp
 import ca.traintimes.app.design.AndroidHaptics
 import ca.traintimes.app.design.LocalHaptics
@@ -33,15 +34,20 @@ class MainActivity : ComponentActivity() {
     private val welcome: WelcomeViewModel by viewModels {
         factory { WelcomeViewModel(SystemClock, haptics, GoNetworkStations, app.recents) }
     }
+    /** A cold start with a saved route opens Schedule under the launch splash: its arrival plays from the lift. */
+    private var opensUnderSplash = false
     private val schedule: ScheduleViewModel by viewModels {
         factory {
+            val data = ScheduleDependencies.app(applicationContext, TestingSettings(preferences))
             ScheduleViewModel(
                 routes = app,
-                repository = ScheduleDependencies.app(applicationContext),
+                repository = data.repository,
                 stations = GoNetworkStations,
                 dismissed = DismissedNotices(preferences),
-                clock = SystemClock,
+                clock = data.clock,
                 haptics = haptics,
+                playsArrival = true,
+                splashCovers = opensUnderSplash,
             )
         }
     }
@@ -52,6 +58,7 @@ class MainActivity : ComponentActivity() {
         if (Analytics.tracker == null) PostHogAnalytics.start(this)?.let(Analytics::start)
         val pace = LaunchPace(preferences)
         val coldStart = savedInstanceState == null
+        opensUnderSplash = coldStart && app.route.value != null
         setContent {
             TrainTimesTheme {
                 CompositionLocalProvider(LocalHaptics provides haptics) {
@@ -66,11 +73,15 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         haptics.shown(window.decorView)
         Analytics.sceneChanged(onScreen = true)
-        // Midnight may have passed while the app was away.
+        // Midnight may have passed while the app was away; then Schedule's arrival, its clock and live status (TT-304).
         if (app.route.value != null) schedule.rollOverIfNeeded()
+        schedule.cameToForeground()
+        schedule.startLive()
     }
 
     override fun onStop() {
+        schedule.stopLive()
+        schedule.wentToBackground()
         haptics.hidden()
         Analytics.sceneChanged(onScreen = false)
         super.onStop()

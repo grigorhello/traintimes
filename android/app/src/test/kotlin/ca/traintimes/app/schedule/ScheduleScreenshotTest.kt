@@ -13,7 +13,7 @@ import ca.traintimes.app.design.TrainTimesTheme
 import ca.traintimes.app.route.RecentRoutes
 import ca.traintimes.app.route.RouteStore
 import ca.traintimes.app.support.FakeHaptics
-import ca.traintimes.app.support.FakeScheduleRepository
+import ca.traintimes.app.support.ScheduleFixtures
 import ca.traintimes.app.support.MORNING
 import ca.traintimes.app.support.MainDispatcherRule
 import ca.traintimes.app.support.station
@@ -23,10 +23,12 @@ import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.models.GoNetwork
+import ca.traintimes.shared.models.Line
 import ca.traintimes.shared.models.LineNotice
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.rules.StationSuggestions.Field
 import ca.traintimes.shared.schedule.GoNetworkStations
+import ca.traintimes.shared.schedule.ScheduleRepository
 import kotlin.time.Duration.Companion.minutes
 import org.junit.Rule
 import org.junit.Test
@@ -34,7 +36,8 @@ import org.junit.Test
 /**
  * Schedule's header at rest (TT-303) against the Schedule and Route and stations canvases with TT-301's Android
  * choices: the route on Today, the Notice chip, another day, the picker on To (Recent, Your stations, the line's
- * stations) and with a search typed, and the line notices sheet. Light and dark. The timeline under it is TT-304.
+ * stations) and with a search typed, and the line notices sheet. Light and dark. The timeline under it (TT-304) shows
+ * the canvas's trains on scheduled times.
  */
 class ScheduleScreenshotTest {
     @get:Rule
@@ -69,7 +72,11 @@ class ScheduleScreenshotTest {
         }
         val app = AppModel(RouteStore(null), FakeHaptics(), recents)
         app.setFirstRoute(Route(station("OA"), GoNetwork.union, lakeshoreWest))
-        return ScheduleViewModel(app, FakeScheduleRepository(notices = notices), GoNetworkStations, DismissedNotices(null), MORNING, FakeHaptics())
+        // The canvas's trains (the fixture's timetable runs on every day but Sunday), with these notices.
+        val repository = object : ScheduleRepository by ScheduleFixtures.repository() {
+            override suspend fun lineNotices(line: Line) = notices
+        }
+        return ScheduleViewModel(app, repository, GoNetworkStations, DismissedNotices(null), MORNING, FakeHaptics())
     }
 
     @Test fun todayLight() = shoot(dark = false) { Screen(model()) }

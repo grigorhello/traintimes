@@ -48,7 +48,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
@@ -85,7 +84,7 @@ import ca.traintimes.shared.rules.StationSuggestions.Field
 import kotlin.time.Instant
 
 /**
- * Schedule (the iPhone's `ScheduleView`, TT-156, D49): its header (TT-303) over the timeline's place (TT-304). The
+ * Schedule (the iPhone's `ScheduleView`, TT-156, D49): its header (TT-303) over the timeline (TT-304). The
  * header is the line row (tile, name, the amber Notice chip), the route card (a name opens the picker on it, the arrows
  * swap) and the day strip. While a station is picked the list hangs under the card as one surface with it, over a flat
  * veil (D164 (b)) that a tap, the X, a swipe down on the list or Android's back cancels.
@@ -100,6 +99,11 @@ fun ScheduleScreen(model: ScheduleViewModel, modifier: Modifier = Modifier, now:
     val density = LocalDensity.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var cardBottom by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    // Every time on Schedule from the one formatter, in the phone's 12 or 24-hour setting (D17).
+    val formatter = remember(context) {
+        TimeFormatter(TimeFormat.DEVICE, deviceUsesTwentyFourHour = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(false))
+    }
 
     // Android's back closes the picker first, with the X's Tap (D164 (f)).
     BackHandler(enabled = picking) {
@@ -139,16 +143,10 @@ fun ScheduleScreen(model: ScheduleViewModel, modifier: Modifier = Modifier, now:
                 onTap = model::dayTapped,
                 modifier = Modifier.padding(top = TTSpace.s3 - 4.dp).graphicsLayer { alpha = strip },
             )
-            // The timeline's place until TT-304.
-            Box(Modifier.weight(1f).fillMaxWidth().padding(TTSpace.s6), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.placeholder_line),
-                    style = TTFont.body,
-                    color = TTColor.inkSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag("schedule.timeline"),
-                )
+            state.statusRow?.let { row ->
+                FreshnessLine(row, formatter, Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s2).graphicsLayer { alpha = strip })
             }
+            ScheduleBody(model, state, formatter, Modifier.weight(1f).padding(top = TTSpace.s3))
         }
 
         // The picker: the veil from the card's bottom edge, and the list hanging under the card.
@@ -197,10 +195,6 @@ fun ScheduleScreen(model: ScheduleViewModel, modifier: Modifier = Modifier, now:
     }
 
     if (state.noticesOpen) {
-        val context = LocalContext.current
-        val formatter = remember(context) {
-            TimeFormatter(TimeFormat.DEVICE, deviceUsesTwentyFourHour = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(false))
-        }
         LineNoticeSheet(
             notices = state.shownNotices,
             now = now(),

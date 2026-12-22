@@ -100,6 +100,8 @@ class ScheduleViewModel(
         val isArriving: Boolean = false,
         /** The card last tapped, for Trip details (TT-305). */
         val openedTrip: TripKey? = null,
+        /** The route of a ride opened over Schedule (TT-314), which may not be the route Schedule shows; else Schedule's. */
+        val openedRoute: Route? = null,
     ) {
         val isToday: Boolean get() = selectedDay == today
         val isPastDay: Boolean get() = selectedDay < today
@@ -721,6 +723,9 @@ class ScheduleViewModel(
         resolve()
     }
 
+    /** The launch splash still covers Schedule (the ride waits for it to lift before opening by itself, D130). */
+    val isUnderSplash: Boolean get() = splashCovers
+
     /** The launch splash covers Schedule, or has lifted: held trains cascade in, Now plays and the arrival starts to rest. */
     fun setSplashCovers(covers: Boolean) {
         val lifted = splashCovers && !covers
@@ -743,7 +748,17 @@ class ScheduleViewModel(
     fun openTrip(id: TripKey) {
         Analytics.track(AnalyticsEvent.tripOpened(source = "schedule", isToday = _state.value.isToday))
         Analytics.screen(AnalyticsScreen.TRIP_DETAILS)
-        _state.update { it.copy(openedTrip = id) }
+        _state.update { it.copy(openedTrip = id, openedRoute = null) }
+    }
+
+    /**
+     * The ride opens over Schedule (TT-314): the ride strip's tap, the ride's card, Settings' Demo ride or by itself on an
+     * arrival; Trip details in ride mode on the ride's own [route], whatever route Schedule shows. `trip_opened` is the
+     * caller's.
+     */
+    fun openRide(id: TripKey, route: Route) {
+        Analytics.screen(AnalyticsScreen.TRIP_DETAILS)
+        _state.update { it.copy(openedTrip = id, openedRoute = route) }
     }
 
     /**
@@ -759,6 +774,7 @@ class ScheduleViewModel(
                 route = route,
                 selectedDay = shown,
                 openedTrip = open ?: it.openedTrip,
+                openedRoute = if (open != null) null else it.openedRoute,
                 notices = if (route == it.route) it.notices else emptyList(),
             )
         }
@@ -775,7 +791,7 @@ class ScheduleViewModel(
     fun closeTrip() {
         if (_state.value.openedTrip == null) return
         Analytics.screen(AnalyticsScreen.SCHEDULE)
-        _state.update { it.copy(openedTrip = null) }
+        _state.update { it.copy(openedTrip = null, openedRoute = null) }
     }
 
     /**

@@ -1,5 +1,7 @@
 package ca.traintimes.app.tripdetails
 
+import ca.traintimes.app.ride.OnBoard
+import ca.traintimes.shared.models.plusSeconds
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.alerts.AlertBellModel
@@ -50,7 +52,7 @@ fun interface MapsOpening {
  * Trip details (the iPhone's `TripDetailsViewModel`, TT-274, D142): one train's top card, fact lines and stops, its
  * status resolved by the shared rules at the sheet's clock. It lives as long as its sheet: [run] loads it and keeps it
  * current while the sheet shows (live status every 30 s, the countdown each second while it counts), and stops with it.
- * My trains (TT-306) and Share (TT-311) are here; "I'm on board" comes with TT-314.
+ * My trains (TT-306), Share (TT-311) and "I'm on board" with ride mode (TT-314) are here.
  */
 class TripDetailsViewModel(
     val key: TripKey,
@@ -66,6 +68,8 @@ class TripDetailsViewModel(
     private val alertId: String? = null,
     /** The header's share button (TT-311): Android's share sheet; none without it. */
     private val sharing: TrainSharing? = null,
+    /** The ride (TT-314): "I'm on board" and ride mode; none without it. */
+    val onBoard: OnBoard? = null,
 ) {
     data class State(
         val key: TripKey,
@@ -82,6 +86,8 @@ class TripDetailsViewModel(
         val nextDepartureId: TripKey? = null,
         /** The My train sheet is up (D142). */
         val myTrainOpen: Boolean = false,
+        /** The first ride's location sheet is up (D60, TT-314). */
+        val rideIntroOpen: Boolean = false,
     ) {
         /** The train's own service day is today (3 AM to 3 AM). */
         val isToday: Boolean get() = key.serviceDay == ServiceDay.containing(now)
@@ -325,6 +331,48 @@ class TripDetailsViewModel(
         closeMyTrain()
     }
 
+    // The ride (TT-171, D60, D63; TT-314)
+
+    /**
+     * "I'm on board" shows (the iPhone's `showsOnBoardButton`): a ride can start, this train is not the one ridden, and
+     * today's train runs from 20 min before it leaves until it reaches your stop.
+     */
+    fun showsOnBoard(state: State, riding: TripKey?): Boolean {
+        val onBoard = onBoard ?: return false
+        if (!onBoard.canStart || riding == key || !state.isToday) return false
+        val departure = state.departure ?: return false
+        if (!departure.isUsable) return false
+        val arrival = departure.expectedArrival ?: departure.trip.scheduledArrival
+        return state.now >= departure.departureTime.plusSeconds(-BOARDING_LEAD_SECONDS) && state.now < arrival
+    }
+
+    /** "I'm on board": the first time Android will ask for location, the app's sheet first; else Rail joint and the ride. */
+    fun onBoardTapped() {
+        val onBoard = onBoard ?: return
+        if (onBoard.asksForLocation) {
+            _state.value = _state.value.copy(rideIntroOpen = true)
+            return
+        }
+        haptics.play(HapticMoment.ON_BOARD)
+        onBoard.launchStart(key, route)
+    }
+
+    /** The location sheet's Allow location: the ride starts and Android asks; Rail joint once it runs. */
+    fun rideIntroAllowed() {
+        _state.value = _state.value.copy(rideIntroOpen = false)
+        onBoard?.launchStart(key, route) { started -> if (started) haptics.play(HapticMoment.ON_BOARD) }
+    }
+
+    /** Not now, or the sheet swiped away: no ride. */
+    fun rideIntroClosed() {
+        _state.value = _state.value.copy(rideIntroOpen = false)
+    }
+
+    /** End ride or Done (their Tap played): the ride ends and the sheet closes itself. */
+    fun endRide() {
+        onBoard?.end()
+    }
+
     /** The page shows its share button while the train can be shared. */
     val sharesTrains: Boolean get() = sharing != null
 
@@ -358,6 +406,9 @@ class TripDetailsViewModel(
         /** Live status again every 30 s while the sheet shows (the iPhone's `foregroundRefreshSeconds`). */
         const val REFRESH_MS = 30_000L
         const val TICK_MS = 1_000L
+
+        /** "I'm on board" shows from this long before the train leaves (the iPhone's `boardingLead`). */
+        const val BOARDING_LEAD_SECONDS = 20 * 60.0
     }
 }
 

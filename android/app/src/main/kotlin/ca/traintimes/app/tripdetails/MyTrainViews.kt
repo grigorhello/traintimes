@@ -240,3 +240,45 @@ private fun DayCircle(day: Int, isOn: Boolean, isOff: Boolean, onTap: () -> Unit
         }
     }
 }
+
+/**
+ * The foot while "I'm on board" shows (the iPhone's `MyTrainBell` beside the on board button, D142): "I'm on board" on
+ * the 56 dp accent capsule (its model plays Rail joint), and My trains as a 56 dp round bell, outlined to add, filled once
+ * saved (`trip.myTrains`, the same value as the wide button).
+ */
+@Composable
+fun OnBoardRow(
+    myTrain: TripDetailsViewModel.MyTrainControl?,
+    onBoard: () -> Unit,
+    onAdd: () -> Unit,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TTSpace.s3), verticalAlignment = Alignment.CenterVertically) {
+        TTButton(feel = null, onClick = onBoard, modifier = Modifier.weight(1f).height(56.dp).testTag("trip.onboard")) { pressed ->
+            Box(Modifier.background(if (pressed) TTColor.accentPressed else TTColor.accent, CircleShape), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.onboard_button), style = TTFont.headline.copy(letterSpacing = (-0.4).sp), color = TTColor.onAccent)
+            }
+        }
+        if (myTrain != null) {
+            val saved = myTrain is TripDetailsViewModel.MyTrainControl.Saved
+            val label = stringResource(if (saved) R.string.trip_my_trains_in else R.string.trip_my_trains_add)
+            TTButton(
+                // Adding plays the bell's own feels; the saved bell taps and opens the sheet.
+                feel = if (saved) HapticMoment.PRESS else null,
+                onClick = if (saved) onOpen else onAdd,
+                modifier = Modifier
+                    .size(56.dp)
+                    .testTag("trip.myTrains")
+                    .semantics {
+                        contentDescription = label
+                        stateDescription = if (saved) "saved" else "add"
+                    },
+            ) {
+                Box(Modifier.background(TTColor.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) {
+                    BellGlyph(if (saved) TTColor.accent else TTColor.ink, filled = saved, weight = 2f, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}

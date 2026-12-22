@@ -4,13 +4,17 @@
 <resources>
     <!-- The iPhone's "Turn on in iOS Settings": Android opens the app's own notification settings (D164 (h), TT-306). -->
     <string name="android_notifications_turn_on">Turn on in Settings</string>
-    <!-- The notification channels (D164 (i)): alerts (TT-306), the departure card and its time to board (TT-310); Your stop is next comes with the ride (TT-314). -->
+    <!-- The notification channels (D164 (i)): alerts (TT-306), the departure card and its time to board (TT-310), Your stop is next (TT-314); the ride's card shares the Live card's. -->
     <string name="android_channel_train_changes">Train changes</string>
     <string name="android_channel_train_changes_description">When a train in My trains is late, cancelled or changes</string>
     <string name="android_channel_live_card">Live card</string>
     <string name="android_channel_live_card_description">The countdown to a train in My trains, from 30 minutes before</string>
     <string name="android_channel_time_to_board">Time to board</string>
     <string name="android_channel_time_to_board_description">When a train in My trains starts boarding</string>
+    <string name="android_channel_your_stop">Your stop is next</string>
+    <string name="android_channel_your_stop_description">A minute before your stop, while a ride runs</string>
+    <!-- Settings › Testing (TT-314): plays the demo ride, Union to Clarkson at six times the speed, and opens it. -->
+    <string name="android_settings_demo_ride">Demo ride</string>
     <!-- The departure card's words where Android spells out what the iPhone draws (D164 (j), (p); TT-310). -->
     <string name="android_card_platform">Platform %s</string>
     <string name="android_card_platform_pending">Platform –</string>

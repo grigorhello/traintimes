@@ -21,6 +21,12 @@ import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.app.TrainTimesApp
 import ca.traintimes.app.design.AndroidHaptics
 import ca.traintimes.app.design.LocalHaptics
+import ca.traintimes.app.design.HapticMoment
+import ca.traintimes.app.design.play
+import ca.traintimes.app.ride.LocalOnBoard
+import ca.traintimes.app.ride.RideNotifications
+import ca.traintimes.shared.onboard.RideStartSource
+import kotlinx.coroutines.delay
 import ca.traintimes.app.design.TrainTimesTheme
 import ca.traintimes.app.feedback.FeedbackAccess
 import ca.traintimes.app.feedback.FeedbackContext
@@ -129,6 +135,7 @@ class MainActivity : ComponentActivity() {
                 demoCard = { DemoCard.play(process.cards) { Instant.fromEpochMilliseconds(System.currentTimeMillis()) } },
                 firstTrain = firstTrain,
                 rating = rating,
+                demoRide = { process.onBoard.launchDemo() },
             )
         }
     }
@@ -138,11 +145,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (Analytics.tracker == null) PostHogAnalytics.start(this)?.let(Analytics::start)
         process.permissions.attach(this)
+        process.rideLocation.attach(this)
+        process.onBoard.haptics = haptics
         val pace = LaunchPace(preferences)
         // A notification's, the departure card's, a widget's or a shared train's tap opens its train or route at once: no
         // splash over it.
         val coldStart = savedInstanceState == null && NotificationLink.of(intent) == null && widgetLink(intent) == null &&
-            cardLink(intent) == null && sharedLink(intent) == null
+            cardLink(intent) == null && sharedLink(intent) == null && !isRideLink(intent)
         opensUnderSplash = coldStart && app.route.value != null
         setContent {
             TrainTimesTheme {
@@ -150,6 +159,7 @@ class MainActivity : ComponentActivity() {
                     LocalHaptics provides haptics,
                     LocalFirstTrainStrip provides firstTrain,
                     LocalRatingPrompt provides ratingAccess,
+                    LocalOnBoard provides process.onBoard,
                 ) {
                     TrainTimesApp(
                         app = app,
@@ -163,6 +173,7 @@ class MainActivity : ComponentActivity() {
                                 bells = alerts.bells.sibling(),
                                 alertId = alertId,
                                 sharing = AndroidShareSheet(this),
+                                onBoard = process.onBoard,
                             )
                         },
                         alerts = alerts,
@@ -180,6 +191,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (savedInstanceState == null) openLink(intent)
+        // The ride saved on device runs on (TT-314); Settings' Demo ride opens over Schedule by itself.
+        lifecycleScope.launch { process.onBoard.restore() }
+        lifecycleScope.launch {
+            process.onBoard.openRequest.drop(1).collect {
+                val active = process.onBoard.active.value ?: return@collect
+                app.showTab(Tab.SCHEDULE)
+                process.onBoard.willOpenByItself()
+                schedule.openRide(active.key, active.route)
+            }
+        }
         // The widget file follows the open route and the alerts (TT-309): a change writes it again.
         lifecycleScope.launch { app.route.drop(1).collect { process.widgetFile.update() } }
         lifecycleScope.launch {
@@ -206,6 +227,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLink(intent: Intent?) {
+        openRideLink(intent)
         openNotification(intent)
         openWidget(intent)
         openCard(intent)
@@ -251,6 +273,45 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The ride's card (TT-314): its tap. */
+    private fun isRideLink(intent: Intent?): Boolean = intent?.action == RideNotifications.ACTION_RIDE
+
+    /** The ride's card tapped: the ride opens over Schedule (`trip_opened`, source `ride`). */
+    private fun openRideLink(intent: Intent?) {
+        if (!isRideLink(intent)) return
+        intent?.action = null
+        lifecycleScope.launch {
+            process.onBoard.restore()
+            val active = process.onBoard.active.value ?: return@launch
+            app.showTab(Tab.SCHEDULE)
+            Analytics.track(AnalyticsEvent.tripOpened(source = "ride", isToday = true))
+            schedule.openRide(active.key, active.route)
+        }
+    }
+
+    /**
+     * The ride opens by itself on every arrival (the iPhone's `RootView.openRideOnArrival()`, TT-256, D130): a 300 ms
+     * beat after the splash lifts, with Schedule in front and nothing over it, counted in `ride_ended`'s `auto_opens`.
+     */
+    private var opensRide: Job? = null
+
+    private fun openRideOnArrival() {
+        opensRide?.cancel()
+        opensRide = lifecycleScope.launch {
+            process.onBoard.restore()
+            delay(RIDE_OPEN_BEAT_MS)
+            var waited = 0L
+            while (schedule.isUnderSplash && waited < RIDE_OPEN_WAIT_MS) {
+                delay(100)
+                waited += 100
+            }
+            val active = process.onBoard.active.value ?: return@launch
+            if (app.tab.value != Tab.SCHEDULE || schedule.state.value.openedTrip != null) return@launch
+            process.onBoard.willOpenByItself()
+            schedule.openRide(active.key, active.route)
+        }
+    }
+
     /** The departure card's tap or its Yes, with the card's train. */
     private fun cardLink(intent: Intent?): String? = when (intent?.action) {
         LiveCardNotifications.ACTION_OPEN, LiveCardNotifications.ACTION_YES -> intent.getStringExtra(LiveCardNotifications.EXTRA_KEY)
@@ -259,7 +320,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * The departure card (TT-310): a tap opens its train's Trip details over Schedule (`trip_opened`, `source`
-     * `departure`); Yes answers "On board?" and opens the train too, where the iPhone opens the ride (TT-314, #373).
+     * `departure`); Yes answers "On board?" and starts the ride (source `departure`), which opens over Schedule (TT-314).
      */
     private fun openCard(intent: Intent?) {
         val id = cardLink(intent) ?: return
@@ -271,8 +332,19 @@ class MainActivity : ComponentActivity() {
         val route = routeOf(key.originId, key.destinationId) ?: return
         val today = ServiceDay.containing(data.clock.now())
         Analytics.track(AnalyticsEvent.tripOpened(source = "departure", isToday = trip.serviceDay == today))
-        Analytics.screen(AnalyticsScreen.TRIP_DETAILS)
-        schedule.land(route, trip.serviceDay, open = trip)
+        if (!yes) {
+            Analytics.screen(AnalyticsScreen.TRIP_DETAILS)
+            return schedule.land(route, trip.serviceDay, open = trip)
+        }
+        process.onBoard.launchStart(trip, route, RideStartSource.DEPARTURE) { started ->
+            if (started) {
+                haptics.play(HapticMoment.ON_BOARD)
+                schedule.openRide(trip, route)
+            } else {
+                Analytics.screen(AnalyticsScreen.TRIP_DETAILS)
+                schedule.land(route, trip.serviceDay, open = trip)
+            }
+        }
     }
 
     /**
@@ -374,6 +446,10 @@ class MainActivity : ComponentActivity() {
         alerts.cameToForeground()
         nudge.cameToForeground()
         rating.opened()
+        process.onBoard.sceneChanged(onScreen = true)
+        // A late ride's money back strip is due from the next arrival (D155); a running ride opens by itself (D130).
+        process.lateRides.arrived()
+        if (!isRideLink(intent)) openRideOnArrival()
         // A widget placed or edited meanwhile gets its routes, and `widgets_placed` its counts (TT-309).
         process.widgetFile.update()
         WidgetsPlacedCount(preferences).report(PlacedWidgets.all(this, WidgetConfigs(preferences)))
@@ -386,11 +462,17 @@ class MainActivity : ComponentActivity() {
         schedule.wentToBackground()
         nudge.wentToBackground()
         rating.wentToBackground()
+        opensRide?.cancel()
+        process.onBoard.sceneChanged(onScreen = false)
         haptics.hidden()
         Analytics.sceneChanged(onScreen = false)
         super.onStop()
     }
 }
+
+/** The ride opens by itself this long after the arrival, and waits at most this long for the splash (D130). */
+private const val RIDE_OPEN_BEAT_MS = 300L
+private const val RIDE_OPEN_WAIT_MS = 3_000L
 
 /** My trains holds a train the server keeps: On, saved with notifications off, or waiting for review. */
 private val KEEPS_A_TRAIN = setOf(AlertRuleState.ON, AlertRuleState.NOTIFICATIONS_OFF, AlertRuleState.REVIEW_NEEDED)

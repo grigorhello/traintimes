@@ -55,13 +55,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -76,35 +76,41 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import ca.traintimes.app.R
+import ca.traintimes.app.analytics.Analytics
+import ca.traintimes.app.analytics.AnalyticsScreen
 import ca.traintimes.app.design.AppSymbol
+import ca.traintimes.app.design.Hairline
 import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.design.HapticMoment
-import ca.traintimes.app.design.Hairline
 import ca.traintimes.app.design.LineTile
 import ca.traintimes.app.design.LineTileSize
 import ca.traintimes.app.design.LocalHaptics
 import ca.traintimes.app.design.LocalTTDark
 import ca.traintimes.app.design.PrimaryButton
 import ca.traintimes.app.design.RouteCard
+import ca.traintimes.app.design.RouteStop
 import ca.traintimes.app.design.TTButton
 import ca.traintimes.app.design.TTColor
 import ca.traintimes.app.design.TTFont
 import ca.traintimes.app.design.TTRadius
 import ca.traintimes.app.design.TTSize
 import ca.traintimes.app.design.TTSpace
+import ca.traintimes.app.design.TextButton
 import ca.traintimes.app.design.lineColor
+import ca.traintimes.app.route.RouteFormScreen
 import ca.traintimes.shared.models.GoNetwork
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.Station
+import ca.traintimes.shared.rules.StationSuggestions.Field
+import kotlin.math.floor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlin.math.floor
 
 /**
  * The first launch (the iPhone's `WelcomeFlowView`, TT-206, D94), against boards 1 to 6 of the Route and stations
@@ -249,8 +255,14 @@ fun WelcomeFlow(
                             onPick = { station -> model.route(station) },
                             onRoute = onRoute,
                             onBack = model::backToLines,
+                            onSearch = model::search,
                         )
                     }
+                }
+                WelcomeViewModel.Step.Search -> {
+                    val form by model.routeForm.collectAsState()
+                    LaunchedEffect(Unit) { Analytics.screen(AnalyticsScreen.ROUTE_FORM) }
+                    form?.let { RouteFormScreen(it, onShowTrains = onRoute, onBack = model::backFromSearch) }
                 }
             }
         }
@@ -333,6 +345,7 @@ private fun FlyingTile(
     }
     val shown = when (val now = step()) {
         is WelcomeViewModel.Step.Station -> now.lineId == entry.id
+        WelcomeViewModel.Step.Search -> false
         else -> true
     }
     val alpha by animateFloatAsState(if (shown) 1f else 0f, LaunchMotion.letGo(), label = "tile")
@@ -435,8 +448,8 @@ private fun Modifier.sheetCard(radius: Dp, surface: Color, dark: Boolean): Modif
 
 /**
  * Step 1 of 2, board 4: the name (back to the welcome), "Which GO line is yours?", one card of the seven lines and the
- * footnote. The rows hold room for their tiles, which fly in from the picture above them. "Search stations" comes with
- * the station picker (TT-303).
+ * footnote. The rows hold room for their tiles, which fly in from the picture above them. "Search stations" under the
+ * card opens the route form with its station picker (TT-303).
  */
 @Composable
 private fun WelcomeLinesStep(
@@ -486,6 +499,18 @@ private fun WelcomeLinesStep(
                 modifier = Modifier.padding(top = 14.dp, start = 2.dp).rises(question).semantics { heading() },
             )
             LinesCard(model, appeared, tilesInPlace, report, Modifier.padding(top = 22.dp))
+            // The station search for riders who would rather type (TT-303).
+            val searchIn = animateOn(appeared, LaunchMotion.easeOut(0.3), delayMs = 440)
+            TextButton(
+                text = stringResource(R.string.welcome_search),
+                feel = HapticMoment.PRESS,
+                onClick = model::searchStations,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = TTSpace.s3)
+                    .graphicsLayer { alpha = searchIn }
+                    .testTag("welcome.search"),
+            )
         }
         WelcomeFootnote(Modifier.align(Alignment.BottomCenter).padding(bottom = insets.footnoteBottom))
     }
@@ -558,6 +583,7 @@ private fun WelcomeStationStep(
     onPick: (Station) -> Route?,
     onRoute: (Route) -> Unit,
     onBack: () -> Unit,
+    onSearch: (Field) -> Unit,
 ) {
     val plays = LocalPlaysLaunchMotion.current
     var picked by remember { mutableStateOf<Station?>(null) }
@@ -609,6 +635,12 @@ private fun WelcomeStationStep(
                 to = if (unionIsFirst) picked?.name else union,
                 fromPlaceholder = stringResource(if (unionIsFirst) R.string.route_choose_from else R.string.welcome_your_station),
                 toPlaceholder = stringResource(if (unionIsFirst) R.string.welcome_your_station else R.string.route_choose_to),
+                // A name opens the station search on its row, Union kept where it was (TT-303).
+                onTap = if (picked == null) {
+                    { onSearch(if (it == RouteStop.FROM) Field.FROM else Field.TO) }
+                } else {
+                    null
+                },
                 closeLabel = stringResource(R.string.button_cancel),
                 onClose = if (picked == null) onBack else null,
             )

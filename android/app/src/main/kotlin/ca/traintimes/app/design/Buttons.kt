@@ -79,10 +79,12 @@ fun PrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     minHeight: Dp = TTSize.targetMin + TTSpace.s1,
+    enabled: Boolean = true,
 ) {
-    TTButton(feel = feel, onClick = onClick, modifier = modifier) { pressed ->
+    TTButton(feel = feel, onClick = onClick, modifier = modifier, enabled = enabled) { pressed ->
         Box(
             modifier = Modifier
+                .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
                 .background(if (pressed) TTColor.accentPressed else TTColor.accent, CircleShape)
                 .defaultMinSize(minHeight = minHeight)
                 .padding(horizontal = TTSpace.s5),

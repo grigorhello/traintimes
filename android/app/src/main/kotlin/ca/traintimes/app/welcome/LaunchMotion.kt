@@ -78,7 +78,7 @@ object LaunchMotion {
         }
 
         /** The same spring for Compose: stiffness (2π / response)². */
-        fun <T> spec(): AnimationSpec<T> =
+        fun <T> spec(): FiniteAnimationSpec<T> =
             spring(dampingRatio = damping.toFloat(), stiffness = ((2 * PI / response) * (2 * PI / response)).toFloat())
     }
 

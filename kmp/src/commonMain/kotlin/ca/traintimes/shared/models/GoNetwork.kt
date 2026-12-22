@@ -117,6 +117,25 @@ object GoNetwork {
 
     fun line(id: String): LineStations? = lines.firstOrNull { it.id == id }
 
+    /**
+     * Every station, Union included, alphabetically, each with the lines that serve it: the station picker's list on
+     * Android, which needs no timetable (TT-303, D166). Only Union is on more than one line.
+     */
+    val stations: List<Station> by lazy { (listOf(union) + lines.flatMap { it.stations }).sortedBy { it.name } }
+
+    /** The line whose trains call at both stations, the first in GO's map order; null when none does. */
+    fun lineServing(a: String, b: String): Line? = lines.firstOrNull { entry ->
+        listOf(a, b).all { id -> id == union.id || entry.stations.any { it.id == id } }
+    }?.line
+
+    /** A station's place on the line counted from Union outward: Union 0, the first station out 1; null off the line. */
+    fun placeFromUnion(stationId: String, lineName: String): Int? {
+        if (stationId == union.id) return 0
+        val entry = lines.firstOrNull { it.line.name == lineName } ?: return null
+        val index = entry.stations.indexOfFirst { it.id == stationId }
+        return if (index < 0) null else index + 1
+    }
+
     /** Before 12 PM in Toronto the first route runs from your station to Union, from noon on from Union to it (D94). */
     fun unionIsFirst(now: Instant): Boolean = !ServiceDay.isBeforeNoon(now)
 

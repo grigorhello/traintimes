@@ -7,9 +7,25 @@ import ca.traintimes.app.analytics.AnalyticsTracking
 import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.shared.models.AppClock
+import ca.traintimes.shared.models.GoNetwork
+import ca.traintimes.shared.models.Line
+import ca.traintimes.shared.models.LineNotice
+import ca.traintimes.shared.models.LiveSnapshot
+import ca.traintimes.shared.models.Route
+import ca.traintimes.shared.models.ServiceDay
+import ca.traintimes.shared.models.Station
+import ca.traintimes.shared.models.Trip
+import ca.traintimes.shared.schedule.ScheduleRepository
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 
 /** Records the feels played, with their delays (the iPhone's `FakeHaptics`). */
 class FakeHaptics : HapticPlaying {
@@ -49,3 +65,28 @@ val MORNING = torontoClock(2026, 12, 22, 7, 40)
 
 /** The same day at 5 PM: from Union. */
 val EVENING = torontoClock(2026, 12, 22, 17, 0)
+
+/** Runs view models' `viewModelScope` on an unconfined test dispatcher, so their work is done when a call returns. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainDispatcherRule : TestWatcher() {
+    override fun starting(description: Description) = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    override fun finished(description: Description) = Dispatchers.resetMain()
+}
+
+/** A schedule with no trains: the header's notices and last day only (Schedule's timeline is TT-304). */
+class FakeScheduleRepository(
+    var notices: List<LineNotice> = emptyList(),
+    var lastDay: ServiceDay? = null,
+) : ScheduleRepository {
+    override suspend fun trips(route: Route, day: ServiceDay): List<Trip> = emptyList()
+
+    override suspend fun liveStatus(route: Route, day: ServiceDay): LiveSnapshot = LiveSnapshot(updatedAt = null)
+
+    override suspend fun lineNotices(line: Line): List<LineNotice> = notices
+
+    override suspend fun lastServiceDay(): ServiceDay? = lastDay
+}
+
+/** A GO station by id, from the network the app ships. */
+fun station(id: String): Station = GoNetwork.stations.first { it.id == id }

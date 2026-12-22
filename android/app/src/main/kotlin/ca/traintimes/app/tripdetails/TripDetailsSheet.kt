@@ -90,6 +90,7 @@ import ca.traintimes.app.design.LocalHaptics
 import ca.traintimes.app.design.LocalTTDark
 import ca.traintimes.app.design.PillMetrics
 import ca.traintimes.app.design.PlatformTag
+import ca.traintimes.app.design.ShareGlyph
 import ca.traintimes.app.design.StatusLine
 import ca.traintimes.app.design.TTButton
 import ca.traintimes.app.design.TTColor
@@ -152,6 +153,7 @@ fun TripDetailsSheet(model: TripDetailsViewModel, formatter: TimeFormatter, onCl
                 myTrain = control,
                 onAddToMyTrains = model::addToMyTrains,
                 onOpenMyTrain = { model.openMyTrain() },
+                onShare = if (model.sharesTrains) { { model.share(formatter) } } else null,
             )
             if (bells != null && bellState != null) {
                 AlertCapsuleStage(
@@ -203,9 +205,11 @@ fun TripDetailsContent(
     myTrain: TripDetailsViewModel.MyTrainControl? = null,
     onAddToMyTrains: () -> Unit = {},
     onOpenMyTrain: () -> Unit = {},
+    /** The header's share button (TT-311), shown while the train can be shared; none without it. */
+    onShare: (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth().testTag("sheet.tripDetails")) {
-        Header(state.route.line, onClose)
+        Header(state.route.line, onClose, onShare.takeIf { state.sharedTrain != null })
         val hero = state.hero(formatter)
         val details = state.details(formatter)
         if (hero != null && details != null) {
@@ -237,9 +241,12 @@ fun TripDetailsContent(
     }
 }
 
-/** The line's tile and its name in 26 sp bold, the close button at the end on the raised surface (D164 (b)). */
+/**
+ * The line's tile and its name in 26 sp bold, the close button at the end on the raised surface (D164 (b)), and the share
+ * button 8 dp before it while the train can be shared (TT-291, D160; where it is gone nothing else moves).
+ */
 @Composable
-private fun Header(line: Line?, onClose: () -> Unit) {
+private fun Header(line: Line?, onClose: () -> Unit, onShare: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().height(HEADER_HEIGHT).padding(horizontal = TTSpace.s5),
         verticalAlignment = Alignment.CenterVertically,
@@ -258,14 +265,28 @@ private fun Header(line: Line?, onClose: () -> Unit) {
         } else {
             Spacer(Modifier.weight(1f))
         }
-        val label = stringResource(R.string.button_close)
-        TTButton(
-            feel = HapticMoment.PRESS,
-            onClick = onClose,
-            modifier = Modifier.size(TTSize.targetMin).testTag("trip.close").semantics { contentDescription = label },
-        ) {
-            Box(Modifier.background(TTColor.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) {
-                CloseGlyph(TTColor.ink, Modifier.size(TTSize.iconButtonGlyph))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onShare != null) {
+                val shareLabel = stringResource(R.string.button_share)
+                TTButton(
+                    feel = HapticMoment.PRESS,
+                    onClick = onShare,
+                    modifier = Modifier.size(TTSize.targetMin).testTag("trip.share").semantics { contentDescription = shareLabel },
+                ) {
+                    Box(Modifier.background(TTColor.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) {
+                        ShareGlyph(TTColor.ink, Modifier.size(TTSize.iconButtonGlyph))
+                    }
+                }
+            }
+            val label = stringResource(R.string.button_close)
+            TTButton(
+                feel = HapticMoment.PRESS,
+                onClick = onClose,
+                modifier = Modifier.size(TTSize.targetMin).testTag("trip.close").semantics { contentDescription = label },
+            ) {
+                Box(Modifier.background(TTColor.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) {
+                    CloseGlyph(TTColor.ink, Modifier.size(TTSize.iconButtonGlyph))
+                }
             }
         }
     }

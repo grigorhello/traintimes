@@ -29,4 +29,6 @@
     <string name="android_settings_mock_time_time">Time</string>
     <string name="android_settings_mock_time_earlier">Earlier</string>
     <string name="android_settings_mock_time_later">Later</string>
+    <!-- The first train sheet's quiet line (TT-311): the iPhone's names iOS. -->
+    <string name="android_firsttrain_sheet_quiet">Tap a train’s bell. Allow notifications when Android asks.</string>
 </resources>

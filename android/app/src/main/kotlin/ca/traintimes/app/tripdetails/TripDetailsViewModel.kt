@@ -9,6 +9,7 @@ import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.design.play
 import ca.traintimes.app.schedule.BoardingShown
+import ca.traintimes.app.share.TrainSharing
 import ca.traintimes.shared.alerts.AlertRule
 import ca.traintimes.shared.alerts.AlertRuleState
 import ca.traintimes.shared.formatter.TimeFormatter
@@ -30,6 +31,7 @@ import ca.traintimes.shared.rules.isBoarding
 import ca.traintimes.shared.rules.isUsable
 import ca.traintimes.shared.rules.resolve
 import ca.traintimes.shared.schedule.ScheduleRepository
+import ca.traintimes.shared.share.SharedTrain
 import kotlin.time.Instant
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -48,7 +50,7 @@ fun interface MapsOpening {
  * Trip details (the iPhone's `TripDetailsViewModel`, TT-274, D142): one train's top card, fact lines and stops, its
  * status resolved by the shared rules at the sheet's clock. It lives as long as its sheet: [run] loads it and keeps it
  * current while the sheet shows (live status every 30 s, the countdown each second while it counts), and stops with it.
- * My trains, "I'm on board" and Share come with TT-306, TT-314 and TT-311.
+ * My trains (TT-306) and Share (TT-311) are here; "I'm on board" comes with TT-314.
  */
 class TripDetailsViewModel(
     val key: TripKey,
@@ -62,6 +64,8 @@ class TripDetailsViewModel(
     val bells: AlertBellModel? = null,
     /** The alert My trains opened the page from (its `Jump`), held by id; else the one lookup's (D70). */
     private val alertId: String? = null,
+    /** The header's share button (TT-311): Android's share sheet; none without it. */
+    private val sharing: TrainSharing? = null,
 ) {
     data class State(
         val key: TripKey,
@@ -101,6 +105,19 @@ class TripDetailsViewModel(
                 val departure = departure ?: return null
                 if (!departure.isUsable || departure.hasLeft(now)) return null
                 return stops.firstOrNull()?.station?.takeIf { it.place != null }
+            }
+
+        /**
+         * The train the header's share button sends (the iPhone's `sharedTrain()`, TT-291, D160): one still to leave that
+         * runs, with its scheduled departure and its arrival as expected now; null hides the button. The ride's comes
+         * with ride mode (TT-314).
+         */
+        val sharedTrain: SharedTrain?
+            get() {
+                val departure = departure ?: return null
+                if (!departure.isUsable || departure.hasLeft(now)) return null
+                val trip = departure.trip
+                return SharedTrain(key, route.from, route.to, trip.scheduledDeparture, departure.expectedArrival ?: trip.scheduledArrival, isRiding = false)
             }
 
         /** The top card; null before the trip is in. */
@@ -306,6 +323,21 @@ class TripDetailsViewModel(
         val rule = alertRule(bells.rules.snapshot.value) ?: return
         bells.remove(rule, _state.value.departure?.trip, route)
         closeMyTrain()
+    }
+
+    /** The page shows its share button while the train can be shared. */
+    val sharesTrains: Boolean get() = sharing != null
+
+    /**
+     * The share button (its Tap played): Android's share sheet with the train's words and link (`train_share_opened`;
+     * `train_shared` once the sheet picks an app).
+     */
+    fun share(formatter: TimeFormatter) {
+        val sharing = sharing ?: return
+        val train = _state.value.sharedTrain ?: return
+        val surface = if (train.isRiding) "ride" else "trip"
+        Analytics.track(AnalyticsEvent.trainShareOpened(surface, riding = false))
+        sharing.share(train.text(formatter), train.url, surface)
     }
 
     /** The fold row: every stop opens or folds again, with Tick (`trip_stops_toggled`). */

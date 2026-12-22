@@ -31,8 +31,12 @@ app sends and what each property means.
   (`rate`, `privacy`, `schedule_data`, and `android_notifications` in `ios_notifications`' place), `feedback_opened`,
   `feedback_nudge_shown` and `feedback_sent`, and from the departure card (TT-310, D172) `trip_opened` (`source`
   `departure`), `departure_question_answered` (`surface` `card`), `setting_changed` (`live_activity`, `from` `intro`) and
-  `feature_intro_opened`/`feature_intro_closed` (`lock_card`, `source` `row`; `steps_seen` 1, the page shows one step).
-  Only while on screen, as below: the activity's `onStart`/`onStop`.
+  `feature_intro_opened`/`feature_intro_closed` (`lock_card`, `source` `row`; `steps_seen` 1, the page shows one step),
+  and from TT-311 (D173) `train_share_opened` (`surface` `trip`, `riding` false; ride mode's comes with TT-314),
+  `train_shared` (when Android's share sheet reports an app chosen), `trip_opened` (`source` `shared_link`),
+  `first_train_strip_shown`, `first_train_strip_answered`, `feature_intro_opened`/`closed` (`lock_card`, `source`
+  `first_train`) and `rating_prompt_requested` (`moment` `my_train` or `testing` until ride mode; Google Play's In-App
+  Review, which says nothing back). Only while on screen, as below: the activity's `onStart`/`onStop`.
 - Claude reads it through PostHog's MCP connector (`https://mcp.posthog.com/mcp`, TT-210), signed in as Grigor in
   claude.ai, so any project thread can query it: project **737150** ("Default project"), timezone UTC.
 

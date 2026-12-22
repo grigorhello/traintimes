@@ -70,6 +70,7 @@ import ca.traintimes.app.design.TTSpace
 import ca.traintimes.app.welcome.LaunchMotion
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
 import ca.traintimes.shared.formatter.TimeFormatter
+import ca.traintimes.shared.models.TripKey
 import ca.traintimes.shared.models.plusSeconds
 import ca.traintimes.shared.models.secondsSince
 import ca.traintimes.shared.schedule.TimelineMetrics
@@ -89,6 +90,8 @@ internal fun ScheduleBody(
     formatter: TimeFormatter,
     modifier: Modifier = Modifier,
     bells: AlertBellModel? = null,
+    /** How many times each train's bell was pointed at (the first train strip's "Pick my train", TT-311). */
+    bellHint: (TripKey) -> Int = { 0 },
 ) {
     val scroll = rememberScrollState()
     val plays = LocalPlaysLaunchMotion.current
@@ -123,7 +126,9 @@ internal fun ScheduleBody(
                     cards = if (state.awaitsNewTrains) emptyList() else cards,
                     formatter = formatter,
                     onOpen = model::openTrip,
-                    bell = { card -> if (bell == null || route == null || card.isCancelled) null else trips[card.id]?.let { bell(it, route) } },
+                    bell = { card ->
+                        if (bell == null || route == null || card.isCancelled) null else trips[card.id]?.let { bell(it, route).copy(hint = bellHint(card.id)) }
+                    },
                 )
                 Spacer(Modifier.navigationBarsPadding().height(TTSpace.s5))
             }

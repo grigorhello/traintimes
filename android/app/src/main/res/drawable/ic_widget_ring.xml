@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A one-day saved train's own day on the large widget (TT-309): a ring. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="8dp"
+    android:height="8dp"
+    android:viewportWidth="8"
+    android:viewportHeight="8">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M4,0A4,4 0,1 1,4,8A4,4 0,1 1,4,0ZM4,1.6A2.4,2.4 0,1 0,4,6.4A2.4,2.4 0,1 0,4,1.6Z" />
+</vector>

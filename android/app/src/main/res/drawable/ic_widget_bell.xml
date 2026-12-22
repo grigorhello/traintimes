@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bell of a saved train on the widgets (TT-309): the app's own glyph, a dome on a rim with its clapper. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12,2.5C8.4,2.5 6,5.2 6,8.8L6,13.2L4.2,16.2C3.9,16.8 4.3,17.5 5,17.5L19,17.5C19.7,17.5 20.1,16.8 19.8,16.2L18,13.2L18,8.8C18,5.2 15.6,2.5 12,2.5ZM9.4,19C9.8,20.4 10.8,21.4 12,21.4C13.2,21.4 14.2,20.4 14.6,19Z" />
+</vector>

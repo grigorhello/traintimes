@@ -44,21 +44,7 @@ object ScheduleDependencies {
     class Schedule(val repository: ScheduleRepository, val clock: AppClock)
 
     fun app(context: Context, testing: TestingSettings): Schedule {
-        val http = Http
-        val store = GtfsFeedStore(
-            fileSystem = FileSystem.SYSTEM,
-            directory = context.filesDir.toOkioPath() / "gtfs",
-            clock = SystemClock,
-            scope = scope,
-            download = { http.get(GtfsFeedStore.FEED_URL) },
-        )
-        val feed = GtfsScheduleRepository(
-            store = store,
-            live = GtfsRealtimeStore.relay(http),
-            alerts = GtfsRealtimeStore.relay(http, Relay.ALERTS),
-            platforms = PlatformStore.relay(http),
-            trains = RelayTrainPositions.relay(http),
-        )
+        val feed = feed(context)
         val clock = MockTimeClock(SystemClock, setting = testing::mockTime)
         val repository = DemoScheduleRepository(
             feed,
@@ -68,6 +54,32 @@ object ScheduleDependencies {
             mockLive = testing::mockLive,
         )
         return Schedule(repository, clock)
+    }
+
+    @Volatile private var shared: GtfsScheduleRepository? = null
+
+    /**
+     * GO's schedule and live status as they are, before Settings › Testing: one per process, which Schedule wraps and the
+     * widget file reads (TT-309; the iPhone's `ScheduleDependencies.widgetData`), so the feed is kept and refreshed once.
+     */
+    fun feed(context: Context): GtfsScheduleRepository = shared ?: synchronized(this) {
+        shared ?: run {
+            val http = Http
+            val store = GtfsFeedStore(
+                fileSystem = FileSystem.SYSTEM,
+                directory = context.applicationContext.filesDir.toOkioPath() / "gtfs",
+                clock = SystemClock,
+                scope = scope,
+                download = { http.get(GtfsFeedStore.FEED_URL) },
+            )
+            GtfsScheduleRepository(
+                store = store,
+                live = GtfsRealtimeStore.relay(http),
+                alerts = GtfsRealtimeStore.relay(http, Relay.ALERTS),
+                platforms = PlatformStore.relay(http),
+                trains = RelayTrainPositions.relay(http),
+            ).also { shared = it }
+        }
     }
 
     /** A plain GET on the IO threads, 10 s to connect and 30 s to read; and the alert server's writes (TT-306). */

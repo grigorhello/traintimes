@@ -67,6 +67,8 @@ class RideNotifications(private val context: Context) : RideCardSurface, WrongTr
         }
         val manager = manager ?: return false
         if (shownKey != ride.tripKey || latest == null || !manager.areNotificationsEnabled()) return false
+        // A blocked card channel shows nothing: the warning goes as its own notification instead.
+        if (manager.getNotificationChannel(TrainNotifications.LIVE_CARD)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         wrong = ride
         val notification = WrongTrainNotice.card(context, warning, body, alerts, open(context))
         latest = notification

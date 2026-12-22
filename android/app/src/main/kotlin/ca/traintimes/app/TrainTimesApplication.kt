@@ -238,6 +238,7 @@ class TrainTimesApplication : Application() {
             store = wrongTrainStore,
             clock = SystemClock,
             scope = rideScope,
+            isActive = { activityStarted },
             formatter = ::deviceFormatter,
         ).also { warning ->
             warning.follow(rideEngine)

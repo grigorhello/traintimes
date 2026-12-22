@@ -222,13 +222,13 @@ class OnBoard(
         val late = demoLate()
         val wrong = demoWrongTrain()
         val realStart = clock.now()
-        val demoClock = DemoRide.clock(realStart, late, clock, wrongTrain = wrong)
+        val demoClock = DemoRide.clock(realStart, late && !wrong, clock, wrongTrain = wrong)
         val day = ServiceDay.calendarDayContaining(realStart)
         val engine = DemoRide.engine(
             day, demoClock, scope,
             tickIntervalMs = tickMs,
             fixIntervalMs = tickMs,
-            lateBySeconds = if (late) DemoRide.LATE_BY_SECONDS else 0.0,
+            lateBySeconds = if (late && !wrong) DemoRide.LATE_BY_SECONDS else 0.0,
         )
         if (!engine.start(DemoRide.ride(day), RideStartSource.ON_BOARD, asks = false)) return
         follow(engine, isDemo = true, DemoRide.route)

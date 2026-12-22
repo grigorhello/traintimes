@@ -214,7 +214,7 @@ class WrongTrainCheck(
      * At most every 30 s.
      */
     suspend fun consider(candidates: List<AutoRideWatch.Candidate>) {
-        if (open != null || opening) return
+        if (open != null || opening || candidates.isEmpty()) return
         val now = clock.now()
         lastConsider?.let { if (now.secondsSince(it) < CONSIDER_EVERY_SECONDS) return }
         lastConsider = now

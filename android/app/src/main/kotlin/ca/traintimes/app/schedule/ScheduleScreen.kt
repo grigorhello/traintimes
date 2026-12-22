@@ -275,14 +275,26 @@ fun ScheduleScreen(
                 FreshnessLine(row, formatter, Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s2).graphicsLayer { alpha = strip })
             }
             if (wrongTrain != null) {
-                WrongTrainCard(
-                    display = WrongTrainDisplay.of(wrongTrain, formatter),
-                    onTrains = { onBoard.wrongTrainTrains() },
-                    onFine = { onBoard.wrongTrainFine() },
-                    size = WrongTrainCardSize.STRIP,
-                    tag = "schedule.wrongTrain",
+                // A tap on the card itself opens the ride while one runs, as on the iPhone; its buttons answer.
+                TTButton(
+                    feel = HapticMoment.PRESS,
+                    enabled = active != null,
+                    pressScale = 1f,
+                    onClick = {
+                        val ride = active ?: return@TTButton
+                        Analytics.track(AnalyticsEvent.tripOpened(source = "ride", isToday = true))
+                        model.openRide(ride.key, ride.route)
+                    },
                     modifier = Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s3 - 2.dp),
-                )
+                ) {
+                    WrongTrainCard(
+                        display = WrongTrainDisplay.of(wrongTrain, formatter),
+                        onTrains = { onBoard.wrongTrainTrains() },
+                        onFine = { onBoard.wrongTrainFine() },
+                        size = WrongTrainCardSize.STRIP,
+                        tag = "schedule.wrongTrain",
+                    )
+                }
             }
             if (rideStrip != null) {
                 RideStripCard(

@@ -326,6 +326,11 @@ class MainActivity : ComponentActivity() {
     private fun openWrongTrain(intent: Intent?) {
         if (!isWrongTrainLink(intent) || intent == null) return
         val action = intent.action
+        // Reopened from Recents: the answer was already given once.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
+            intent.action = null
+            return
+        }
         val answer = WrongTrainNotice.answer(intent)
         intent.action = null
         if (action == WrongTrainNotice.ACTION_OPEN) {

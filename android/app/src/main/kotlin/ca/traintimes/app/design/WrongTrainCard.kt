@@ -27,6 +27,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,12 +93,9 @@ fun WrongTrainCard(
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TTButton(feel = null, onClick = onTrains, modifier = Modifier.weight(1f).height(BUTTON_HEIGHT).testTag("$tag.trains")) { pressed ->
                 Box(Modifier.background(if (pressed) TTColor.accentPressed else TTColor.accent, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(
-                        display.trains,
-                        style = TTFont.headline.copy(letterSpacing = (-0.4).sp),
-                        color = TTColor.onAccent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    ScaledLine(
+                        AnnotatedString(display.trains),
+                        style = TTFont.headline.copy(letterSpacing = (-0.4).sp, color = TTColor.onAccent, textAlign = TextAlign.Center),
                         modifier = Modifier.padding(horizontal = TTSpace.s4),
                     )
                 }

@@ -1,0 +1,110 @@
+package ca.traintimes.app.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import ca.traintimes.app.alerts.NotificationPermission
+import ca.traintimes.app.app.Tab
+import ca.traintimes.app.app.TabBar
+import ca.traintimes.app.app.TestingSettings
+import ca.traintimes.app.design.TrainTimesTheme
+import ca.traintimes.app.feedback.FeedbackAccess
+import ca.traintimes.app.feedback.FeedbackNudge
+import ca.traintimes.app.feedback.LocalFeedback
+import ca.traintimes.app.support.AlertFixtures
+import ca.traintimes.app.support.FakeHaptics
+import ca.traintimes.app.support.FakePermissions
+import ca.traintimes.app.support.MainDispatcherRule
+import ca.traintimes.app.support.MemoryPreferences
+import ca.traintimes.app.support.ScheduleFixtures
+import ca.traintimes.app.ui.ReferencePhone
+import ca.traintimes.app.ui.referencePhone
+import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
+import ca.traintimes.shared.alerts.AlertRule
+import ca.traintimes.shared.schedule.DemoTrains
+import ca.traintimes.shared.schedule.MockLive
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * The Settings tab on Android (TT-307) against the Settings canvas (boards 51 to 54, as far as Android has come) with
+ * TT-301's Android choices: the main page with its Feedback button and the tab bar's third tab, with the My trains card
+ * while notifications are off, Settings › Testing at rest and in use (Demo trains, Mock time), and the Haptics page.
+ * Light and dark.
+ */
+class SettingsScreenshotTest {
+    @get:Rule
+    val paparazzi = referencePhone()
+
+    @get:Rule
+    val main = MainDispatcherRule()
+
+    private val preferences = MemoryPreferences()
+    private val clock = ScheduleFixtures.clock(7, 21)
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private val nudge = FeedbackNudge(preferences, clock, playsByItself = false)
+
+    private fun model(permissions: FakePermissions = FakePermissions(), rules: List<AlertRule> = emptyList()): SettingsViewModel {
+        val store = AlertFixtures.rules(scope, permissions = permissions)
+        runBlocking { for (rule in rules) store.commit(rule) }
+        store.refreshPermission()
+        return SettingsViewModel(store, TestingSettings(preferences, enabled = true), nudge, FakeHaptics(), clock, "1.0", "1", realClock = clock)
+    }
+
+    private fun notificationsOff(): SettingsViewModel {
+        val permissions = FakePermissions()
+        val usual = AlertRule.of("usual", AlertRule.Kind.REPEATING, AlertFixtures.trip("0732"), AlertFixtures.route, weekdays = listOf(1, 2, 3, 4, 5))
+        return model(permissions, listOf(usual)).also { permissions.current = NotificationPermission.OFF }
+    }
+
+    private fun testing(active: Boolean) = model().apply {
+        open(SettingsViewModel.Page.TESTING)
+        if (active) {
+            setDemoTrains(DemoTrains.DELAYS)
+            setMockTime(true)
+        }
+    }
+
+    @Test fun mainLight() = shoot(dark = false) { Settings(model()) }
+    @Test fun mainDark() = shoot(dark = true) { Settings(model()) }
+
+    @Test fun notificationsOffLight() = notificationsOff().let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun notificationsOffDark() = notificationsOff().let { model -> shoot(dark = true) { Settings(model) } }
+
+    @Test fun testingLight() = testing(active = false).let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun testingDark() = testing(active = false).let { model -> shoot(dark = true) { Settings(model) } }
+
+    @Test fun testingActiveLight() = testing(active = true).let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun testingActiveDark() = testing(active = true).let { model -> shoot(dark = true) { Settings(model) } }
+
+    @Test fun liveDataLight() = model().apply { open(SettingsViewModel.Page.TESTING); setMockLive(MockLive.BOARDING) }.let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun liveDataDark() = model().apply { open(SettingsViewModel.Page.TESTING); setMockLive(MockLive.BOARDING) }.let { model -> shoot(dark = true) { Settings(model) } }
+
+    @Test fun hapticsLight() = shoot(dark = false) { Box(Modifier.fillMaxSize()) { SettingsHapticsPage(onBack = {}) } }
+    @Test fun hapticsDark() = shoot(dark = true) { Box(Modifier.fillMaxSize()) { SettingsHapticsPage(onBack = {}) } }
+
+    /** The tab as the app draws it: the page over the tab bar, Settings selected. */
+    @Composable
+    private fun Settings(model: SettingsViewModel) {
+        Column(Modifier.fillMaxSize()) {
+            SettingsScreen(model, modifier = Modifier.weight(1f))
+            TabBar(Tab.SETTINGS, onTab = {}, warns = false)
+        }
+    }
+
+    private fun shoot(dark: Boolean, content: @Composable () -> Unit) {
+        if (dark) paparazzi.unsafeUpdateConfig(deviceConfig = ReferencePhone.dark)
+        val feedback = FeedbackAccess(nudge)
+        paparazzi.snapshot {
+            TrainTimesTheme {
+                CompositionLocalProvider(LocalPlaysLaunchMotion provides false, LocalFeedback provides feedback) { content() }
+            }
+        }
+    }
+}

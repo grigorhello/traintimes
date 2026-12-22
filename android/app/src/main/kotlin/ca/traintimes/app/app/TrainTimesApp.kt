@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,8 +32,14 @@ import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.analytics.AnalyticsScreen
 import ca.traintimes.app.design.TTSpace
+import ca.traintimes.app.feedback.FeedbackAccess
+import ca.traintimes.app.feedback.FeedbackSheet
+import ca.traintimes.app.feedback.FeedbackViewModel
+import ca.traintimes.app.feedback.LocalFeedback
 import ca.traintimes.app.schedule.ScheduleScreen
 import ca.traintimes.app.schedule.ScheduleViewModel
+import ca.traintimes.app.settings.SettingsScreen
+import ca.traintimes.app.settings.SettingsViewModel
 import ca.traintimes.app.tripdetails.TripDetailsViewModel
 import ca.traintimes.app.welcome.LaunchMotion
 import ca.traintimes.app.welcome.LaunchPace
@@ -66,6 +73,33 @@ fun TrainTimesApp(
     tripDetails: ((TripKey, Route, String?) -> TripDetailsViewModel)? = null,
     /** My trains (TT-306): the tab bar, the bells and their capsule; Schedule alone without it. */
     alerts: AlertsViewModel? = null,
+    /** The Settings tab (TT-307). */
+    settings: SettingsViewModel? = null,
+    /** The app's feedback: the nudge and the sheet (TT-307); no Feedback button without it. */
+    feedback: FeedbackAccess? = null,
+    /** Makes the model of a feedback sheet as it opens. */
+    feedbackModel: (() -> FeedbackViewModel)? = null,
+) {
+    CompositionLocalProvider(LocalFeedback provides feedback) {
+        Root(app, welcome, schedule, pace, coldStart, modifier, tripDetails, alerts, settings)
+        if (feedback?.isOpen == true && feedbackModel != null) {
+            val model = remember(feedback.source) { feedbackModel() }
+            FeedbackSheet(model, onClose = feedback::close)
+        }
+    }
+}
+
+@Composable
+private fun Root(
+    app: AppModel,
+    welcome: WelcomeViewModel,
+    schedule: ScheduleViewModel,
+    pace: LaunchPace,
+    coldStart: Boolean,
+    modifier: Modifier,
+    tripDetails: ((TripKey, Route, String?) -> TripDetailsViewModel)?,
+    alerts: AlertsViewModel?,
+    settings: SettingsViewModel?,
 ) {
     val route by app.route.collectAsState()
     val plays = LocalPlaysLaunchMotion.current
@@ -87,7 +121,7 @@ fun TrainTimesApp(
                 LaunchedEffect(Unit) { Analytics.screen(AnalyticsScreen.SCHEDULE) }
                 ScheduleScreen(schedule, tripDetails = scheduleTrip)
             } else {
-                Tabs(app, schedule, alerts, scheduleTrip, tripDetails)
+                Tabs(app, schedule, alerts, settings, scheduleTrip, tripDetails)
             }
             if (splash) {
                 LaunchSplash(
@@ -109,8 +143,9 @@ fun TrainTimesApp(
 }
 
 /**
- * Schedule and My trains under the tab bar (D164 (c)), each keeping its place while the other shows. Schedule's tab
- * tapped again goes back to Now (`back_to_now` from `tab`); Android's back on My trains returns to Schedule (D164 (f)).
+ * Schedule, My trains and Settings under the tab bar (D164 (c)), each keeping its place while another shows. Schedule's
+ * tab tapped again goes back to Now (`back_to_now` from `tab`); Android's back on another tab returns to Schedule
+ * (D164 (f)).
  * The bells' capsule shows over either, above the bar, and their notifications-off sheet (D71, D157).
  */
 @Composable
@@ -118,6 +153,7 @@ private fun Tabs(
     app: AppModel,
     schedule: ScheduleViewModel,
     alerts: AlertsViewModel,
+    settings: SettingsViewModel?,
     scheduleTrip: ((TripKey, Route) -> TripDetailsViewModel)?,
     tripDetails: ((TripKey, Route, String?) -> TripDetailsViewModel)?,
 ) {
@@ -134,9 +170,15 @@ private fun Tabs(
     LaunchedEffect(tab) {
         // A notification's tap that opened Trip details over Schedule has named that screen already.
         if (tab == Tab.SCHEDULE && schedule.state.value.openedTrip != null) return@LaunchedEffect
-        Analytics.screen(if (tab == Tab.SCHEDULE) AnalyticsScreen.SCHEDULE else AnalyticsScreen.ALERTS)
+        Analytics.screen(
+            when (tab) {
+                Tab.SCHEDULE -> AnalyticsScreen.SCHEDULE
+                Tab.ALERTS -> AnalyticsScreen.ALERTS
+                Tab.SETTINGS -> AnalyticsScreen.SETTINGS
+            },
+        )
     }
-    BackHandler(enabled = tab == Tab.ALERTS) { app.showTab(Tab.SCHEDULE) }
+    BackHandler(enabled = tab != Tab.SCHEDULE) { app.showTab(Tab.SCHEDULE) }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
             holder.SaveableStateProvider(tab) {
@@ -152,6 +194,7 @@ private fun Tabs(
                         onSeeSchedule = { app.showTab(Tab.SCHEDULE) },
                         tripDetails = tripDetails,
                     )
+                    Tab.SETTINGS -> settings?.let { SettingsScreen(it) }
                 }
             }
             AlertCapsuleStage(

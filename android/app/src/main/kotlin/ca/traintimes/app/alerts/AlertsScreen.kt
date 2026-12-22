@@ -51,6 +51,9 @@ import ca.traintimes.app.design.TTSpace
 import ca.traintimes.app.design.pinPath
 import ca.traintimes.app.schedule.DepartureCard
 import ca.traintimes.app.schedule.DepartureCardView
+import ca.traintimes.app.feedback.FeedbackButton
+import ca.traintimes.app.feedback.FeedbackNudgeWhileStill
+import ca.traintimes.app.feedback.FeedbackOpenSource
 import ca.traintimes.app.tripdetails.TripDetailsSheet
 import ca.traintimes.app.tripdetails.TripDetailsViewModel
 import ca.traintimes.app.tripdetails.dayWord
@@ -91,6 +94,8 @@ fun AlertsScreen(
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bell = rememberCardBells(model.bells, formatter) { trip -> "alerts.next.bell.${trip.key.tripId}" }
     val offCount = snapshot.switchedOnCount(state.today)
+    val capsule = model.bells.state.collectAsState().value.capsule
+    FeedbackNudgeWhileStill(still = runs && state.opened == null && capsule == null)
     Column(
         modifier
             .fillMaxSize()
@@ -100,12 +105,16 @@ fun AlertsScreen(
             .testTag("alerts.root"),
         verticalArrangement = Arrangement.spacedBy(TTSpace.s3),
     ) {
-        Text(
-            stringResource(R.string.tab_alerts),
-            style = TTFont.largeTitle.copy(letterSpacing = (-0.6).sp),
-            color = TTColor.ink,
-            modifier = Modifier.padding(bottom = TTSpace.s1).semantics { heading() },
-        )
+        Row(Modifier.padding(bottom = TTSpace.s1), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.tab_alerts),
+                style = TTFont.largeTitle.copy(letterSpacing = (-0.6).sp),
+                color = TTColor.ink,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            // The Feedback button on the title, asking while the tab is still (TT-252, D128).
+            FeedbackButton(FeedbackOpenSource.ALERTS_TAB, "alerts.feedbackButton", compact = false)
+        }
         if (snapshot.permission == NotificationPermission.OFF && offCount > 0) {
             NotificationsOffCard(count = offCount, onTurnOn = { openNotificationSettings(context) })
         }

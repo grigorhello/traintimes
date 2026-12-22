@@ -117,6 +117,26 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
 
         /** A notification tapped (TT-144): an alert (`alert`) or the departure question (`departure`). */
         fun notificationOpened(kind: String) = AnalyticsEvent("notification_opened", mapOf("kind" to kind, "action" to "open"))
+
+        /** Feedback or a question sent (TT-202, TT-307): `kind` `feedback` or `question`. */
+        fun feedbackSent(kind: String, withEmail: Boolean) =
+            AnalyticsEvent("feedback_sent", mapOf("kind" to kind, "with_email" to withEmail))
+
+        /** The Feedback button started asking (TT-228, D112, TT-252, D128): which showing on the install, and why. */
+        fun feedbackNudgeShown(count: Int, reason: String) =
+            AnalyticsEvent("feedback_nudge_shown", mapOf("count" to count, "reason" to reason))
+
+        /** The feedback sheet opened (TT-228): from where, within 60 s of the button asking, and the showings so far. */
+        fun feedbackOpened(source: String, afterNudge: Boolean, nudgesSeen: Int) = AnalyticsEvent(
+            "feedback_opened",
+            mapOf("source" to source, "after_nudge" to afterNudge, "nudges_seen" to nudgesSeen),
+        )
+
+        /**
+         * Settings opened a page outside the app (TT-262, D134; TT-307): `rate` (the Play listing), `privacy`,
+         * `schedule_data`, or `android_notifications` (the app's notification settings in Android's Settings).
+         */
+        fun settingsLinkOpened(link: String) = AnalyticsEvent("settings_link_opened", mapOf("link" to link))
     }
 }
 

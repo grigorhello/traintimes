@@ -1,5 +1,6 @@
 package ca.traintimes.app.app
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,11 +38,14 @@ import ca.traintimes.app.design.BellGlyph
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.TTButton
 import ca.traintimes.app.design.TTColor
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * The tab bar (D164 (c), board 1): solid surface with a hairline top edge, each tab's glyph over its name, the selected
  * one in accent, no Material pill; a tap ticks (D100). My trains carries the red dot while notifications are off and a
- * switched-on alert cannot reach the rider (D58). Settings comes with TT-307.
+ * switched-on alert cannot reach the rider (D58).
  */
 @Composable
 fun TabBar(selected: Tab, onTab: (Tab) -> Unit, warns: Boolean, modifier: Modifier = Modifier) {
@@ -49,6 +57,9 @@ fun TabBar(selected: Tab, onTab: (Tab) -> Unit, warns: Boolean, modifier: Modifi
             }
             TabItem(Tab.ALERTS, stringResource(R.string.tab_alerts), selected, onTab, "tab.alerts", dot = if (warns) TTColor.cancelInk else null) { tint ->
                 BellGlyph(tint, filled = true, modifier = Modifier.size(GLYPH))
+            }
+            TabItem(Tab.SETTINGS, stringResource(R.string.tab_settings), selected, onTab, "tab.settings") { tint ->
+                GearGlyph(tint, Modifier.size(GLYPH))
             }
         }
     }
@@ -85,3 +96,30 @@ private fun RowScope.TabItem(
 
 private val BAR_HEIGHT = 64.dp
 private val GLYPH = 24.dp
+
+/** Settings' tab glyph: a filled gear of eight teeth with a round hole (D164 (a): the app's own vector icons). */
+@Composable
+fun GearGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val c = Offset(size.width / 2, size.height / 2)
+        val unit = size.minDimension / 24f
+        val body = Path().apply { addOval(Rect(c, 7.4f * unit)) }
+        val teeth = Path()
+        for (index in 0 until 8) {
+            val angle = index * PI / 4
+            val out = Offset(sin(angle).toFloat(), -cos(angle).toFloat())
+            val side = Offset(cos(angle).toFloat(), sin(angle).toFloat())
+            val inner = c + out * (5f * unit)
+            val outer = c + out * (10.4f * unit)
+            val half = side * (1.9f * unit)
+            teeth.moveTo((inner - half).x, (inner - half).y)
+            teeth.lineTo((outer - half * 0.8f).x, (outer - half * 0.8f).y)
+            teeth.lineTo((outer + half * 0.8f).x, (outer + half * 0.8f).y)
+            teeth.lineTo((inner + half).x, (inner + half).y)
+            teeth.close()
+        }
+        val gear = Path.combine(PathOperation.Union, body, teeth)
+        val hole = Path().apply { addOval(Rect(c, 3.2f * unit)) }
+        drawPath(Path.combine(PathOperation.Difference, gear, hole), tint)
+    }
+}

@@ -1,0 +1,158 @@
+package ca.traintimes.app.settings
+
+import ca.traintimes.app.alerts.NotificationPermission
+import ca.traintimes.app.analytics.Analytics
+import ca.traintimes.app.app.TestingSettings
+import ca.traintimes.app.design.HapticFeel
+import ca.traintimes.app.feedback.FeedbackNudge
+import ca.traintimes.app.support.AlertFixtures
+import ca.traintimes.app.support.FakeHaptics
+import ca.traintimes.app.support.FakePermissions
+import ca.traintimes.app.support.MainDispatcherRule
+import ca.traintimes.app.support.MemoryPreferences
+import ca.traintimes.app.support.RecordingAnalytics
+import ca.traintimes.app.support.ScheduleFixtures
+import ca.traintimes.shared.alerts.AlertRule
+import ca.traintimes.shared.schedule.DemoTrains
+import ca.traintimes.shared.schedule.MockLive
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/** The Settings tab and its Testing page on Android (TT-307; the iPhone's `SettingsViewModelTests`, TT-105, TT-262). */
+class SettingsViewModelTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+
+    private val preferences = MemoryPreferences()
+    private val haptics = FakeHaptics()
+    private val clock = ScheduleFixtures.clock(7, 21)
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private lateinit var analytics: RecordingAnalytics
+
+    @Before
+    fun setUp() {
+        analytics = RecordingAnalytics.install()
+    }
+
+    @After
+    fun tearDown() = Analytics.reset()
+
+    private fun model(enabled: Boolean = true, permissions: FakePermissions = FakePermissions(), rules: List<AlertRule> = emptyList()): SettingsViewModel {
+        val store = AlertFixtures.rules(scope, permissions = permissions)
+        runBlocking { for (rule in rules) store.commit(rule) }
+        val nudge = FeedbackNudge(preferences, clock, playsByItself = false)
+        return SettingsViewModel(store, TestingSettings(preferences, enabled), nudge, haptics, clock, "1.0", "1", realClock = clock)
+    }
+
+    @Test
+    fun aReleaseBuildNeverShowsOrReadsTesting() {
+        val testing = TestingSettings(preferences, enabled = true)
+        testing.setDemoTrains(DemoTrains.DELAYS)
+        testing.setMockLive(MockLive.MIXED)
+        testing.setMockTime(clock.now(), clock.now())
+        val release = TestingSettings(preferences, enabled = false)
+        assertEquals(DemoTrains.OFF, release.demoTrains())
+        assertEquals(MockLive.OFF, release.mockLive())
+        assertNull(release.mockTime())
+        val state = model(enabled = false).state.value
+        assertFalse(state.showsTesting)
+        assertFalse(state.isTestingActive)
+        assertTrue(model(enabled = true).state.value.isTestingActive)
+    }
+
+    @Test
+    fun demoTrainsAndLiveDataAreOneAtATimeAndResetTurnsEverythingOff() {
+        val model = model()
+        assertTrue(model.state.value.showsTesting)
+        model.setMockLive(MockLive.MIXED)
+        assertEquals(MockLive.MIXED, model.state.value.mockLive)
+        assertTrue(model.state.value.isTestingActive)
+        model.setDemoTrains(DemoTrains.DELAYS)
+        assertEquals(DemoTrains.DELAYS, model.state.value.demoTrains)
+        assertEquals(MockLive.OFF, model.state.value.mockLive)
+        model.setMockLive(MockLive.STALE)
+        assertEquals(DemoTrains.OFF, model.state.value.demoTrains)
+        model.setMockTime(true)
+        model.resetTesting()
+        assertFalse(model.state.value.isTestingActive)
+        assertNull(model.state.value.mockTimeStart)
+    }
+
+    @Test
+    fun mockTimeStartsNowStepsAndTakesItsQuickChoices() {
+        val model = model()
+        model.setMockTime(true)
+        assertEquals(clock.now(), model.state.value.mockTimeStart)
+        model.stepMockTime(1.days)
+        model.stepMockTime((-15).minutes)
+        assertEquals(ScheduleFixtures.at(7, 6) + 1.days, model.state.value.mockTimeStart)
+        model.chooseMockTime(MockTimePreset.DAY_CHANGE)
+        assertEquals(ScheduleFixtures.at(23, 58) + 1.days, model.state.value.mockTimeStart)
+        model.chooseMockTime(MockTimePreset.EARLY)
+        assertEquals(ScheduleFixtures.at(5, 0) + 1.days, model.state.value.mockTimeStart)
+        model.setMockTime(false)
+        assertNull(model.state.value.mockTimeStart)
+    }
+
+    @Test
+    fun pagesGoBackOneAtATime() {
+        val model = model()
+        model.open(SettingsViewModel.Page.TESTING)
+        model.open(SettingsViewModel.Page.HAPTICS)
+        model.back()
+        assertEquals(SettingsViewModel.Page.TESTING, model.state.value.page)
+        model.back()
+        assertEquals(SettingsViewModel.Page.MAIN, model.state.value.page)
+    }
+
+    @Test
+    fun notificationsAsksAndroidOnceThenOpensItsSettings() {
+        val permissions = FakePermissions(current = NotificationPermission.NOT_ASKED, answer = NotificationPermission.ALLOWED)
+        val model = model(permissions = permissions)
+        model.appeared()
+        assertEquals(NotificationPermission.NOT_ASKED, model.state.value.permission)
+        var opened = 0
+        model.notificationsTapped { opened += 1 }
+        assertEquals(1, permissions.asked)
+        assertEquals(0, opened)
+        assertEquals(NotificationPermission.ALLOWED, model.state.value.permission)
+        assertEquals(HapticFeel.DONE, haptics.played.single().first)
+        model.notificationsTapped { opened += 1 }
+        assertEquals(1, permissions.asked)
+        assertEquals(1, opened)
+        assertEquals(mapOf("link" to "android_notifications"), analytics.events.last { it.name == "settings_link_opened" }.properties)
+    }
+
+    @Test
+    fun theMyTrainsCardShowsWhileNotificationsCannotReachASwitchedOnAlert() {
+        val usual = AlertRule.of("usual", AlertRule.Kind.REPEATING, AlertFixtures.trip("0732"), AlertFixtures.route, weekdays = listOf(1, 2, 3, 4, 5))
+        val permissions = FakePermissions()
+        val model = model(permissions = permissions, rules = listOf(usual))
+        assertFalse(model.state.value.warnsNotificationsOff)
+        permissions.current = NotificationPermission.OFF
+        model.appeared()
+        assertEquals(1, model.state.value.switchedOn)
+        assertTrue(model.state.value.warnsNotificationsOff)
+    }
+
+    @Test
+    fun linksAndTheFeedbackAnimation() {
+        val model = model()
+        model.linkOpened(SettingsLink.PRIVACY)
+        model.linkOpened(SettingsLink.RATE)
+        assertEquals(listOf("privacy", "rate"), analytics.events.map { it.properties["link"] })
+        model.playFeedbackNudge()
+        assertTrue(model.state.value.nudgeQueued)
+    }
+}

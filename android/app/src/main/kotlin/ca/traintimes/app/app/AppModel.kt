@@ -28,8 +28,8 @@ interface RouteShowing {
     fun follow(route: Route) = show(route)
 }
 
-/** The tabs (D164 (c)): Schedule and My trains; Settings comes with TT-307. */
-enum class Tab { SCHEDULE, ALERTS }
+/** The tabs (D164 (c)): Schedule, My trains and Settings (TT-307). */
+enum class Tab { SCHEDULE, ALERTS, SETTINGS }
 
 /**
  * The app's root state (the iPhone's `RootView`): the saved route, and with none the first launch (TT-206, D94).

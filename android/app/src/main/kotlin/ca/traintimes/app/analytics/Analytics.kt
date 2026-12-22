@@ -36,6 +36,29 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
         /** The Bloom splash lifts over Schedule on a cold start with a saved route (TT-227). */
         fun launchSplashEnded(scheduleReady: Boolean, full: Boolean) =
             AnalyticsEvent("launch_splash_ended", mapOf("schedule_ready" to scheduleReady, "full" to full))
+
+        /** Trip details opens; from Schedule, a card tapped (TT-304; the sheet is TT-305). */
+        fun tripOpened(source: String, isToday: Boolean) =
+            AnalyticsEvent("trip_opened", mapOf("source" to source, "is_today" to isToday))
+
+        /** Schedule's next train turned Departed on a minute tick or a poll (TT-233, D114): `moved`, `feed` or `clock`. */
+        fun trainDeparted(source: String, secondsAfter: Int) =
+            AnalyticsEvent("train_departed", mapOf("source" to source, "seconds_after" to secondsAfter))
+
+        /** A train first shows Boarding on Schedule (TT-233, D114); no station (D116). */
+        fun boardingShown(minutesBefore: Int) =
+            AnalyticsEvent("boarding_shown", mapOf("minutes_before" to minutesBefore, "surface" to "schedule"))
+
+        /** A frame gap of 250 ms or more during an open's arrival or a scroll by hand (TT-293, D156); never turned on Android yet. */
+        fun scheduleHitch(phase: String, ms: Int, cards: Int) =
+            AnalyticsEvent("schedule_hitch", mapOf("phase" to phase, "ms" to ms, "turned" to false, "cards" to cards))
+
+        /** Schedule turns Offline (TT-217): `timetable` when the first timetable could not download, else `live`. */
+        fun offlineShown(timetable: Boolean) =
+            AnalyticsEvent("offline_shown", mapOf("kind" to if (timetable) "timetable" else "live"))
+
+        /** Back to today at Now (TT-222): `reopen` after more than 10 min away; `tab` once Android has its tab bar (TT-306). */
+        fun backToNow(source: String) = AnalyticsEvent("back_to_now", mapOf("source" to source))
     }
 }
 

@@ -2,6 +2,4 @@
 <!-- Strings only the Android app has. Every other string is written into strings.xml from the iPhone's copy
      (scripts/make-android-strings.py, TT-298); a string both apps show belongs in design/handoff/Localizable.strings. -->
 <resources>
-    <!-- The placeholder screen until the first real screen (TT-302). -->
-    <string name="placeholder_line">Coming soon to Android.</string>
 </resources>

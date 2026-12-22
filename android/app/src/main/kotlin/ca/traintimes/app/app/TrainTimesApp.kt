@@ -24,8 +24,8 @@ import ca.traintimes.app.welcome.WelcomeViewModel
 
 /**
  * The app's root (the iPhone's `RootView`, as far as Android has come): with no route the first launch, Bloom becoming
- * the welcome; with one Schedule, its header (TT-303) over the timeline's place (TT-304), with Bloom folding over it on
- * a cold start.
+ * the welcome; with one Schedule (TT-303, TT-304), with Bloom folding over it on a cold start: its trains cascade in and
+ * Now plays as it lifts.
  * Each screen is named for `$screen` as it shows.
  */
 @Composable
@@ -59,10 +59,14 @@ fun TrainTimesApp(
                     timing = pace.timing,
                     onBloomPlayed = pace::recordPlayed,
                     onFold = {
-                        // Schedule's header is ready under the splash; its trains come with TT-304.
-                        Analytics.track(AnalyticsEvent.launchSplashEnded(scheduleReady = true, full = pace.pace == LaunchMotion.Pace.FULL))
+                        val ready = schedule.state.value.content != ScheduleViewModel.Content.Loading
+                        Analytics.track(AnalyticsEvent.launchSplashEnded(scheduleReady = ready, full = pace.pace == LaunchMotion.Pace.FULL))
+                        schedule.setSplashCovers(false)
                     },
-                    onFinish = { splash = false },
+                    onFinish = {
+                        schedule.setSplashCovers(false)
+                        splash = false
+                    },
                 )
             }
         }

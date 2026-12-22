@@ -1,13 +1,22 @@
 package ca.traintimes.app.app
 
 import android.content.Context
+import android.content.SharedPreferences
+import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.realtime.GtfsRealtimeStore
 import ca.traintimes.shared.realtime.HttpGet
+import ca.traintimes.shared.realtime.PlatformStore
 import ca.traintimes.shared.realtime.Relay
+import ca.traintimes.shared.realtime.RelayTrainPositions
+import ca.traintimes.shared.schedule.DemoScheduleRepository
+import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.GtfsFeedStore
 import ca.traintimes.shared.schedule.GtfsScheduleRepository
+import ca.traintimes.shared.schedule.MockTimeClock
+import ca.traintimes.shared.schedule.MockTimeSetting
 import ca.traintimes.shared.schedule.ScheduleRepository
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,14 +29,18 @@ import java.net.URL
 
 /**
  * Where Schedule's data comes from on the phone (the iPhone's `ScheduleDependencies.app()`): GO's GTFS feed, kept in the
- * app's files, and GO's live alerts through the alert server's relay (D88: the app ships no key). TT-303 reads the
- * timetable's last day and the line notices from it; TT-304 adds the trains.
+ * app's files, and GO's live trip updates, alerts, platforms and train positions through the alert server's relay (D88:
+ * the app ships no key). Around them, Settings › Testing's Demo trains and Mock time ([TestingSettings], read on each
+ * call; TT-307 builds the page), which pass everything through while they are off.
  */
 object ScheduleDependencies {
     /** Where the feed's background refresh runs: it outlives the screen that asked. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    fun app(context: Context): ScheduleRepository {
+    /** Schedule's repository and clock. */
+    class Schedule(val repository: ScheduleRepository, val clock: AppClock)
+
+    fun app(context: Context, testing: TestingSettings): Schedule {
         val http = Http
         val store = GtfsFeedStore(
             fileSystem = FileSystem.SYSTEM,
@@ -36,7 +49,16 @@ object ScheduleDependencies {
             scope = scope,
             download = { http.get(GtfsFeedStore.FEED_URL) },
         )
-        return GtfsScheduleRepository(store = store, alerts = GtfsRealtimeStore.relay(http, Relay.ALERTS))
+        val feed = GtfsScheduleRepository(
+            store = store,
+            live = GtfsRealtimeStore.relay(http),
+            alerts = GtfsRealtimeStore.relay(http, Relay.ALERTS),
+            platforms = PlatformStore.relay(http),
+            trains = RelayTrainPositions.relay(http),
+        )
+        val clock = MockTimeClock(SystemClock, setting = testing::mockTime)
+        val repository = DemoScheduleRepository(feed, clock, mode = testing::demoTrains, isMockTime = { testing.mockTime() != null })
+        return Schedule(repository, clock)
     }
 
     /** A plain GET on the IO threads, 10 s to connect and 30 s to read. */
@@ -52,5 +74,33 @@ object ScheduleDependencies {
                 connection.disconnect()
             }
         }
+    }
+}
+
+/**
+ * Settings › Testing's Demo trains and Mock time (the iPhone's `DemoTrains.stored` and `MockTime.stored`), under the
+ * iPhone's names: the mode's key, and Mock time's start and the real moment it was set, in seconds since 1970.
+ */
+class TestingSettings(private val preferences: SharedPreferences) {
+    fun demoTrains(): DemoTrains = DemoTrains.of(preferences.getString(DemoTrains.SETTING, null))
+
+    fun setDemoTrains(mode: DemoTrains) = preferences.edit().putString(DemoTrains.SETTING, mode.key).apply()
+
+    fun mockTime(): MockTimeSetting? {
+        if (!preferences.contains(MockTimeSetting.START)) return null
+        val start = Instant.fromEpochSeconds(preferences.getLong(MockTimeSetting.START, 0))
+        val setAt = Instant.fromEpochSeconds(preferences.getLong(MockTimeSetting.SET_AT, 0))
+        return MockTimeSetting(start, setAt)
+    }
+
+    /** Mock time from [start], running on from [now] (the real clock); null turns it off. */
+    fun setMockTime(start: Instant?, now: Instant = SystemClock.now()) {
+        val editor = preferences.edit()
+        if (start == null) {
+            editor.remove(MockTimeSetting.START).remove(MockTimeSetting.SET_AT)
+        } else {
+            editor.putLong(MockTimeSetting.START, start.epochSeconds).putLong(MockTimeSetting.SET_AT, now.epochSeconds)
+        }
+        editor.apply()
     }
 }

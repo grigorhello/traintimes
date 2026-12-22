@@ -136,8 +136,15 @@ fun NotificationsOffContent(onTurnOn: () -> Unit, onLater: () -> Unit, modifier:
  * notify you." with Turn on in Settings.
  */
 @Composable
-fun NotificationsOffCard(count: Int, onTurnOn: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().background(TTColor.surface, RoundedCornerShape(TTRadius.lg)).testTag("alerts.notificationsOff")) {
+fun NotificationsOffCard(
+    count: Int,
+    onTurnOn: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Settings' copy has its own ids (TT-307). */
+    cardTag: String = "alerts.notificationsOff",
+    buttonTag: String = "alerts.turnOnInSettings",
+) {
+    Column(modifier.fillMaxWidth().background(TTColor.surface, RoundedCornerShape(TTRadius.lg)).testTag(cardTag)) {
         Row(Modifier.padding(TTSpace.s4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(TTSize.targetMin).background(TTColor.cancelFill, CircleShape), contentAlignment = Alignment.Center) {
                 BellGlyph(TTColor.cancelInk, filled = true, slashed = true, weight = 2.1f, modifier = Modifier.size(18.dp))
@@ -155,7 +162,7 @@ fun NotificationsOffCard(count: Int, onTurnOn: () -> Unit, modifier: Modifier = 
             text = stringResource(R.string.android_notifications_turn_on),
             feel = HapticMoment.PRESS,
             onClick = onTurnOn,
-            modifier = Modifier.fillMaxWidth().padding(start = TTSpace.s4, end = TTSpace.s4, bottom = TTSpace.s4).testTag("alerts.turnOnInSettings"),
+            modifier = Modifier.fillMaxWidth().padding(start = TTSpace.s4, end = TTSpace.s4, bottom = TTSpace.s4).testTag(buttonTag),
         )
     }
 }

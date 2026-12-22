@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
@@ -71,6 +73,12 @@ import ca.traintimes.app.design.TTRadius
 import ca.traintimes.app.design.TTSize
 import ca.traintimes.app.design.TTSpace
 import ca.traintimes.app.design.play
+import ca.traintimes.app.feedback.FEEDBACK_PILL_CHROME
+import ca.traintimes.app.feedback.FeedbackButton
+import ca.traintimes.app.feedback.FeedbackNudgeWhileStill
+import ca.traintimes.app.feedback.FeedbackOpenSource
+import ca.traintimes.app.feedback.LocalFeedback
+import ca.traintimes.app.feedback.restartsNudge
 import ca.traintimes.app.route.RouteForm
 import ca.traintimes.app.route.StationPickerPanel
 import ca.traintimes.app.route.attachedShadow
@@ -118,13 +126,21 @@ fun ScheduleScreen(
         TimeFormatter(TimeFormat.DEVICE, deviceUsesTwentyFourHour = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(false))
     }
 
+    // The Feedback button asks once Schedule is still: loaded, its arrival played, nothing over it (TT-228, D112).
+    val feedback = LocalFeedback.current
+    val capsule = bells?.state?.collectAsState()?.value?.capsule
+    FeedbackNudgeWhileStill(
+        still = state.content != ScheduleViewModel.Content.Loading && !state.isArriving && !picking &&
+            !state.noticesOpen && state.openedTrip == null && capsule == null,
+    )
+
     // Android's back closes the picker first, with the X's Tap (D164 (f)).
     BackHandler(enabled = picking) {
         haptics.play(HapticMoment.PRESS)
         model.closePicker()
     }
 
-    Box(modifier.fillMaxSize().background(TTColor.canvas)) {
+    Box(modifier.fillMaxSize().background(TTColor.canvas).restartsNudge(feedback?.nudge)) {
         Column(Modifier.fillMaxSize().padding(top = top + TTSpace.s3)) {
             Column(Modifier.padding(horizontal = TTSpace.s5)) {
                 state.route?.line?.let { line ->
@@ -239,30 +255,50 @@ private fun picking(form: RouteForm, state: RouteForm.State, model: ScheduleView
     onCancel = model::closePicker,
 )
 
-/** The GO line's tile and its name in 26 sp bold, with the amber Notice chip at the row's end. */
+/**
+ * The GO line's tile and its name in 26 sp bold, with the amber Notice chip and, in the early stage, the Feedback button
+ * at the row's end (TT-202, D85). Beside the Feedback button the chip is its glyph alone, and the button is its glyph
+ * alone beside the chip or wherever its word would cut the line's name short (TT-266, D138).
+ */
 @Composable
 private fun LineRow(line: Line, hasNotices: Boolean, onNotice: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(LineTileSize.size).padding(start = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LINE_ROW_GAP),
-    ) {
-        LineTile(line)
-        Text(
-            text = line.name,
-            style = TTFont.lineName.copy(letterSpacing = (-0.6).sp),
-            color = TTColor.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() }.testTag("schedule.line"),
-        )
-        if (hasNotices) NoticeChip(onNotice)
+    val showsFeedback = LocalFeedback.current != null
+    BoxWithConstraints(Modifier.fillMaxWidth().height(LineTileSize.size).padding(start = 2.dp)) {
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val nameStyle = TTFont.lineName.copy(letterSpacing = (-0.6).sp)
+        val feedbackWord = stringResource(R.string.schedule_feedback)
+        val compactFeedback = hasNotices || with(density) {
+            val name = measurer.measure(line.name, nameStyle).size.width.toDp()
+            val word = measurer.measure(feedbackWord, TTFont.badgeLarge.copy(letterSpacing = (-0.2).sp)).size.width.toDp()
+            LineTileSize.size + LINE_ROW_GAP + name + LINE_ROW_GAP + FEEDBACK_PILL_CHROME + word > maxWidth
+        }
+        Row(
+            Modifier.fillMaxWidth().height(LineTileSize.size),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LINE_ROW_GAP),
+        ) {
+            LineTile(line)
+            Text(
+                text = line.name,
+                style = nameStyle,
+                color = TTColor.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() }.testTag("schedule.line"),
+            )
+            if (hasNotices) NoticeChip(onNotice, compact = showsFeedback)
+            if (showsFeedback) FeedbackButton(FeedbackOpenSource.SCHEDULE, "schedule.feedback", compact = compactFeedback)
+        }
     }
 }
 
-/** "Notice" in amber: a 30 dp capsule in a 44 dp tall target that takes only the chip's height in the row. */
+/**
+ * "Notice" in amber: a 30 dp capsule in a 44 dp tall target that takes only the chip's height in the row; beside the
+ * Feedback button, its glyph alone in a 30 dp circle.
+ */
 @Composable
-private fun NoticeChip(onClick: () -> Unit) {
+private fun NoticeChip(onClick: () -> Unit, compact: Boolean) {
     val label = stringResource(R.string.schedule_line_notice)
     TTButton(
         feel = HapticMoment.PRESS,
@@ -273,17 +309,20 @@ private fun NoticeChip(onClick: () -> Unit) {
             Row(
                 Modifier
                     .height(30.dp)
+                    .then(if (compact) Modifier.size(30.dp) else Modifier)
                     .background(TTColor.delayFill, CircleShape)
-                    .padding(start = 10.dp, end = TTSpace.s3),
+                    .padding(start = if (compact) 0.dp else 10.dp, end = if (compact) 0.dp else TTSpace.s3),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
             ) {
                 WarningGlyph(TTColor.delayInk, Modifier.size(TTSize.iconSM + 1.dp))
-                Text(
-                    text = stringResource(R.string.schedule_notice_chip),
-                    style = TTFont.badgeLarge.copy(letterSpacing = (-0.2).sp),
-                    color = TTColor.delayInk,
-                )
+                if (!compact) {
+                    Text(
+                        text = stringResource(R.string.schedule_notice_chip),
+                        style = TTFont.badgeLarge.copy(letterSpacing = (-0.2).sp),
+                        color = TTColor.delayInk,
+                    )
+                }
             }
         }
     }

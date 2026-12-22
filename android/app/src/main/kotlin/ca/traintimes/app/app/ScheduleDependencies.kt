@@ -15,6 +15,7 @@ import ca.traintimes.shared.schedule.DemoScheduleRepository
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.GtfsFeedStore
 import ca.traintimes.shared.schedule.GtfsScheduleRepository
+import ca.traintimes.shared.schedule.MockLive
 import ca.traintimes.shared.schedule.MockTimeClock
 import ca.traintimes.shared.schedule.MockTimeSetting
 import ca.traintimes.shared.schedule.ScheduleRepository
@@ -32,8 +33,8 @@ import java.net.URL
 /**
  * Where Schedule's data comes from on the phone (the iPhone's `ScheduleDependencies.app()`): GO's GTFS feed, kept in the
  * app's files, and GO's live trip updates, alerts, platforms and train positions through the alert server's relay (D88:
- * the app ships no key). Around them, Settings › Testing's Demo trains and Mock time ([TestingSettings], read on each
- * call; TT-307 builds the page), which pass everything through while they are off.
+ * the app ships no key). Around them, Settings › Testing's Demo trains, Live data and Mock time ([TestingSettings], read
+ * on each call, TT-307), which pass everything through while they are off, and always in a release build.
  */
 object ScheduleDependencies {
     /** Where the feed's background refresh runs: it outlives the screen that asked. */
@@ -59,7 +60,13 @@ object ScheduleDependencies {
             trains = RelayTrainPositions.relay(http),
         )
         val clock = MockTimeClock(SystemClock, setting = testing::mockTime)
-        val repository = DemoScheduleRepository(feed, clock, mode = testing::demoTrains, isMockTime = { testing.mockTime() != null })
+        val repository = DemoScheduleRepository(
+            feed,
+            clock,
+            mode = testing::demoTrains,
+            isMockTime = { testing.mockTime() != null },
+            mockLive = testing::mockLive,
+        )
         return Schedule(repository, clock)
     }
 
@@ -100,16 +107,23 @@ object ScheduleDependencies {
 }
 
 /**
- * Settings › Testing's Demo trains and Mock time (the iPhone's `DemoTrains.stored` and `MockTime.stored`), under the
- * iPhone's names: the mode's key, and Mock time's start and the real moment it was set, in seconds since 1970.
+ * Settings › Testing's Demo trains, Live data and Mock time (the iPhone's `DemoTrains.stored`, `MockLive.stored` and
+ * `MockTime.stored`), under the iPhone's names: the modes' keys, and Mock time's start and the real moment it was set, in
+ * seconds since 1970. [enabled] is false in a release build (`BuildConfig.DEBUG`): then the page never shows and every
+ * setting reads off, whatever an older build left behind.
  */
-class TestingSettings(private val preferences: SharedPreferences) {
-    fun demoTrains(): DemoTrains = DemoTrains.of(preferences.getString(DemoTrains.SETTING, null))
+class TestingSettings(private val preferences: SharedPreferences, val enabled: Boolean) {
+    fun demoTrains(): DemoTrains =
+        if (enabled) DemoTrains.of(preferences.getString(DemoTrains.SETTING, null)) else DemoTrains.OFF
 
     fun setDemoTrains(mode: DemoTrains) = preferences.edit().putString(DemoTrains.SETTING, mode.key).apply()
 
+    fun mockLive(): MockLive = if (enabled) MockLive.of(preferences.getString(MockLive.SETTING, null)) else MockLive.OFF
+
+    fun setMockLive(mode: MockLive) = preferences.edit().putString(MockLive.SETTING, mode.key).apply()
+
     fun mockTime(): MockTimeSetting? {
-        if (!preferences.contains(MockTimeSetting.START)) return null
+        if (!enabled || !preferences.contains(MockTimeSetting.START)) return null
         val start = Instant.fromEpochSeconds(preferences.getLong(MockTimeSetting.START, 0))
         val setAt = Instant.fromEpochSeconds(preferences.getLong(MockTimeSetting.SET_AT, 0))
         return MockTimeSetting(start, setAt)

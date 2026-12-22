@@ -7,4 +7,13 @@
     <!-- The notification channel for alerts (D164 (i), TT-306); the other three come with their tickets. -->
     <string name="android_channel_train_changes">Train changes</string>
     <string name="android_channel_train_changes_description">When a train in My trains is late, cancelled or changes</string>
+    <!-- Settings and feedback (TT-307): the iPhone's words where they name the iPhone, TestFlight or Xcode. -->
+    <string name="android_feedback_note">Sent with the app version and phone model. Nothing else.</string>
+    <string name="android_settings_testing_caption">Only in debug builds</string>
+    <string name="android_settings_testing_footnote">Toronto time. With mock time on, the real live data is off; Live data still works. Testing appears in debug builds only.</string>
+    <string name="android_haptics_footnote">Rail joint is two beats, light then heavy. Feel them on a phone: the emulator plays nothing.</string>
+    <string name="android_settings_mock_time_date">Date</string>
+    <string name="android_settings_mock_time_time">Time</string>
+    <string name="android_settings_mock_time_earlier">Earlier</string>
+    <string name="android_settings_mock_time_later">Later</string>
 </resources>

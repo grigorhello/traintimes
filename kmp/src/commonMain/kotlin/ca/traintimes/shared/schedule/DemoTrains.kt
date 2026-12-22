@@ -10,13 +10,14 @@ import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.models.Trip
 import ca.traintimes.shared.models.TripKey
+import ca.traintimes.shared.models.TripStop
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
  * Settings › Testing › Demo trains (the iPhone's `DemoTrains`, D49, TT-162), for test builds: made-up live status on
  * the real timetable, so delays, cancellations, offline and a platform still to come can be checked without waiting for
- * them. The Testing page that sets it is TT-307; Schedule reads it on every load (TT-304).
+ * them. Settings › Testing sets it (TT-307); Schedule reads it on every load (TT-304).
  */
 enum class DemoTrains(val key: String) {
     OFF("off"),
@@ -63,17 +64,26 @@ class MockTimeClock(
 
 /**
  * Demo trains around the real repository (the iPhone's `DemoScheduleRepository`): it changes live status and line
- * notices only, and with the setting off everything passes through. [mode] and [isMockTime] are read on each call.
- * With Mock time on, the real live status belongs to the real clock, so there is none.
+ * notices only, and with the setting off everything passes through. [mode], [isMockTime] and [mockLive] are read on
+ * each call. With Mock time on, the real live status belongs to the real clock, so there is none. Live data
+ * ([MockLive], TT-307) is a made-up feed used while Demo trains is off; Delays, Offline and Platform win over it.
  */
 class DemoScheduleRepository(
     private val base: ScheduleRepository,
     private val clock: AppClock,
     private val mode: () -> DemoTrains,
     private val isMockTime: () -> Boolean = { false },
+    private val mockLive: () -> MockLive = { MockLive.OFF },
 ) : ScheduleRepository {
+    /** The made-up feed that applies now, or null for the real one. */
+    private val activeMockLive: MockLive?
+        get() = if (mode() == DemoTrains.OFF) mockLive().takeIf { it != MockLive.OFF } else null
+
     override suspend fun trips(route: Route, day: ServiceDay): List<Trip> {
         val trips = base.trips(route, day)
+        // Live data › Mixed and Board post a platform on every train; Board's next train needs one to read Boarding.
+        val feed = activeMockLive
+        if (feed == MockLive.MIXED || feed == MockLive.BOARDING) return MockLiveFeed.withPlatforms(trips)
         return if (mode() == DemoTrains.AWAITING_PLATFORM) awaitingPlatform(trips, day) else trips
     }
 
@@ -92,6 +102,7 @@ class DemoScheduleRepository(
 
     override suspend fun liveStatus(route: Route, day: ServiceDay): LiveSnapshot {
         val now = clock.now()
+        activeMockLive?.let { return MockLiveFeed.snapshot(it, base.trips(route, day), now) }
         return when (mode()) {
             DemoTrains.OFF -> if (isMockTime()) LiveSnapshot.EMPTY else base.liveStatus(route, day)
             DemoTrains.OFFLINE -> LiveSnapshot(updatedAt = now - OFFLINE_LAST_UPDATED_MINUTES.minutes, isOffline = true)
@@ -122,14 +133,18 @@ class DemoScheduleRepository(
     }
 
     override suspend fun lineNotices(line: Line): List<LineNotice> {
-        if (mode() != DemoTrains.DELAYS) return base.lineNotices(line)
+        if (mode() != DemoTrains.DELAYS && activeMockLive != MockLive.MIXED) return base.lineNotices(line)
         val now = clock.now()
         // A new id each hour, so a dismissed demo notice comes back for the next test.
         val hour = now.epochSeconds / 3600
         return listOf(LineNotice(id = "demo-${line.id}-$hour", lineName = line.name, text = DEMO_NOTICE, reportedAt = now))
     }
 
-    override suspend fun stops(trip: TripKey, route: Route) = base.stops(trip, route)
+    override suspend fun stops(trip: TripKey, route: Route): List<TripStop> {
+        val stops = base.stops(trip, route)
+        if (activeMockLive == null) return stops
+        return MockLiveFeed.stops(stops, trip, liveStatus(route, trip.serviceDay))
+    }
 
     override suspend fun lastServiceDay(): ServiceDay? = base.lastServiceDay()
 

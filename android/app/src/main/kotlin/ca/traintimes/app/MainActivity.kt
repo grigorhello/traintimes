@@ -22,11 +22,16 @@ import ca.traintimes.app.app.TrainTimesApp
 import ca.traintimes.app.design.AndroidHaptics
 import ca.traintimes.app.design.LocalHaptics
 import ca.traintimes.app.design.TrainTimesTheme
+import ca.traintimes.app.feedback.FeedbackAccess
+import ca.traintimes.app.feedback.FeedbackContext
+import ca.traintimes.app.feedback.FeedbackNudge
+import ca.traintimes.app.feedback.FeedbackViewModel
 import ca.traintimes.app.push.NotificationLink
 import ca.traintimes.app.route.RecentRoutes
 import ca.traintimes.app.route.RouteStore
 import ca.traintimes.app.schedule.DismissedNotices
 import ca.traintimes.app.schedule.ScheduleViewModel
+import ca.traintimes.app.settings.SettingsViewModel
 import ca.traintimes.app.tripdetails.AndroidMaps
 import ca.traintimes.app.tripdetails.TripDetailsViewModel
 import ca.traintimes.app.welcome.LaunchPace
@@ -34,6 +39,7 @@ import ca.traintimes.app.welcome.WelcomeViewModel
 import ca.traintimes.shared.models.GoNetwork
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.ServiceDay
+import ca.traintimes.shared.feedback.HttpFeedbackSender
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.schedule.GoNetworkStations
 
@@ -48,7 +54,12 @@ class MainActivity : ComponentActivity() {
     /** A cold start with a saved route opens Schedule under the launch splash: its arrival plays from the lift. */
     private var opensUnderSplash = false
     /** The schedule, live status and clock every screen reads (Demo trains and Mock time wrapped in, TT-304). */
-    private val data by lazy { ScheduleDependencies.app(applicationContext, TestingSettings(preferences)) }
+    private val data by lazy { ScheduleDependencies.app(applicationContext, testing) }
+    /** Settings › Testing (TT-307): debug builds only, so a release build reads every setting off. */
+    private val testing by lazy { TestingSettings(preferences, enabled = BuildConfig.DEBUG) }
+    /** The Feedback button's nudge, one per app (TT-228, D112), and the sheet it opens. */
+    private val nudge by lazy { FeedbackNudge(preferences, SystemClock, playsByItself = true) }
+    private val feedback by lazy { FeedbackAccess(nudge) }
     private val schedule: ScheduleViewModel by viewModels {
         factory {
             ScheduleViewModel(
@@ -67,6 +78,22 @@ class MainActivity : ComponentActivity() {
     /** My trains (TT-306): the tab, and the bells Schedule's cards share with it. */
     private val alerts: AlertsViewModel by viewModels {
         factory { AlertsViewModel(process.alerts, data.repository, data.clock, haptics, shownRoute = { app.route.value }) }
+    }
+
+    /** The Settings tab (TT-307). */
+    private val settings: SettingsViewModel by viewModels {
+        factory {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            SettingsViewModel(
+                rules = process.alerts,
+                testing = testing,
+                nudge = nudge,
+                haptics = haptics,
+                clock = data.clock,
+                version = info.versionName.orEmpty(),
+                build = info.longVersionCode.toString(),
+            )
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,6 +122,11 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         alerts = alerts,
+                        settings = settings,
+                        feedback = feedback,
+                        feedbackModel = {
+                            FeedbackViewModel(HttpFeedbackSender(ScheduleDependencies.Http), FeedbackContext.of(applicationContext), haptics)
+                        },
                     )
                 }
             }
@@ -147,11 +179,13 @@ class MainActivity : ComponentActivity() {
         schedule.cameToForeground()
         schedule.startLive()
         alerts.cameToForeground()
+        nudge.cameToForeground()
     }
 
     override fun onStop() {
         schedule.stopLive()
         schedule.wentToBackground()
+        nudge.wentToBackground()
         haptics.hidden()
         Analytics.sceneChanged(onScreen = false)
         super.onStop()

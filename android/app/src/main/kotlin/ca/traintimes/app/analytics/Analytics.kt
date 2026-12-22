@@ -3,6 +3,7 @@ package ca.traintimes.app.analytics
 import ca.traintimes.app.alerts.NotificationPermission
 import ca.traintimes.shared.alerts.AlertRule
 import ca.traintimes.shared.models.Route
+import ca.traintimes.shared.onboard.AutoRideCheck
 
 /**
  * One product analytics event (the iPhone's `AnalyticsEvent`, TT-208, D92): a snake_case name and flat properties, each
@@ -185,6 +186,24 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
         fun rideStarted(source: String, demo: Boolean, express: Boolean, skippedStations: Int) = AnalyticsEvent(
             "ride_started",
             mapOf("source" to source, "demo" to demo, "express" to express, "skipped_stations" to skippedStations),
+        )
+
+        /** A ride started by itself (TT-242, D120; TT-316, D177): `auto` with `seconds_after`, no `express` or `skipped_stations`. */
+        fun rideStartedByItself(demo: Boolean, secondsAfter: Int) = AnalyticsEvent(
+            "ride_started",
+            mapOf("source" to "auto", "seconds_after" to secondsAfter, "demo" to demo),
+        )
+
+        /** The automatic ride's watch on an alerted train finished, or a gate kept one from arming (TT-242, D120; TT-316). */
+        fun autoRideChecked(check: AutoRideCheck, demo: Boolean) = AnalyticsEvent(
+            "auto_ride_checked",
+            buildMap {
+                put("outcome", check.outcome.value)
+                check.reason?.let { put("reason", it.value) }
+                check.secondsAfter?.let { put("seconds_after", it) }
+                check.armed?.let { put("armed", it.value) }
+                put("demo", demo)
+            },
         )
 
         /** A ride ended (TT-171; TT-314), with how long its screen was watched and how often it opened. */

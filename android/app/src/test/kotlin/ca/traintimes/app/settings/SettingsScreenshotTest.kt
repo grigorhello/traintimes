@@ -10,6 +10,7 @@ import ca.traintimes.app.alerts.NotificationPermission
 import ca.traintimes.app.app.Tab
 import ca.traintimes.app.app.TabBar
 import ca.traintimes.app.app.TestingSettings
+import ca.traintimes.app.autoride.AutoRideStore
 import ca.traintimes.app.design.TrainTimesTheme
 import ca.traintimes.app.direction.DirectionPermission
 import ca.traintimes.app.direction.DirectionStore
@@ -28,6 +29,9 @@ import ca.traintimes.app.ui.ReferencePhone
 import ca.traintimes.app.ui.referencePhone
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
 import ca.traintimes.shared.alerts.AlertRule
+import ca.traintimes.shared.onboard.AutoRideCheck
+import ca.traintimes.shared.onboard.DemoAutoRide
+import kotlinx.coroutines.flow.flowOf
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +63,7 @@ class SettingsScreenshotTest {
         rules: List<AlertRule> = emptyList(),
         lockCard: LockCardSwitch? = null,
         location: FakeDirectionLocation? = null,
+        autoRide: AutoRideStore? = null,
     ): SettingsViewModel {
         val store = AlertFixtures.rules(scope, permissions = permissions)
         runBlocking { for (rule in rules) store.commit(rule) }
@@ -66,8 +71,30 @@ class SettingsScreenshotTest {
         return SettingsViewModel(
             store, TestingSettings(preferences, enabled = true), nudge, FakeHaptics(), clock, "1.0", "1", realClock = clock, lockCard = lockCard,
             direction = location, directionStore = location?.let { DirectionStore(null) }, route = { ScheduleFixtures.route },
+            autoRideStore = autoRide, demoAutoRide = autoRide?.let { { _: DemoAutoRide -> } },
+            lastChecks = autoRide?.let { flowOf(AutoRideCheck(AutoRideCheck.Outcome.STARTED, secondsAfter = 64, armed = AutoRideCheck.Armed.OPEN)) },
         )
     }
+
+    /** Ride starts by itself's page (TT-316): on, or off after two Not on it. */
+    private fun autoRidePage(turnedOff: Boolean) = model(location = FakeDirectionLocation(), autoRide = autoRideStore(turnedOff)).apply { openAutoRide() }
+
+    private fun autoRideStore(turnedOff: Boolean) = AutoRideStore(MemoryPreferences()).apply {
+        if (turnedOff) repeat(2) { recordNotOnIt(clock.now()) }
+    }
+
+    /** Settings › Testing with the Automatic ride demo on Boards and the last check (TT-316). */
+    private fun demoAutoRide() = model(location = FakeDirectionLocation(), autoRide = autoRideStore(false)).apply {
+        open(SettingsViewModel.Page.TESTING)
+        setDemoAutoRide(DemoAutoRide.BOARDS)
+    }
+
+    @Test fun autoRideOnLight() = autoRidePage(turnedOff = false).let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun autoRideOnDark() = autoRidePage(turnedOff = false).let { model -> shoot(dark = true) { Settings(model) } }
+    @Test fun autoRideTurnedOffLight() = autoRidePage(turnedOff = true).let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun autoRideTurnedOffDark() = autoRidePage(turnedOff = true).let { model -> shoot(dark = true) { Settings(model) } }
+    @Test fun demoAutoRideLight() = demoAutoRide().let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun demoAutoRideDark() = demoAutoRide().let { model -> shoot(dark = true) { Settings(model) } }
 
     /** Nearest station first's page (TT-315): on, or allowed by the rider with Android's location refused. */
     private fun nearestPage(location: FakeDirectionLocation) = model(location = location).apply { openNearestStation() }

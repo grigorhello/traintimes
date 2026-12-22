@@ -67,6 +67,8 @@ import ca.traintimes.app.R
 import ca.traintimes.app.alerts.AlertBellModel
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
+import ca.traintimes.app.autoride.AutoRideStripCard
+import ca.traintimes.app.autoride.LocalAutoRideStrip
 import ca.traintimes.app.design.DayStrip
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.LineTile
@@ -164,10 +166,15 @@ fun ScheduleScreen(
     val active = onBoard?.active?.collectAsState()?.value
     val lateState = onBoard?.lateRides?.state?.collectAsState()?.value
     val rideStrip = active?.strip(formatter)?.takeIf { !picking }
-    val refund = lateState?.let { onBoard.lateRides.shown(it) }?.takeIf { rideStrip == null && !picking }
+    // Ride starts by itself's one-time strip (TT-316, D177) once the ride that started by itself is over.
+    val autoRideStrip = LocalAutoRideStrip.current
+    val autoRideVersion = autoRideStrip?.version?.collectAsState()?.value
+    val autoRideDue = remember(autoRideStrip, autoRideVersion, active == null) { autoRideStrip?.isShown == true }
+    val showsAutoRide = autoRideDue && rideStrip == null && !picking
+    val refund = lateState?.let { onBoard.lateRides.shown(it) }?.takeIf { rideStrip == null && !showsAutoRide && !picking }
     LaunchedEffect(refund) { if (refund != null) onBoard.lateRides.stripAppeared() }
     val showsStrip = firstTrain != null && firstTrainState != null && firstTrain.isShown(hasTrain, firstTrainState) && !picking &&
-        rideStrip == null && refund == null
+        rideStrip == null && !showsAutoRide && refund == null
     LaunchedEffect(showsStrip) { if (showsStrip) firstTrain.stripAppeared(hasTrain) }
     // "Pick my train": back to Now, then the next train's bell pops once, 400 ms after the sheet starts to go. Silent.
     var bellHints by remember { mutableStateOf(emptyMap<TripKey, Int>()) }
@@ -268,6 +275,13 @@ fun ScheduleScreen(
                         Analytics.track(AnalyticsEvent.tripOpened(source = "ride", isToday = true))
                         model.openRide(active.key, active.route)
                     },
+                    modifier = Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s3 - 2.dp),
+                )
+            }
+            if (showsAutoRide) {
+                AutoRideStripCard(
+                    onOk = { autoRideStrip?.ok() },
+                    onTurnOff = { autoRideStrip?.turnOff() },
                     modifier = Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s3 - 2.dp),
                 )
             }

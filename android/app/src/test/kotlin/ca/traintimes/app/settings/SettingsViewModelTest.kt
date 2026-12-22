@@ -3,6 +3,8 @@ package ca.traintimes.app.settings
 import ca.traintimes.app.alerts.NotificationPermission
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.app.TestingSettings
+import ca.traintimes.app.autoride.AutoRideStore
+import ca.traintimes.app.autoride.AutoRideStrip
 import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.direction.DirectionPermission
 import ca.traintimes.app.direction.DirectionStore
@@ -17,6 +19,7 @@ import ca.traintimes.app.support.MemoryPreferences
 import ca.traintimes.app.support.RecordingAnalytics
 import ca.traintimes.app.support.ScheduleFixtures
 import ca.traintimes.shared.alerts.AlertRule
+import ca.traintimes.shared.onboard.DemoAutoRide
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
 import kotlin.time.Duration.Companion.days
@@ -157,6 +160,82 @@ class SettingsViewModelTest {
         assertEquals(listOf(HapticFeel.WARNING), haptics.played.map { it.first })
         val refused = nearest(FakeDirectionLocation(DirectionPermission.REFUSED), DirectionStore(null))
         assertEquals(SettingsViewModel.NearestLine.NEEDS_LOCATION, refused.state.value.nearestLine)
+    }
+
+    /** Settings with Ride starts by itself's store and strip (TT-316). */
+    private fun autoRide(
+        location: FakeDirectionLocation,
+        store: AutoRideStore,
+        demo: MutableList<DemoAutoRide> = mutableListOf(),
+    ): SettingsViewModel {
+        val rules = AlertFixtures.rules(scope)
+        val nudge = FeedbackNudge(preferences, clock, playsByItself = false)
+        return SettingsViewModel(
+            rules, TestingSettings(preferences, true), nudge, haptics, clock, "1.0", "1", realClock = clock,
+            direction = location, autoRideStore = store, autoRideStrip = AutoRideStrip(store) { !store.isOff },
+            demoAutoRide = { demo += it },
+        )
+    }
+
+    @Test
+    fun rideStartsByItselfsPageTurnsItOffAndOnWithItsFeelsAndEvents() {
+        val store = AutoRideStore(MemoryPreferences())
+        store.stripDue = true
+        val model = autoRide(FakeDirectionLocation(), store)
+        assertEquals(SettingsViewModel.FeatureState.ON, model.state.value.autoRide)
+        model.openAutoRide()
+        assertEquals(SettingsViewModel.Page.AUTO_RIDE, model.state.value.page)
+        model.tapAutoRide()
+        assertTrue(store.isOff)
+        // Turned off here answers the one-time strip too.
+        assertTrue(store.stripAnswered)
+        assertEquals(SettingsViewModel.FeatureState.OFF, model.state.value.autoRide)
+        model.tapAutoRide()
+        assertFalse(store.isOff)
+        assertEquals(listOf(HapticFeel.TAP, HapticFeel.RAIL_JOINT), haptics.played.map { it.first })
+        clock.now += 5.seconds
+        model.back()
+        assertEquals(
+            listOf(
+                "feature_intro_opened" to mapOf("feature" to "auto_ride", "source" to "row"),
+                "setting_changed" to mapOf("setting" to "auto_ride", "value" to "off", "from" to "intro"),
+                "setting_changed" to mapOf("setting" to "auto_ride", "value" to "on", "from" to "intro"),
+                "feature_intro_closed" to mapOf("feature" to "auto_ride", "steps_seen" to 3, "by_hand" to false, "seconds" to 5, "outcome" to "turned_on"),
+            ),
+            analytics.events.map { it.name to it.properties },
+        )
+    }
+
+    @Test
+    fun twoNotOnItSayWhyItIsOffUntilTurnedOnAgain() {
+        val store = AutoRideStore(MemoryPreferences())
+        val now = clock.now()
+        store.recordNotOnIt(now)
+        store.recordNotOnIt(now)
+        val model = autoRide(FakeDirectionLocation(), store)
+        assertEquals(SettingsViewModel.FeatureState.OFF, model.state.value.autoRide)
+        assertTrue(model.state.value.autoRideTurnedOff)
+        model.tapAutoRide()
+        assertEquals(SettingsViewModel.FeatureState.ON, model.state.value.autoRide)
+        assertFalse(model.state.value.autoRideTurnedOff)
+    }
+
+    @Test
+    fun theAutomaticRideDemoReadsOnWithoutPreciseLocationAndResetTurnsItOff() {
+        val store = AutoRideStore(MemoryPreferences())
+        val demo = mutableListOf<DemoAutoRide>()
+        val model = autoRide(FakeDirectionLocation(isPrecise = false), store, demo)
+        assertEquals(SettingsViewModel.FeatureState.NEEDS_LOCATION, model.state.value.autoRide)
+        model.setDemoAutoRide(DemoAutoRide.BOARDS)
+        assertEquals(DemoAutoRide.BOARDS, model.state.value.demoAutoRide)
+        assertEquals(SettingsViewModel.FeatureState.ON, model.state.value.autoRide)
+        assertTrue(model.state.value.isTestingActive)
+        model.playDemoAutoRide()
+        assertEquals(listOf(DemoAutoRide.BOARDS), demo)
+        model.resetTesting()
+        assertEquals(DemoAutoRide.OFF, model.state.value.demoAutoRide)
+        assertEquals(listOf(DemoAutoRide.BOARDS, DemoAutoRide.OFF), demo)
+        assertFalse(model.state.value.isTestingActive)
     }
 
     @Test

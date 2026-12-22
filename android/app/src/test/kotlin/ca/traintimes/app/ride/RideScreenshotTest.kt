@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import ca.traintimes.app.autoride.AutoRideStripCard
 import ca.traintimes.app.design.TTColor
 import ca.traintimes.app.design.TTRadius
 import ca.traintimes.app.design.TTSpace
@@ -68,6 +69,22 @@ class RideScreenshotTest {
 
     @Test fun moneyBackSheetLight() = shoot(dark = false) { MoneyBack() }
     @Test fun moneyBackSheetDark() = shoot(dark = true) { MoneyBack() }
+
+    // Ride starts by itself (TT-316, D177): Not on it in End ride's place for 10 min, and the one-time strip after the ride.
+    private fun startedByItself() = RideFixtures.moment(at(17, 34), undoable = true)
+
+    @Test fun notOnItLight() = shoot(dark = false) { Ride(startedByItself()) }
+    @Test fun notOnItDark() = shoot(dark = true) { Ride(startedByItself()) }
+
+    @Test fun autoRideStripLight() = shoot(dark = false) { AutoRideStrip() }
+    @Test fun autoRideStripDark() = shoot(dark = true) { AutoRideStrip() }
+
+    @Composable
+    private fun AutoRideStrip() {
+        Box(Modifier.fillMaxSize().background(TTColor.canvas)) {
+            AutoRideStripCard(onOk = {}, onTurnOff = {}, modifier = Modifier.padding(top = 96.dp).padding(horizontal = TTSpace.s5))
+        }
+    }
 
     private fun shoot(dark: Boolean, content: @Composable () -> Unit) {
         if (dark) paparazzi.unsafeUpdateConfig(deviceConfig = ReferencePhone.dark)

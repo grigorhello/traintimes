@@ -7,6 +7,7 @@ import ca.traintimes.shared.alerts.HttpReply
 import ca.traintimes.shared.alerts.HttpSend
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.SystemClock
+import ca.traintimes.shared.onboard.DemoAutoRide
 import ca.traintimes.shared.onboard.DemoRide
 import ca.traintimes.shared.realtime.GtfsRealtimeStore
 import ca.traintimes.shared.realtime.HttpGet
@@ -145,6 +146,13 @@ class TestingSettings(private val preferences: SharedPreferences, val enabled: B
     fun demoPlace(): String? = if (enabled) preferences.getString(DemoPlace.SETTING, null) else null
 
     fun setDemoPlace(stationId: String?) = preferences.edit().putString(DemoPlace.SETTING, stationId).apply()
+
+    /** Automatic ride (TT-316, D177): what the demo phone does when the demo train leaves. */
+    fun demoAutoRide(): DemoAutoRide =
+        if (enabled) DemoAutoRide.of(preferences.getString(DemoAutoRide.SETTING, null)) else DemoAutoRide.OFF
+
+    fun setDemoAutoRide(mode: DemoAutoRide) =
+        preferences.edit().putString(DemoAutoRide.SETTING, mode.key.takeIf { mode != DemoAutoRide.OFF }).apply()
 
     fun mockTime(): MockTimeSetting? {
         if (!enabled || !preferences.contains(MockTimeSetting.START)) return null

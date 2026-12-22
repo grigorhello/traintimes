@@ -107,6 +107,7 @@ import ca.traintimes.app.design.pinPath
 import ca.traintimes.app.design.play
 import ca.traintimes.app.welcome.LaunchMotion
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
+import ca.traintimes.shared.onboard.RideDetails
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.models.StationNames
@@ -167,7 +168,7 @@ fun TripDetailsSheet(model: TripDetailsViewModel, formatter: TimeFormatter, onCl
                     details = rideDetails,
                     line = state.route.line,
                     onClose = { scope.launch { sheet.hide() }.invokeOnCompletion { onClose() } },
-                    onEnd = model::endRide,
+                    onEnd = if (rideDetails.button == RideDetails.Button.NOT_ON_IT) model::notOnIt else model::endRide,
                     onWishTap = onBoard::wishTapped,
                     onStopsToggled = onBoard::stopsToggled,
                     modifier = Modifier.navigationBarsPadding(),

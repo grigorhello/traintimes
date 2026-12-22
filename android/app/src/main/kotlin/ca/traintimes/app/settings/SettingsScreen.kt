@@ -87,6 +87,7 @@ import ca.traintimes.app.feedback.FeedbackNudgeWhileStill
 import ca.traintimes.app.feedback.FeedbackOpenSource
 import ca.traintimes.app.feedback.LocalFeedback
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
+import ca.traintimes.shared.onboard.DemoAutoRide
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
 
@@ -123,6 +124,7 @@ fun SettingsScreen(model: SettingsViewModel, modifier: Modifier = Modifier) {
             SettingsViewModel.Page.HAPTICS -> SettingsHapticsPage(onBack = model::back)
             SettingsViewModel.Page.LOCK_CARD -> SettingsLockCardPage(state, model)
             SettingsViewModel.Page.NEAREST_STATION -> SettingsNearestStationPage(state, model)
+            SettingsViewModel.Page.AUTO_RIDE -> SettingsAutoRidePage(state, model)
         }
     }
 }
@@ -161,8 +163,9 @@ fun SettingsMainPage(state: SettingsViewModel.State, model: SettingsViewModel) {
                 modifier = Modifier.padding(bottom = 18.dp),
             )
         }
-        if (state.nearestStation != null || state.lockCardOn != null) {
-            // The features' rows (TT-262, D134): Nearest station first (TT-315) and the Lock Screen card (TT-310) so far.
+        if (state.nearestStation != null || state.autoRide != null || state.lockCardOn != null) {
+            // The features' rows (TT-262, D134): Nearest station first (TT-315), Ride starts by itself (TT-316) and the Lock
+            // Screen card (TT-310) so far.
             SettingsCard {
                 state.nearestStation?.let { nearest ->
                     SettingsRow(stringResource(R.string.settings_auto_direction), "settings.feature.nearest_station", onClick = model::openNearestStation) {
@@ -170,8 +173,15 @@ fun SettingsMainPage(state: SettingsViewModel.State, model: SettingsViewModel) {
                         RowGlyph(RowGlyphKind.CHEVRON)
                     }
                 }
-                state.lockCardOn?.let { on ->
+                state.autoRide?.let { autoRide ->
                     if (state.nearestStation != null) SettingsHairline()
+                    SettingsRow(stringResource(R.string.settings_auto_ride), "settings.feature.auto_ride", onClick = model::openAutoRide) {
+                        SettingsValue(stringResource(featureWord(autoRide)))
+                        RowGlyph(RowGlyphKind.CHEVRON)
+                    }
+                }
+                state.lockCardOn?.let { on ->
+                    if (state.nearestStation != null || state.autoRide != null) SettingsHairline()
                     SettingsRow(stringResource(R.string.settings_lock_card), "settings.feature.lock_card", onClick = model::openLockCard) {
                         SettingsValue(stringResource(if (on) R.string.settings_state_on else R.string.settings_state_off))
                         RowGlyph(RowGlyphKind.CHEVRON)
@@ -317,6 +327,44 @@ fun SettingsNearestStationPage(state: SettingsViewModel.State, model: SettingsVi
     }
 }
 
+/**
+ * Ride starts by itself's page (the iPhone's feature page, TT-262, D134; TT-316, D177): the name with its badge, the
+ * three steps in words, Turn on or Turn off, and the quiet line: two Not on it turned it off, what Android still has to
+ * allow, or the location stays on the phone.
+ */
+@Composable
+fun SettingsAutoRidePage(state: SettingsViewModel.State, model: SettingsViewModel) {
+    val autoRide = state.autoRide ?: return
+    val on = autoRide == SettingsViewModel.FeatureState.ON
+    SettingsPage(title = "", onBack = model::back) {
+        FeatureTitle(stringResource(R.string.settings_auto_ride), stringResource(featureWord(autoRide)), on, "intro.auto_ride")
+        Spacer(Modifier.height(TTSpace.s6))
+        IntroSteps(
+            listOf(
+                stringResource(R.string.intro_ride_1_title) to stringResource(R.string.intro_ride_1_detail),
+                stringResource(R.string.intro_ride_2_title) to stringResource(R.string.intro_ride_2_detail),
+                stringResource(R.string.intro_ride_3_title) to stringResource(R.string.intro_ride_3_detail),
+            ),
+        )
+        Spacer(Modifier.height(TTSpace.s6))
+        FeatureButton(on, onClick = model::tapAutoRide)
+        Text(
+            stringResource(
+                when {
+                    !on && state.autoRideTurnedOff -> R.string.settings_auto_ride_turned_off
+                    state.autoRideLine == SettingsViewModel.NearestLine.NEEDS_LOCATION -> R.string.android_auto_direction_needs_location
+                    state.autoRideLine == SettingsViewModel.NearestLine.NEEDS_PRECISE -> R.string.android_auto_direction_needs_precise
+                    else -> R.string.intro_location_stays
+                },
+            ),
+            style = TTFont.footnote,
+            color = TTColor.inkSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = TTSpace.s3).testTag("intro.line"),
+        )
+    }
+}
+
 /** A feature page's name with its On or Off badge. */
 @Composable
 private fun FeatureTitle(name: String, badge: String, on: Boolean, tag: String) {
@@ -407,6 +455,7 @@ private fun TestingRow(state: SettingsViewModel.State, onClick: () -> Unit) {
         }
         if (state.mockLive != MockLive.OFF) add(stringResource(R.string.settings_live_data_value, stringResource(mockLiveLabel(state.mockLive))))
         if (state.mockTimeStart != null) add(stringResource(R.string.settings_mock_time))
+        if (state.demoAutoRide != null && state.demoAutoRide != DemoAutoRide.OFF) add(stringResource(R.string.settings_demo_auto_ride))
     }
     val value = parts.ifEmpty { listOf(stringResource(R.string.settings_testing_off)) }.joinToString(" · ")
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(TTSpace.s2)) {

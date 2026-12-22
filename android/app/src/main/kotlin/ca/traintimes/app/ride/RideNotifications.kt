@@ -115,6 +115,17 @@ class RideNotifications(private val context: Context) : RideCardSurface {
             .setContentIntent(open(context))
             .build()
 
+        /** The location service's notification while Ride starts by itself watches a train (TT-316, D177). */
+        fun watching(context: Context): Notification = Notification.Builder(context, TrainNotifications.LIVE_CARD)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.ic_launcher_background))
+            .setContentTitle(context.getString(R.string.settings_auto_ride))
+            .setContentText(context.getString(R.string.autoride_strip_body))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open(context))
+            .build()
+
         /** Each stop's share of the bar. */
         private const val STEP = 100
 

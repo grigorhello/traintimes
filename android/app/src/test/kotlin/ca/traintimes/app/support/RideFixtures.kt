@@ -30,7 +30,7 @@ object RideFixtures {
     class Moment(val details: RideDetails, val strip: RideStrip?)
 
     /** The ride as it stands at [moment] (from 5:32 PM, or 5:50:45 PM late), with [wish] once it is due. */
-    fun moment(moment: Instant, late: Boolean = false, wish: String? = null): Moment = runBlocking {
+    fun moment(moment: Instant, late: Boolean = false, wish: String? = null, undoable: Boolean = false): Moment = runBlocking {
         val lateBy = if (late) DemoRide.LATE_BY_SECONDS else 0.0
         val clock = TestClock(at(17, 32).plusSeconds(lateBy))
         val engine = DemoRide.engine(day, clock, scope = null, tickIntervalMs = null, fixIntervalMs = null, lateBySeconds = lateBy)
@@ -44,7 +44,7 @@ object RideFixtures {
         val state = engine.state!!
         val ridePlan = engine.plan!!
         val shown = wish?.let { ArrivalWish(it, ArrivalWish.period(clock.now)) }
-        Moment(RideDetails.of(ridePlan, state, clock.now, formatter, shown)!!, RideStrip.of(ridePlan, state, clock.now, formatter))
+        Moment(RideDetails.of(ridePlan, state, clock.now, formatter, shown, undoable)!!, RideStrip.of(ridePlan, state, clock.now, formatter))
     }
 
     /** The demo's late ride, noted for the money back strip. */

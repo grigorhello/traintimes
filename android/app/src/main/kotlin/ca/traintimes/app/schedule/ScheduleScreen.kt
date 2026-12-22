@@ -84,6 +84,8 @@ import ca.traintimes.app.design.TTFont
 import ca.traintimes.app.design.TTRadius
 import ca.traintimes.app.design.TTSize
 import ca.traintimes.app.design.TTSpace
+import ca.traintimes.app.design.WrongTrainCard
+import ca.traintimes.app.design.WrongTrainCardSize
 import ca.traintimes.app.design.play
 import ca.traintimes.app.direction.DirectionIntroSheet
 import ca.traintimes.app.direction.DirectionLook
@@ -115,6 +117,7 @@ import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.models.TripKey
 import ca.traintimes.shared.onboard.RefundSheet
 import ca.traintimes.shared.onboard.RefundStrip
+import ca.traintimes.shared.onboard.WrongTrainDisplay
 import ca.traintimes.shared.rules.StationSuggestions.Field
 import kotlin.time.Instant
 import kotlinx.coroutines.delay
@@ -165,16 +168,18 @@ fun ScheduleScreen(
     val onBoard = LocalOnBoard.current
     val active = onBoard?.active?.collectAsState()?.value
     val lateState = onBoard?.lateRides?.state?.collectAsState()?.value
-    val rideStrip = active?.strip(formatter)?.takeIf { !picking }
+    // The wrong train warning (TT-317, D127) comes first in the slot, with or without a ride.
+    val wrongTrain = onBoard?.wrongTrainWarning?.collectAsState()?.value?.takeIf { !picking }
+    val rideStrip = active?.strip(formatter)?.takeIf { !picking && wrongTrain == null }
     // Ride starts by itself's one-time strip (TT-316, D177) once the ride that started by itself is over.
     val autoRideStrip = LocalAutoRideStrip.current
     val autoRideVersion = autoRideStrip?.version?.collectAsState()?.value
     val autoRideDue = remember(autoRideStrip, autoRideVersion, active == null) { autoRideStrip?.isShown == true }
-    val showsAutoRide = autoRideDue && rideStrip == null && !picking
-    val refund = lateState?.let { onBoard.lateRides.shown(it) }?.takeIf { rideStrip == null && !showsAutoRide && !picking }
+    val showsAutoRide = autoRideDue && rideStrip == null && wrongTrain == null && !picking
+    val refund = lateState?.let { onBoard.lateRides.shown(it) }?.takeIf { rideStrip == null && wrongTrain == null && !showsAutoRide && !picking }
     LaunchedEffect(refund) { if (refund != null) onBoard.lateRides.stripAppeared() }
     val showsStrip = firstTrain != null && firstTrainState != null && firstTrain.isShown(hasTrain, firstTrainState) && !picking &&
-        rideStrip == null && !showsAutoRide && refund == null
+        rideStrip == null && wrongTrain == null && !showsAutoRide && refund == null
     LaunchedEffect(showsStrip) { if (showsStrip) firstTrain.stripAppeared(hasTrain) }
     // "Pick my train": back to Now, then the next train's bell pops once, 400 ms after the sheet starts to go. Silent.
     var bellHints by remember { mutableStateOf(emptyMap<TripKey, Int>()) }
@@ -207,7 +212,8 @@ fun ScheduleScreen(
     // brings the first turn's sheet and AUTO.
     val autoMark = look?.showsMark?.collectAsState()?.value ?: false
     val autoMarkPops = look?.markPops?.collectAsState()?.value ?: 0
-    val busy = picking || state.noticesOpen || firstTrainState?.introOpen == true || lateState?.sheetOpen == true || rideStrip != null
+    val busy = picking || state.noticesOpen || firstTrainState?.introOpen == true || lateState?.sheetOpen == true || rideStrip != null ||
+        wrongTrain != null
     val inFront = state.openedTrip == null && feedback?.isOpen != true && bells?.state?.collectAsState()?.value?.sheet == null
     LaunchedEffect(look, inFront, busy, capsule != null, state.underSplash) {
         look ?: return@LaunchedEffect
@@ -267,6 +273,28 @@ fun ScheduleScreen(
             )
             state.statusRow?.let { row ->
                 FreshnessLine(row, formatter, Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s2).graphicsLayer { alpha = strip })
+            }
+            if (wrongTrain != null) {
+                // A tap on the card itself opens the ride while one runs, as on the iPhone; its buttons answer.
+                TTButton(
+                    feel = HapticMoment.PRESS,
+                    enabled = active != null,
+                    pressScale = 1f,
+                    onClick = {
+                        val ride = active ?: return@TTButton
+                        Analytics.track(AnalyticsEvent.tripOpened(source = "ride", isToday = true))
+                        model.openRide(ride.key, ride.route)
+                    },
+                    modifier = Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s3 - 2.dp),
+                ) {
+                    WrongTrainCard(
+                        display = WrongTrainDisplay.of(wrongTrain, formatter),
+                        onTrains = { onBoard.wrongTrainTrains() },
+                        onFine = { onBoard.wrongTrainFine() },
+                        size = WrongTrainCardSize.STRIP,
+                        tag = "schedule.wrongTrain",
+                    )
+                }
             }
             if (rideStrip != null) {
                 RideStripCard(

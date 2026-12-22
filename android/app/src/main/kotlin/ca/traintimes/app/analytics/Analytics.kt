@@ -4,6 +4,10 @@ import ca.traintimes.app.alerts.NotificationPermission
 import ca.traintimes.shared.alerts.AlertRule
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.onboard.AutoRideCheck
+import ca.traintimes.shared.onboard.WrongTrainAnswer
+import ca.traintimes.shared.onboard.WrongTrainShown
+import ca.traintimes.shared.onboard.WrongTrainSurface
+import ca.traintimes.shared.onboard.WrongTrainWarning
 
 /**
  * One product analytics event (the iPhone's `AnalyticsEvent`, TT-208, D92): a snake_case name and flat properties, each
@@ -118,8 +122,11 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
             mapOf("is_today" to isToday, "route_changed" to routeChanged, "is_on" to isOn),
         )
 
-        /** A notification tapped (TT-144): an alert (`alert`) or the departure question (`departure`). */
-        fun notificationOpened(kind: String) = AnalyticsEvent("notification_opened", mapOf("kind" to kind, "action" to "open"))
+        /**
+         * A notification tapped (TT-144): an alert (`alert`) or the departure question (`departure`); the wrong train
+         * warning's (`wrong_train`, TT-317) with `action` `open`, `trains` or `fine`.
+         */
+        fun notificationOpened(kind: String, action: String = "open") = AnalyticsEvent("notification_opened", mapOf("kind" to kind, "action" to action))
 
         /** Feedback or a question sent (TT-202, TT-307): `kind` `feedback` or `question`. */
         fun feedbackSent(kind: String, withEmail: Boolean) =
@@ -192,6 +199,40 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
         fun rideStartedByItself(demo: Boolean, secondsAfter: Int) = AnalyticsEvent(
             "ride_started",
             mapOf("source" to "auto", "seconds_after" to secondsAfter, "demo" to demo),
+        )
+
+        /** A wrong train warning showed, once per warning (TT-250, D127; TT-317). No station, line, trip or place. */
+        fun wrongTrainWarned(warning: WrongTrainWarning, shown: WrongTrainShown) = AnalyticsEvent(
+            "wrong_train_warned",
+            mapOf(
+                "reason" to warning.reason.value,
+                "evidence" to warning.evidence.value,
+                "source" to warning.source.value,
+                "shown" to shown.value,
+                "seconds_after" to warning.secondsAfter,
+                "demo" to warning.isDemo,
+            ),
+        )
+
+        /** The first way a wrong train warning ended, once per warning; `surface` on `fine` and `trains` only. */
+        fun wrongTrainAnswered(answer: WrongTrainAnswer, surface: WrongTrainSurface?, seconds: Int, demo: Boolean) = AnalyticsEvent(
+            "wrong_train_answered",
+            buildMap {
+                put("answer", answer.value)
+                if ((answer == WrongTrainAnswer.FINE || answer == WrongTrainAnswer.TRAINS) && surface != null) put("surface", surface.value)
+                put("seconds", seconds)
+                put("demo", demo)
+            },
+        )
+
+        /** A wrong train check closed (TT-251, D127; TT-317), once per train and day; `seconds` on `warned` and `with_train`. */
+        fun wrongTrainChecked(outcome: String, source: String, seconds: Int?) = AnalyticsEvent(
+            "wrong_train_checked",
+            buildMap {
+                put("outcome", outcome)
+                put("source", source)
+                if ((outcome == "warned" || outcome == "with_train") && seconds != null) put("seconds", seconds)
+            },
         )
 
         /** The automatic ride's watch on an alerted train finished, or a gate kept one from arming (TT-242, D120; TT-316). */

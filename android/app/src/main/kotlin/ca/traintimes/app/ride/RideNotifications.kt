@@ -10,8 +10,12 @@ import android.os.Build
 import ca.traintimes.app.MainActivity
 import ca.traintimes.app.R
 import ca.traintimes.app.push.TrainNotifications
+import ca.traintimes.app.wrongtrain.WrongTrainNotice
+import ca.traintimes.app.wrongtrain.WrongTrainShowing
 import ca.traintimes.shared.models.TripKey
+import ca.traintimes.shared.onboard.Ride
 import ca.traintimes.shared.onboard.RideCardContent
+import ca.traintimes.shared.onboard.WrongTrainWarning
 import kotlin.math.roundToInt
 
 /**
@@ -21,13 +25,23 @@ import kotlin.math.roundToInt
  * also the location service's notification while the ride reads the phone's location ([RideLocationService]). "Your stop
  * is next" is its own heads-up notification. A tap opens the ride.
  */
-class RideNotifications(private val context: Context) : RideCardSurface {
+class RideNotifications(private val context: Context) : RideCardSurface, WrongTrainShowing {
     private val manager: NotificationManager? get() = context.getSystemService(NotificationManager::class.java)
 
     /** The card as last posted, its bar to the step it draws: the same card is not posted again each second. */
     private var posted: RideCardContent? = null
 
+    /** The ride the card shows, and its content as last given, for when a wrong train warning gives the card back. */
+    private var shownKey: TripKey? = null
+    private var content: RideCardContent? = null
+
+    /** The wrong train warning that holds the card (TT-317): the ride's updates wait under it. */
+    private var wrong: Ride? = null
+
     override fun show(key: TripKey, content: RideCardContent) {
+        shownKey = key
+        this.content = content
+        if (wrong?.tripKey == key) return
         val shown = content.copy(progress = (content.progress * STEP).roundToInt().toDouble() / STEP)
         if (shown == posted && latest != null) return
         posted = shown
@@ -36,6 +50,30 @@ class RideNotifications(private val context: Context) : RideCardSurface {
         val manager = manager ?: return
         if (!manager.areNotificationsEnabled()) return
         manager.notify(RIDE_ID, notification)
+    }
+
+    /**
+     * The wrong train warning takes the ride's card over (D164 (k), TT-317): "Wrong train?", its line, the "Check" chip and
+     * its two answers, alerting on each of the five beats off screen; null gives the card back to the ride at once.
+     */
+    override fun showWrong(ride: Ride, warning: WrongTrainWarning?, body: String, alerts: Boolean): Boolean {
+        if (warning == null) {
+            if (wrong != ride) return false
+            wrong = null
+            posted = null
+            val key = shownKey ?: return true
+            content?.let { show(key, it) }
+            return true
+        }
+        val manager = manager ?: return false
+        if (shownKey != ride.tripKey || latest == null || !manager.areNotificationsEnabled()) return false
+        // A blocked card channel shows nothing: the warning goes as its own notification instead.
+        if (manager.getNotificationChannel(TrainNotifications.LIVE_CARD)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+        wrong = ride
+        val notification = WrongTrainNotice.card(context, warning, body, alerts, open(context))
+        latest = notification
+        manager.notify(RIDE_ID, notification)
+        return true
     }
 
     override fun yourStopIsNext(key: TripKey) {
@@ -55,6 +93,9 @@ class RideNotifications(private val context: Context) : RideCardSurface {
     override fun end() {
         latest = null
         posted = null
+        shownKey = null
+        content = null
+        wrong = null
         RideLocationService.stop(context)
         manager?.cancel(RIDE_ID)
         manager?.cancel(STOP_ID)

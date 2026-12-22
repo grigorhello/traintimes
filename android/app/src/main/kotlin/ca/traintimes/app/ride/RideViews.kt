@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -59,6 +60,7 @@ import ca.traintimes.app.design.TTSize
 import ca.traintimes.app.design.TTSpace
 import ca.traintimes.app.design.TrainGlyph
 import ca.traintimes.app.design.TripStatus
+import ca.traintimes.app.design.WrongTrainCard
 import ca.traintimes.app.design.monospacedDigit
 import ca.traintimes.app.design.pinPath
 import ca.traintimes.app.design.ttSheetCard
@@ -84,7 +86,11 @@ fun RideContent(
     onStopsToggled: (open: Boolean, stops: Int) -> Unit,
     modifier: Modifier = Modifier,
     stopsOpen: Boolean = false,
+    /** The wrong train warning's answers (TT-317): each plays its Tap in the model. */
+    onWrongTrains: () -> Unit = {},
+    onWrongFine: () -> Unit = {},
 ) {
+    val wrong = details.wrongTrain
     Column(modifier.fillMaxWidth().testTag("sheet.ride")) {
         RideHeader(line, onClose)
         Column(
@@ -93,17 +99,28 @@ fun RideContent(
                 .verticalScroll(rememberScrollState())
                 .padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s2, bottom = TTSpace.s5),
         ) {
-            Row(
-                Modifier.padding(bottom = TTSpace.s3).testTag("trip.onTrain"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                TrainGlyph(TTColor.accent, Modifier.size(26.dp))
-                Text(details.onTrain, style = TTFont.lineName.copy(letterSpacing = (-0.6).sp).monospacedDigit(), color = TTColor.ink, maxLines = 1)
+            // The line naming your train gives way while the wrong train warning stands (TT-250, D127): the warning asks
+            // whether this is your train at all.
+            if (wrong == null) {
+                Row(
+                    Modifier.padding(bottom = TTSpace.s3).testTag("trip.onTrain"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    TrainGlyph(TTColor.accent, Modifier.size(26.dp))
+                    Text(details.onTrain, style = TTFont.lineName.copy(letterSpacing = (-0.6).sp).monospacedDigit(), color = TTColor.ink, maxLines = 1)
+                }
             }
-            RideHero(details, onWishTap)
+            // The warning stands in the hero's place; the rail dims under it and takes no tap.
+            if (wrong != null) {
+                WrongTrainCard(wrong, onTrains = onWrongTrains, onFine = onWrongFine)
+            } else {
+                RideHero(details, onWishTap)
+            }
             Spacer(Modifier.height(TTSpace.s3))
-            RideStops(details, stopsOpen, onStopsToggled)
+            Box(if (wrong != null) Modifier.alpha(WARNED_RAIL_ALPHA) else Modifier) {
+                RideStops(details, stopsOpen, onStopsToggled, enabled = wrong == null)
+            }
         }
         RideButton(details.button, onEnd, Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, bottom = TTSpace.s5))
     }
@@ -227,7 +244,7 @@ private val MARKER = 20.dp
  * your stop's row tinted. Past seven rows it folds, and the card opens every row on a tap (Tick, `ride_stops_toggled`).
  */
 @Composable
-private fun RideStops(details: RideDetails, startsOpen: Boolean, onStopsToggled: (open: Boolean, stops: Int) -> Unit) {
+private fun RideStops(details: RideDetails, startsOpen: Boolean, onStopsToggled: (open: Boolean, stops: Int) -> Unit, enabled: Boolean = true) {
     var open by rememberSaveable { mutableStateOf(startsOpen) }
     val rows = details.rows(details.trainPosition, open)
     val heights = rows.map { if (it is RideDetails.Row.Fold) FOLD else ROW }
@@ -285,6 +302,7 @@ private fun RideStops(details: RideDetails, startsOpen: Boolean, onStopsToggled:
     if (details.folds) {
         TTButton(
             feel = null,
+            enabled = enabled,
             onClick = {
                 val count = details.foldedCount(details.trainPosition)
                 open = !open
@@ -447,3 +465,6 @@ fun RideStripCard(strip: RideStrip, onOpen: () -> Unit, modifier: Modifier = Mod
         }
     }
 }
+
+/** The rail under the wrong train warning (the iPhone's 0.4). */
+private const val WARNED_RAIL_ALPHA = 0.4f

@@ -9,6 +9,7 @@ import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.autoride.AutoRideStore
 import ca.traintimes.app.autoride.AutoRideStrip
+import ca.traintimes.app.wrongtrain.WrongTrainCheckResult
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.design.play
@@ -108,6 +109,8 @@ class SettingsViewModel(
     private val demoAutoRide: ((DemoAutoRide) -> Unit)? = null,
     /** Settings › Testing › Last check: the demo watch's, else the app's. */
     private val lastChecks: Flow<AutoRideCheck?>? = null,
+    /** Settings › Testing › Last wrong train check (TT-317): the app's check; null shows no row. */
+    private val lastWrongChecks: Flow<WrongTrainCheckResult?>? = null,
 ) : ViewModel() {
     enum class Page { MAIN, TESTING, HAPTICS, LOCK_CARD, NEAREST_STATION, AUTO_RIDE }
 
@@ -138,6 +141,12 @@ class SettingsViewModel(
         val ratingQueued: Boolean? = null,
         /** Demo ride › Arrives late is on (D155); null without the Demo ride rows. */
         val demoLate: Boolean? = null,
+        /** Demo ride › Wrong train is on (TT-317, D127); null without the Demo ride rows. */
+        val demoWrongTrain: Boolean? = null,
+        /** Settings › Testing › Last wrong train check shows. */
+        val hasWrongCheck: Boolean = false,
+        /** How the last wrong train check ended; null before one did. */
+        val lastWrong: WrongTrainCheckResult? = null,
         /** Nearest station first (TT-315); null without the row. */
         val nearestStation: FeatureState? = null,
         val nearestLine: NearestLine = NearestLine.STAYS,
@@ -183,6 +192,7 @@ class SettingsViewModel(
         }
         // Last check moves on its own (the demo plays in seconds).
         lastChecks?.let { checks -> viewModelScope.launch { checks.collect { check -> _state.update { it.copy(lastCheck = check) } } } }
+        lastWrongChecks?.let { checks -> viewModelScope.launch { checks.collect { check -> _state.update { it.copy(lastWrong = check) } } } }
     }
 
     fun open(page: Page) = _state.update { it.copy(page = page) }
@@ -431,6 +441,12 @@ class SettingsViewModel(
         _state.update(::read)
     }
 
+    /** Demo ride › Wrong train: the next demo ride leaves Union at 5:13 PM and warns 10 s in (TT-317, D127). */
+    fun toggleDemoWrongTrain() {
+        testing.setDemoWrongTrain(!testing.demoWrongTrain())
+        _state.update(::read)
+    }
+
     /** The tab came on screen again: the permission may have changed in Android's Settings. */
     fun appeared() {
         rules.refreshPermission()
@@ -537,6 +553,8 @@ class SettingsViewModel(
         firstTrainQueued = firstTrain?.state?.value?.forced,
         ratingQueued = rating?.isForced,
         demoLate = if (demoRide != null && testing.enabled) testing.demoLate() else null,
+        demoWrongTrain = if (demoRide != null && testing.enabled) testing.demoWrongTrain() else null,
+        hasWrongCheck = lastWrongChecks != null && testing.enabled,
         nearestStation = nearestState(),
         nearestLine = nearestLine(),
         demoPlace = route().let { DemoPlace.station(it, testing.demoPlace()) },

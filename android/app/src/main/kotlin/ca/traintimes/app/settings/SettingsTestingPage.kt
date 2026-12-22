@@ -47,11 +47,14 @@ import ca.traintimes.app.design.TTSpace
 import ca.traintimes.app.design.monospacedDigit
 import ca.traintimes.app.design.play
 import ca.traintimes.app.direction.DirectionLook
+import ca.traintimes.app.wrongtrain.WrongTrainCheckResult
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.models.StationNames
 import ca.traintimes.shared.onboard.AutoRideCheck
 import ca.traintimes.shared.onboard.DemoAutoRide
+import ca.traintimes.shared.onboard.WrongTrainReason
+import ca.traintimes.shared.onboard.WrongTrainSource
 import ca.traintimes.shared.rules.DirectionRule
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
@@ -248,6 +251,39 @@ fun SettingsTestingPage(state: SettingsViewModel.State, model: SettingsViewModel
                 SettingsRow(stringResource(R.string.settings_demo_late), "settings.demoLate", onClick = model::toggleDemoLate) {
                     SettingsValue(stringResource(if (late) R.string.settings_state_on else R.string.settings_state_off))
                 }
+                state.demoWrongTrain?.let { wrong ->
+                    SettingsHairline()
+                    SettingsRow(stringResource(R.string.settings_demo_wrong_train), "settings.demoWrongTrain", onClick = model::toggleDemoWrongTrain) {
+                        SettingsValue(stringResource(if (wrong) R.string.settings_state_on else R.string.settings_state_off))
+                    }
+                }
+            }
+            if (state.demoWrongTrain == true) {
+                Text(
+                    stringResource(R.string.settings_demo_wrong_train_detail),
+                    style = TTFont.footnote,
+                    color = TTColor.inkSecondary,
+                    modifier = Modifier.padding(start = TTSpace.s4, end = TTSpace.s4, top = TTSpace.s2),
+                )
+            }
+        }
+        if (state.hasWrongCheck) {
+            Spacer(Modifier.height(TTSpace.s3))
+            SettingsCard {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = TTSize.targetMin + TTSpace.s1).padding(horizontal = TTSpace.s4, vertical = TTSpace.s2).testTag("settings.lastWrong"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TTSpace.s3),
+                ) {
+                    Text(stringResource(R.string.settings_last_wrong), style = TTFont.body, color = TTColor.ink)
+                    Text(
+                        lastWrongText(state.lastWrong),
+                        style = TTFont.subhead,
+                        color = TTColor.inkSecondary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
         if (state.hasDemoCard) {
@@ -326,6 +362,52 @@ private fun lastCheckText(check: AutoRideCheck?): String {
     val context = LocalContext.current
     val formatter = TimeFormatter(TimeFormat.DEVICE, deviceUsesTwentyFourHour = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(false))
     return text + "\n" + stringResource(R.string.settings_last_check_hold, formatter.time(hold))
+}
+
+/**
+ * A wrong train check in words (the iPhone's `lastWrongText`, TT-317): what it decided, after how many whole seconds from
+ * the first moving fix, and why, then what it was tied to. Never a place.
+ */
+@Composable
+private fun lastWrongText(result: WrongTrainCheckResult?): String {
+    result ?: return stringResource(R.string.settings_last_wrong_none)
+    val seconds = (result.seconds ?: 0).toString()
+    val text = when (result.outcome) {
+        WrongTrainCheckResult.Outcome.WARNED -> stringResource(
+            R.string.settings_last_wrong_warned,
+            seconds,
+            stringResource(
+                when (result.reason ?: WrongTrainReason.SKIPS_STOP) {
+                    WrongTrainReason.WRONG_WAY -> R.string.settings_last_wrong_reason_wrong_way
+                    WrongTrainReason.SKIPS_STOP -> R.string.settings_last_wrong_reason_skips_stop
+                    WrongTrainReason.OTHER_LINE -> R.string.settings_last_wrong_reason_other_line
+                },
+            ),
+        )
+        WrongTrainCheckResult.Outcome.WITH_TRAIN -> stringResource(R.string.settings_last_wrong_with_train, seconds)
+        WrongTrainCheckResult.Outcome.NO_MATCH, WrongTrainCheckResult.Outcome.STAYED -> {
+            val why = stringResource(
+                when (result.why ?: WrongTrainCheckResult.Why.LIMIT) {
+                    WrongTrainCheckResult.Why.WALKED_AWAY -> R.string.settings_last_wrong_why_walked_away
+                    WrongTrainCheckResult.Why.LIMIT -> R.string.settings_last_wrong_why_limit
+                    WrongTrainCheckResult.Why.RIDE_ENDED -> R.string.settings_last_wrong_why_ride_ended
+                    WrongTrainCheckResult.Why.ARRIVED -> R.string.settings_last_wrong_why_arrived
+                },
+            )
+            stringResource(
+                if (result.outcome == WrongTrainCheckResult.Outcome.NO_MATCH) R.string.settings_last_wrong_no_match else R.string.settings_last_wrong_stayed,
+                why,
+            )
+        }
+    }
+    val source = stringResource(
+        when (result.source) {
+            WrongTrainSource.ALERT -> R.string.settings_last_wrong_source_alert
+            WrongTrainSource.ON_BOARD -> R.string.settings_last_wrong_source_on_board
+            WrongTrainSource.DEPARTURE -> R.string.settings_last_wrong_source_departure
+        },
+    )
+    return text + "\n" + source
 }
 
 private fun checkReasonWords(reason: AutoRideCheck.Reason): Int = when (reason) {

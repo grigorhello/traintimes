@@ -108,6 +108,11 @@
             android:name=".livecard.LiveCardReceiver"
             android:exported="false" />
 
+        <!-- The wrong train warning's "I’m fine" on the card or its notification (TT-317): answered without opening the app. -->
+        <receiver
+            android:name=".wrongtrain.WrongTrainReceiver"
+            android:exported="false" />
+
         <!-- Android's share sheet says which app took a shared train (TT-311): `train_shared`. -->
         <receiver
             android:name=".share.ShareChosenReceiver"

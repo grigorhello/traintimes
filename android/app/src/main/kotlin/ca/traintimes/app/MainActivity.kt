@@ -62,6 +62,8 @@ import ca.traintimes.app.welcome.WelcomeViewModel
 import ca.traintimes.app.widgets.PlacedWidgets
 import ca.traintimes.app.widgets.WidgetConfigs
 import ca.traintimes.app.widgets.WidgetsPlacedCount
+import ca.traintimes.app.wrongtrain.WrongTrainCheck
+import ca.traintimes.app.wrongtrain.WrongTrainNotice
 import ca.traintimes.shared.alerts.AlertRuleState
 import ca.traintimes.shared.feedback.HttpFeedbackSender
 import ca.traintimes.shared.formatter.TimeFormat
@@ -72,7 +74,10 @@ import ca.traintimes.shared.models.GoNetwork
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.models.SystemClock
+import ca.traintimes.shared.models.plusSeconds
 import ca.traintimes.shared.onboard.RideStartSource
+import ca.traintimes.shared.onboard.WrongTrainRoute
+import ca.traintimes.shared.onboard.WrongTrainSurface
 import ca.traintimes.shared.schedule.GoNetworkStations
 import ca.traintimes.shared.share.SharedTrainLink
 import ca.traintimes.shared.widgets.WidgetLink
@@ -174,6 +179,7 @@ class MainActivity : ComponentActivity() {
                 autoRideStrip = process.autoRideStrip,
                 demoAutoRide = process.onBoard::playAutoRideDemo,
                 lastChecks = combine(process.onBoard.demoAutoRideCheck, process.autoRide.lastCheck) { demo, app -> demo ?: app },
+                lastWrongChecks = process.wrongTrainCheck.lastCheck,
             )
         }
     }
@@ -185,6 +191,7 @@ class MainActivity : ComponentActivity() {
         process.permissions.attach(this)
         process.rideLocation.attach(this)
         process.onBoard.haptics = haptics
+        process.wrongTrain.haptics = haptics
         // Who chose each route, and the turns, go through the look (TT-315); its feels are the activity's.
         schedule.choices = look
         look.haptics = haptics
@@ -192,7 +199,7 @@ class MainActivity : ComponentActivity() {
         // A notification's, the departure card's, a widget's or a shared train's tap opens its train or route at once: no
         // splash over it.
         val coldStart = savedInstanceState == null && NotificationLink.of(intent) == null && widgetLink(intent) == null &&
-            cardLink(intent) == null && sharedLink(intent) == null && !isRideLink(intent)
+            cardLink(intent) == null && sharedLink(intent) == null && !isRideLink(intent) && !isWrongTrainLink(intent)
         opensUnderSplash = coldStart && app.route.value != null
         setContent {
             TrainTimesTheme {
@@ -237,9 +244,21 @@ class MainActivity : ComponentActivity() {
         // The ride saved on device runs on (TT-314), then Ride starts by itself picks up its train (TT-316); Settings' Demo
         // ride opens over Schedule by itself.
         process.autoRide.follow(process.rideEngine)
+        // The wrong train check follows the app's rides from launch (TT-317).
+        process.wrongTrainCheck
         lifecycleScope.launch {
             process.onBoard.restore()
             process.autoRide.restore()
+        }
+        // "Trains from …" (TT-317, D127): Schedule turns to the way back from the wrong train's next stop.
+        lifecycleScope.launch {
+            process.wrongTrain.routeRequest.filterNotNull().collect { request ->
+                val route = WrongTrainRoute.route(request, GoNetworkStations, data.repository, data.clock.now())
+                process.wrongTrain.routeHandled(request)
+                route ?: return@collect
+                app.showTab(Tab.SCHEDULE)
+                schedule.land(route, schedule.state.value.today)
+            }
         }
         // A ride that started by itself with the app in front opens once, over a Schedule at rest (TT-243, D120).
         lifecycleScope.launch {
@@ -289,11 +308,41 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLink(intent: Intent?) {
+        openWrongTrain(intent)
         openRideLink(intent)
         openNotification(intent)
         openWidget(intent)
         openCard(intent)
         openSharedTrain(intent)
+    }
+
+    private fun isWrongTrainLink(intent: Intent?): Boolean =
+        intent?.action == WrongTrainNotice.ACTION_TRAINS || intent?.action == WrongTrainNotice.ACTION_OPEN
+
+    /**
+     * The wrong train warning's notification (TT-317): its tap opens Schedule, where the strip shows the warning; "Trains
+     * from …" on it or on the ride's card answers, and Schedule turns to the way back (`notification_opened`).
+     */
+    private fun openWrongTrain(intent: Intent?) {
+        if (!isWrongTrainLink(intent) || intent == null) return
+        val action = intent.action
+        // Reopened from Recents: the answer was already given once.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
+            intent.action = null
+            return
+        }
+        val answer = WrongTrainNotice.answer(intent)
+        intent.action = null
+        if (action == WrongTrainNotice.ACTION_OPEN) {
+            Analytics.track(AnalyticsEvent.notificationOpened(WrongTrainNotice.ANALYTICS_KIND))
+            app.showTab(Tab.SCHEDULE)
+            return
+        }
+        answer ?: return
+        if (answer.surface == WrongTrainSurface.NOTIFICATION) {
+            Analytics.track(AnalyticsEvent.notificationOpened(WrongTrainNotice.ANALYTICS_KIND, action = "trains"))
+        }
+        process.wrongTrain.trains(answer.ride, answer.nextStopId, answer.ride.originId, answer.surface)
     }
 
     /** A shared train's link (TT-290, D158) that Android handed to the app: `https://traintimes.ca/ride/…`. */
@@ -439,6 +488,7 @@ class MainActivity : ComponentActivity() {
             while (true) {
                 val watch = process.autoRide
                 if (watch.mayArm) watch.consider(autoRideCandidates())
+                process.wrongTrainCheck.consider(wrongTrainCandidates())
                 delay(AUTO_RIDE_LOOK_MS)
             }
         }
@@ -451,6 +501,23 @@ class MainActivity : ComponentActivity() {
         val snapshot = process.alerts.snapshot.value
         val live = LiveDeparture.earliest(state.departures, state.now) { snapshot.isAlerted(it.trip, route) } ?: return emptyList()
         return listOf(AutoRideWatch.Candidate.of(route, live.departure))
+    }
+
+    /**
+     * Schedule's alerted trains today from L − 30 to L + 30 min, for the wrong train check (TT-317): the iPhone reads every
+     * alerted train of the day; Android reads those on the route Schedule shows (D178).
+     */
+    private fun wrongTrainCandidates(): List<AutoRideWatch.Candidate> {
+        val state = schedule.state.value
+        val route = state.route ?: return emptyList()
+        if (!state.isToday || state.freshness == null) return emptyList()
+        val snapshot = process.alerts.snapshot.value
+        val now = state.now
+        return state.departures
+            .filter { snapshot.isAlerted(it.trip, route) }
+            .filter { now >= it.departureTime.plusSeconds(-WrongTrainCheck.OPEN_LEAD_SECONDS) }
+            .filter { now <= it.departureTime.plusSeconds(WrongTrainCheck.STATION_TAIL_SECONDS) }
+            .map { AutoRideWatch.Candidate.of(route, it) }
     }
 
     /** A widget's `traintimes://` link, once. */

@@ -172,6 +172,8 @@ fun TripDetailsSheet(model: TripDetailsViewModel, formatter: TimeFormatter, onCl
                     onWishTap = onBoard::wishTapped,
                     onStopsToggled = onBoard::stopsToggled,
                     modifier = Modifier.navigationBarsPadding(),
+                    onWrongTrains = model::wrongTrainTrains,
+                    onWrongFine = model::wrongTrainFine,
                 )
             } else {
                 TripDetailsContent(

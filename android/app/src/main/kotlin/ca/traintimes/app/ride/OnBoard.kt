@@ -8,8 +8,11 @@ import ca.traintimes.app.autoride.AutoRideStore
 import ca.traintimes.app.autoride.AutoRideWatch
 import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.design.HapticFeel
+import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.design.NoHaptics
+import ca.traintimes.app.design.play
+import ca.traintimes.app.wrongtrain.WrongTrain
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.models.AppClock
@@ -40,6 +43,9 @@ import ca.traintimes.shared.onboard.RidePlan
 import ca.traintimes.shared.onboard.RideStartSource
 import ca.traintimes.shared.onboard.RideState
 import ca.traintimes.shared.onboard.RideStrip
+import ca.traintimes.shared.onboard.WrongTrainDisplay
+import ca.traintimes.shared.onboard.WrongTrainSurface
+import ca.traintimes.shared.onboard.WrongTrainWarning
 import ca.traintimes.shared.onboard.handOffClock
 import kotlin.random.Random
 import kotlin.time.Instant
@@ -104,6 +110,11 @@ class OnBoard(
     private val demoLate: () -> Boolean = { false },
     /** Ride starts by itself's store (TT-316, D177): Not on it's count and the one-time strip; null in tests that have none. */
     private val autoRideStore: AutoRideStore? = null,
+    /** The wrong train warning (TT-317, D127): the ride screen and the strip show it, End ride answers it. */
+    val wrongTrain: WrongTrain? = null,
+    /** Settings › Testing › Demo ride › Wrong train: the demo leaves Union at 5:13 PM and warns 10 s in. */
+    private val demoWrongTrain: () -> Boolean = { false },
+    private val wrongTrainDelayMs: Long = DemoRide.WRONG_TRAIN_DELAY_MS,
 ) {
     /** A ride that runs, at [now] on its engine's clock. */
     data class Active(
@@ -117,6 +128,8 @@ class OnBoard(
         val wish: ArrivalWish?,
         /** When Not on it stops showing: 10 min after a start by itself (TT-243, D120); null for any other ride. */
         val undoUntil: Instant? = null,
+        /** The wrong train warning about this ride, in the hero's place (TT-317). */
+        val wrongTrain: WrongTrainWarning? = null,
     ) {
         val key: TripKey get() = ride.tripKey
 
@@ -124,6 +137,7 @@ class OnBoard(
         val isUndoable: Boolean get() = undoUntil?.let { now < it } == true
 
         fun details(formatter: TimeFormatter): RideDetails? = RideDetails.of(plan, state, now, formatter, wish, isUndoable)
+            ?.let { details -> wrongTrain?.let { details.copy(wrongTrain = WrongTrainDisplay.of(it, formatter)) } ?: details }
 
         fun strip(formatter: TimeFormatter): RideStrip? = RideStrip.of(plan, state, now, formatter)
     }
@@ -154,6 +168,17 @@ class OnBoard(
 
     /** A ride can start on the app's engine (the GO feed's trips; none in fixture runs). */
     val canStart: Boolean get() = app?.canStart == true
+
+    /** The wrong train warning, with or without a ride: Schedule's strip slot shows it first (TT-317). */
+    val wrongTrainWarning: StateFlow<WrongTrainWarning?> = wrongTrain?.warnings ?: MutableStateFlow(null)
+
+    /** The demo's warning, 10 s into a Wrong train demo ride. */
+    private var demoWarning: Job? = null
+
+    init {
+        // The ride screen shows the warning in the hero's place as soon as it is raised, and the hero again once it goes.
+        if (wrongTrain != null) scope.launch { wrongTrain.warnings.collect { refresh() } }
+    }
 
     /** The first "I'm on board" shows the app's sheet first, then Android's location prompt (D60, D164). */
     val asksForLocation: Boolean get() = app?.asksForLocation == true
@@ -195,19 +220,33 @@ class OnBoard(
     suspend fun playDemo() {
         stopDemo()
         val late = demoLate()
+        val wrong = demoWrongTrain()
         val realStart = clock.now()
-        val demoClock = DemoRide.clock(realStart, late, clock)
+        val demoClock = DemoRide.clock(realStart, late && !wrong, clock, wrongTrain = wrong)
         val day = ServiceDay.calendarDayContaining(realStart)
         val engine = DemoRide.engine(
             day, demoClock, scope,
             tickIntervalMs = tickMs,
             fixIntervalMs = tickMs,
-            lateBySeconds = if (late) DemoRide.LATE_BY_SECONDS else 0.0,
+            lateBySeconds = if (late && !wrong) DemoRide.LATE_BY_SECONDS else 0.0,
         )
         if (!engine.start(DemoRide.ride(day), RideStartSource.ON_BOARD, asks = false)) return
         follow(engine, isDemo = true, DemoRide.route)
         sendStarted(RideStartSource.ON_BOARD, engine.plan, demo = true)
         _openRequest.value += 1
+        if (wrong) warnDemo(engine)
+    }
+
+    /** The Wrong train demo (TT-317, D127): 10 s in, the demo ride is on the wrong train, raised at its 6×. */
+    private fun warnDemo(engine: RideEngine) {
+        val wrongTrain = wrongTrain ?: return
+        demoWarning?.cancel()
+        demoWarning = scope.launch {
+            delay(wrongTrainDelayMs)
+            val ride = engine.ride ?: return@launch
+            if (this@OnBoard.engine !== engine || engine.state?.phase == RidePhase.ENDED) return@launch
+            wrongTrain.raise(DemoRide.wrongTrainWarning(ride), engine.now, DemoRide.SPEED)
+        }
     }
 
     /** [start] in OnBoard's own scope (a tap's), then [then] with whether it started. */
@@ -220,10 +259,39 @@ class OnBoard(
         scope.launch { playDemo() }
     }
 
-    /** End ride, or Done at your stop. */
+    /** End ride, or Done at your stop; a wrong train warning about this ride is answered first. */
     fun end() {
         val engine = engine ?: app ?: return
+        wrongTrain?.endedByRider(engine.rideOrSaved)
         engine.end()
+    }
+
+    // The wrong train warning (TT-317, D127)
+
+    /**
+     * "Trains from …" and the warning's expiry end [ride] as `wrong_train` (declined today, the sheet closes): the followed
+     * engine's, the demo's included, or the app's saved one before its restore. False when no such ride runs.
+     */
+    fun endWrongTrain(ride: Ride): Boolean {
+        val followed = engine
+        if (followed != null && followed.ride == ride && followed.state?.phase != RidePhase.ENDED) {
+            return followed.end(RideEndReason.WRONG_TRAIN) != null
+        }
+        val app = app ?: return false
+        if (app.rideOrSaved != ride) return false
+        return app.end(RideEndReason.WRONG_TRAIN) != null
+    }
+
+    /** "I’m fine" on Schedule's strip or the ride screen: Tap, then the warning goes. */
+    fun wrongTrainFine(surface: WrongTrainSurface = WrongTrainSurface.SCHEDULE) {
+        haptics.play(HapticMoment.UNDO)
+        wrongTrain?.fine(surface)
+    }
+
+    /** "Trains from …" on Schedule's strip or the ride screen: Tap, the ride ends and Schedule turns to the way back. */
+    fun wrongTrainTrains(surface: WrongTrainSurface = WrongTrainSurface.SCHEDULE) {
+        haptics.play(HapticMoment.UNDO)
+        wrongTrain?.trains(surface)
     }
 
     /** A demo ride plays: the app's automatic ride does not arm meanwhile. */
@@ -324,7 +392,10 @@ class OnBoard(
     }
 
     private fun stopDemo() {
+        demoWarning?.cancel()
+        demoWarning = null
         if (!isDemo) return
+        wrongTrain?.demoEnded()
         engine?.end()
         following?.cancel()
         following = null
@@ -348,6 +419,7 @@ class OnBoard(
         tappedYourStop = false
         wish = null
         engine.onEnded = { ending -> ended(engine, ending, isDemo) }
+        if (isDemo) wrongTrain?.followDemo(engine)
         following = scope.launch {
             launch { engine.events.collect { if (it is RideEvent.Phase) phase(it.phase) } }
             val interval = tickMs ?: return@launch
@@ -373,7 +445,8 @@ class OnBoard(
             return
         }
         val now = engine.now
-        val active = Active(ride, route ?: routeOf(ride), plan, state, now, isDemo, wishFor(engine, ride, state), engine.autoUndoUntil)
+        val warning = wrongTrain?.warning?.takeIf { it.ride == ride && it.isDemo == isDemo }
+        val active = Active(ride, route ?: routeOf(ride), plan, state, now, isDemo, wishFor(engine, ride, state), engine.autoUndoUntil, warning)
         _active.value = active
         val formatter = formatter()
         RideCardContent.of(plan, state, now, formatter, active.wish?.let(wishText))?.let { card?.show(ride.tripKey, it) }

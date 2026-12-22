@@ -291,9 +291,9 @@ fun DayTile(day: Int, isOn: Boolean, onTap: () -> Unit, modifier: Modifier = Mod
     }
 }
 
-private val CAPSULE_HEIGHT = 52.dp
-private val CAPSULE_RADIUS = 26.dp
+internal val CAPSULE_HEIGHT = 52.dp
+internal val CAPSULE_RADIUS = 26.dp
 private val PANEL_HEIGHT = 120.dp
 private val PANEL_ROW = 68.dp
-private val GLYPH = 20.dp
-private val CAPSULE_FONT = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+internal val GLYPH = 20.dp
+internal val CAPSULE_FONT = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)

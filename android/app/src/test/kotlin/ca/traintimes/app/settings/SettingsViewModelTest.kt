@@ -4,6 +4,9 @@ import ca.traintimes.app.alerts.NotificationPermission
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.design.HapticFeel
+import ca.traintimes.app.direction.DirectionPermission
+import ca.traintimes.app.direction.DirectionStore
+import ca.traintimes.app.direction.FakeDirectionLocation
 import ca.traintimes.app.feedback.FeedbackNudge
 import ca.traintimes.app.livecard.LockCardSwitch
 import ca.traintimes.app.support.AlertFixtures
@@ -97,6 +100,76 @@ class SettingsViewModelTest {
             ),
             analytics.events.map { it.name to it.properties },
         )
+    }
+
+    /** Settings with Nearest station first's reader and store (TT-315). */
+    private fun nearest(location: FakeDirectionLocation, store: DirectionStore, opened: MutableList<Unit> = mutableListOf()): SettingsViewModel {
+        val rules = AlertFixtures.rules(scope)
+        val nudge = FeedbackNudge(preferences, clock, playsByItself = false)
+        return SettingsViewModel(
+            rules, TestingSettings(preferences, true), nudge, haptics, clock, "1.0", "1", realClock = clock,
+            direction = location, directionStore = store, route = { ScheduleFixtures.route }, openAppSettings = { opened += Unit },
+        )
+    }
+
+    @Test
+    fun nearestStationFirstsPageTurnsItOffAndOnWithItsFeelsAndEvents() {
+        val store = DirectionStore(null)
+        val model = nearest(FakeDirectionLocation(), store)
+        assertEquals(SettingsViewModel.FeatureState.ON, model.state.value.nearestStation)
+        model.openNearestStation()
+        assertEquals(SettingsViewModel.Page.NEAREST_STATION, model.state.value.page)
+        model.tapNearestStation()
+        assertTrue(store.isOff)
+        assertEquals(SettingsViewModel.FeatureState.OFF, model.state.value.nearestStation)
+        model.tapNearestStation()
+        assertFalse(store.isOff)
+        assertEquals(listOf(HapticFeel.TAP, HapticFeel.RAIL_JOINT), haptics.played.map { it.first })
+        clock.now += 5.seconds
+        model.back()
+        assertEquals(
+            listOf(
+                "feature_intro_opened" to mapOf("feature" to "nearest_station", "source" to "row"),
+                "setting_changed" to mapOf("setting" to "auto_direction", "value" to "off", "from" to "intro"),
+                "setting_changed" to mapOf("setting" to "auto_direction", "value" to "on", "from" to "intro"),
+                "feature_intro_closed" to mapOf("feature" to "nearest_station", "steps_seen" to 3, "by_hand" to false, "seconds" to 5, "outcome" to "turned_on"),
+            ),
+            analytics.events.map { it.name to it.properties },
+        )
+    }
+
+    @Test
+    fun turningNearestStationFirstOnAsksAndroidOnceElseOpensItsSettings() {
+        val notAsked = FakeDirectionLocation(DirectionPermission.NOT_ASKED)
+        val store = DirectionStore(null).apply { isOff = true }
+        val asking = nearest(notAsked, store)
+        asking.tapNearestStation()
+        assertEquals(DirectionPermission.ALLOWED, notAsked.permission)
+        assertEquals(SettingsViewModel.FeatureState.ON, asking.state.value.nearestStation)
+        // Refused, or allowed without Precise Location: the app's page in Android's Settings, Warning, and it stays off.
+        haptics.played.clear()
+        val opened = mutableListOf<Unit>()
+        val coarse = nearest(FakeDirectionLocation(isPrecise = false), DirectionStore(null), opened)
+        assertEquals(SettingsViewModel.FeatureState.NEEDS_LOCATION, coarse.state.value.nearestStation)
+        assertEquals(SettingsViewModel.NearestLine.NEEDS_PRECISE, coarse.state.value.nearestLine)
+        coarse.tapNearestStation()
+        assertEquals(1, opened.size)
+        assertEquals(listOf(HapticFeel.WARNING), haptics.played.map { it.first })
+        val refused = nearest(FakeDirectionLocation(DirectionPermission.REFUSED), DirectionStore(null))
+        assertEquals(SettingsViewModel.NearestLine.NEEDS_LOCATION, refused.state.value.nearestLine)
+    }
+
+    @Test
+    fun demoPlaceIsOneOfTheRoutesTwoStationsAndResetTurnsItOff() {
+        val model = nearest(FakeDirectionLocation(), DirectionStore(null))
+        assertEquals(listOf("OA", "UN"), model.state.value.demoPlaces.map { it.id })
+        assertNull(model.state.value.demoPlace)
+        model.setDemoPlace("UN")
+        assertEquals("UN", model.state.value.demoPlace)
+        assertTrue(model.state.value.isTestingActive)
+        model.resetTesting()
+        assertNull(model.state.value.demoPlace)
+        assertFalse(model.state.value.isTestingActive)
     }
 
     @Test

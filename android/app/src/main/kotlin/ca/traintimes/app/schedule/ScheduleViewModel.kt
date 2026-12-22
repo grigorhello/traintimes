@@ -10,6 +10,10 @@ import ca.traintimes.app.app.RouteShowing
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.design.play
+import ca.traintimes.app.direction.RouteChoice
+import ca.traintimes.app.direction.RouteChoiceFollowing
+import ca.traintimes.app.direction.RouteTurnKind
+import ca.traintimes.app.direction.RouteTurning
 import ca.traintimes.app.route.RouteForm
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.models.AppClock
@@ -70,7 +74,7 @@ class ScheduleViewModel(
     splashCovers: Boolean = false,
     /** `boarding_shown` once per train, shared with Trip details (TT-305). */
     val boardingShown: BoardingShown = BoardingShown(),
-) : ViewModel() {
+) : ViewModel(), RouteTurning {
     data class State(
         val route: Route? = null,
         val today: ServiceDay,
@@ -102,6 +106,15 @@ class ScheduleViewModel(
         val openedTrip: TripKey? = null,
         /** The route of a ride opened over Schedule (TT-314), which may not be the route Schedule shows; else Schedule's. */
         val openedRoute: Route? = null,
+        /** The launch splash still covers Schedule (Automatic direction's scene, TT-315). */
+        val underSplash: Boolean = false,
+        /**
+         * Bumped when the route turned without the swap button (TT-235, D116; TT-315): the route card plays the calm swap.
+         * Held while the launch splash covers Schedule, and bumped as it lifts.
+         */
+        val turnPlay: Int = 0,
+        /** The From marker is the location arrow: the app turned the route to leave from the rider's place (D116). */
+        val marksFrom: Boolean = false,
     ) {
         val isToday: Boolean get() = selectedDay == today
         val isPastDay: Boolean get() = selectedDay < today
@@ -237,7 +250,7 @@ class ScheduleViewModel(
         fun moves(id: TripKey) = id in departing || id == next
     }
 
-    private val _state = MutableStateFlow(State(route = routes.route.value, today = todayNow(), now = clock.now()))
+    private val _state = MutableStateFlow(State(route = routes.route.value, today = todayNow(), now = clock.now(), underSplash = splashCovers))
     val state: StateFlow<State> = _state.asStateFlow()
 
     private val _picker = MutableStateFlow<RouteForm?>(null)
@@ -268,9 +281,18 @@ class ScheduleViewModel(
     private var restsAtLift = false
     private var pulsesAtLift = false
     private var hitchSent = false
+    /** The route turned by itself in this open (TT-315): `schedule_hitch`'s `turned`. */
+    private var turnedThisOpen = false
 
     // Time out of view (TT-222)
     private var leftViewAt: Instant? = null
+
+    // Automatic direction (TT-315, D116)
+
+    /** Told who chose each route Schedule shows: Automatic direction's look; null where it has none. */
+    var choices: RouteChoiceFollowing? = null
+    private var turns = 0
+    private var turnHeld = false
 
     init {
         viewModelScope.launch {
@@ -291,8 +313,11 @@ class ScheduleViewModel(
     private fun loadIfNeeded() {
         if (hasLoaded) return
         beginArrival()
+        val made = turns
         viewModelScope.launch {
             loadNewTrains()
+            // A turn made during the launch's first load is that launch's arrival (TT-235).
+            if (turns != made) return@launch
             requestScroll(jumping = true)
             if (splashCovers) pulsesAtLift = true else pulseNow()
             playArrival()
@@ -624,21 +649,25 @@ class ScheduleViewModel(
         pulseNow()
     }
 
-    /** The app went to the background: the moment is kept for [cameToForeground] (TT-222). */
+    /** The app went to the background: the moment is kept for [cameToForeground] (TT-222); the arrow on From goes. */
     fun wentToBackground() {
         if (leftViewAt == null) leftViewAt = clock.now()
         endArrival()
+        if (_state.value.marksFrom) _state.update { it.copy(marksFrom = false) }
     }
 
     /**
      * Back in front. After more than 10 min away the timeline goes back to Now on Today (TT-222, `back_to_now` reopen);
      * a shorter time keeps the day and the scroll, and Now plays where it is (D80). Either way it is one arrival (D156).
+     * [turned]: Automatic direction turned the route on this return, and the turn's load, jump and Now play were the
+     * arrival (TT-315).
      */
-    fun cameToForeground() {
+    fun cameToForeground(turned: Boolean = false) {
         val away = leftViewAt?.let { clock.now().secondsSince(it) } ?: return
         leftViewAt = null
         hitchSent = false
-        if (!hasLoaded) return
+        turnedThisOpen = turned
+        if (!hasLoaded || turned) return
         beginArrival()
         if (away <= RETURN_TO_NOW_AFTER_SECONDS) {
             catchUp()
@@ -730,7 +759,12 @@ class ScheduleViewModel(
     fun setSplashCovers(covers: Boolean) {
         val lifted = splashCovers && !covers
         splashCovers = covers
+        if (_state.value.underSplash != covers) _state.update { it.copy(underSplash = covers) }
         if (!lifted) return
+        if (turnHeld) {
+            turnHeld = false
+            _state.update { it.copy(turnPlay = it.turnPlay + 1) }
+        }
         if (_state.value.cues.holdsEntrance) cascade()
         if (pulsesAtLift) {
             pulsesAtLift = false
@@ -763,9 +797,10 @@ class ScheduleViewModel(
 
     /**
      * A train's link (TT-306): My trains' See trains or a notification's tap shows [route] on [day], with [open]'s Trip
-     * details over it when set (`trip_opened` is the caller's). Not a pick: no `route_set`.
+     * details over it when set (`trip_opened` is the caller's). Not a pick: no `route_set`. [choice] tells Automatic
+     * direction who chose it: a train's link, or a widget's route link, which the look may still turn (D116).
      */
-    fun land(route: Route, day: ServiceDay, open: TripKey? = null) {
+    fun land(route: Route, day: ServiceDay, open: TripKey? = null, choice: RouteChoice = RouteChoice.TRAIN_LINK) {
         endArrival()
         val before = _state.value
         val shown = maxOf(day, before.today)
@@ -776,9 +811,11 @@ class ScheduleViewModel(
                 openedTrip = open ?: it.openedTrip,
                 openedRoute = if (open != null) null else it.openedRoute,
                 notices = if (route == it.route) it.notices else emptyList(),
+                marksFrom = it.marksFrom && route == it.route,
             )
         }
         if (route != before.route) routes.follow(route)
+        choices?.chose(route, choice)
         if (!hasLoaded) return loadIfNeeded()
         if (route == before.route && shown == before.selectedDay) return requestScroll(jumping = false)
         viewModelScope.launch {
@@ -802,10 +839,16 @@ class ScheduleViewModel(
         if (ms < HITCH_MS || hitchSent) return
         hitchSent = true
         val rounded = ((ms / 50.0).roundToInt() * 50)
-        Analytics.track(AnalyticsEvent.scheduleHitch(if (scrolling) "scroll" else "arrival", rounded, _state.value.departures.size))
+        Analytics.track(AnalyticsEvent.scheduleHitch(if (scrolling) "scroll" else "arrival", rounded, _state.value.departures.size, turnedThisOpen))
     }
 
-    fun swap() = routes.swap()
+    /** The swap button (by hand): `route_swapped` with what Nearest station first stood at; the arrow on From goes. */
+    fun swap() {
+        val auto = choices?.swapAuto
+        routes.swap(auto)
+        _state.update { it.copy(marksFrom = false) }
+        routes.route.value?.let { choices?.chose(it, RouteChoice.BY_HAND) }
+    }
 
     // Station picker (D54)
 
@@ -844,11 +887,90 @@ class ScheduleViewModel(
     /** A Recent route row. */
     fun choose(route: Route) {
         _picker.value?.choose(route)
-        routes.show(route)
+        showByHand(route)
     }
 
     private fun apply(form: RouteForm) {
-        viewModelScope.launch { form.route()?.let(routes::show) }
+        viewModelScope.launch { form.route()?.let(::showByHand) }
+    }
+
+    private fun showByHand(route: Route) {
+        if (route != _state.value.route) _state.update { it.copy(marksFrom = false) }
+        routes.show(route)
+        choices?.chose(route, RouteChoice.BY_HAND)
+    }
+
+    // Automatic direction's turn (the iPhone's `turn(_:while:)`, TT-235, D116; TT-315)
+
+    override val route: Route? get() = _state.value.route
+
+    override val isToday: Boolean get() = _state.value.isToday
+
+    override val nextTrain: Departure?
+        get() = _state.value.let { state -> state.departures.firstOrNull { it.id == state.nextDepartureId } }
+
+    /**
+     * Turns the route round with no haptic and no event: the other direction's trains are read first, while the old ones
+     * show, [stillMay] is asked once they are in, and then in one step the route turns, its trains go on screen straight
+     * from the timetable (live status fills in from the load after it), the cards cascade in, the timeline jumps to Now
+     * and Now plays. A turn never empties the timeline. False when nothing turned; with no timetable to read, a turn by
+     * itself is not made (Undo and Switch then turn through a load of new trains).
+     */
+    override suspend fun turn(kind: RouteTurnKind, stillMay: () -> Boolean): Boolean {
+        val route = _state.value.route ?: return false
+        val turned = Route(route.to, route.from, route.line)
+        if (!hasLoaded) {
+            if (!stillMay()) return false
+            setTurned(turned, route, kind)
+            return true
+        }
+        val day = _state.value.selectedDay
+        val trips = runCatching { repository.trips(turned, day) }.getOrNull()
+        val nextDay = if (trips != null && trips.isEmpty()) firstDayWithTrains(after = day, turned) else null
+        // Another route or day was chosen while the trains were read: that choice stands.
+        if (route != _state.value.route || day != _state.value.selectedDay) return false
+        if (trips == null) {
+            if (kind == RouteTurnKind.BY_ITSELF || !stillMay()) return false
+            setTurned(turned, route, kind)
+            loadNewTrains()
+            requestScroll(jumping = true)
+            pulseNow()
+            return true
+        }
+        if (!stillMay()) return false
+        // The turn is an arrival of its own, or this open's (D156): its live status waits until it has played.
+        beginArrival()
+        val old = loaded?.takeIf { it.day == day }
+        setTurned(turned, route, kind)
+        // An older load of new trains can neither hide these nor end a wait for them.
+        newTrainsTicket += 1
+        _state.update {
+            it.copy(awaitsNewTrains = false, newTrainsAreSlow = false, timetableFailed = false, nextDayWithTrains = nextDay, now = clock.now())
+        }
+        loaded = Loaded(day, turned, trips, LiveSnapshot(updatedAt = old?.live?.updatedAt, isOffline = old?.live?.isOffline ?: false))
+        cascade()
+        resolve()
+        requestScroll(jumping = true)
+        if (splashCovers) pulsesAtLift = true else pulseNow()
+        playArrival()
+        load()
+        return true
+    }
+
+    /** The route turned: saved and recorded, the card's calm swap (held under the splash) and, unless an Undo, the arrow. */
+    private fun setTurned(turned: Route, from: Route, kind: RouteTurnKind) {
+        turns += 1
+        if (kind == RouteTurnKind.BY_ITSELF) turnedThisOpen = true
+        if (splashCovers) turnHeld = true
+        _state.update {
+            it.copy(
+                route = turned,
+                notices = emptyList(),
+                turnPlay = if (splashCovers) it.turnPlay else it.turnPlay + 1,
+                marksFrom = kind != RouteTurnKind.UNDONE,
+            )
+        }
+        routes.turn(turned)
     }
 
     // Line notices (TT-132, TT-266)

@@ -81,6 +81,7 @@ import ca.traintimes.app.design.TTSize
 import ca.traintimes.app.design.TTSpace
 import ca.traintimes.app.design.monospacedDigit
 import ca.traintimes.app.design.play
+import ca.traintimes.app.direction.IntroSteps
 import ca.traintimes.app.feedback.FeedbackButton
 import ca.traintimes.app.feedback.FeedbackNudgeWhileStill
 import ca.traintimes.app.feedback.FeedbackOpenSource
@@ -121,6 +122,7 @@ fun SettingsScreen(model: SettingsViewModel, modifier: Modifier = Modifier) {
             SettingsViewModel.Page.TESTING -> SettingsTestingPage(state, model)
             SettingsViewModel.Page.HAPTICS -> SettingsHapticsPage(onBack = model::back)
             SettingsViewModel.Page.LOCK_CARD -> SettingsLockCardPage(state, model)
+            SettingsViewModel.Page.NEAREST_STATION -> SettingsNearestStationPage(state, model)
         }
     }
 }
@@ -159,12 +161,21 @@ fun SettingsMainPage(state: SettingsViewModel.State, model: SettingsViewModel) {
                 modifier = Modifier.padding(bottom = 18.dp),
             )
         }
-        state.lockCardOn?.let { on ->
-            // The features' rows (TT-262, D134): the Lock Screen card's so far (TT-310).
+        if (state.nearestStation != null || state.lockCardOn != null) {
+            // The features' rows (TT-262, D134): Nearest station first (TT-315) and the Lock Screen card (TT-310) so far.
             SettingsCard {
-                SettingsRow(stringResource(R.string.settings_lock_card), "settings.feature.lock_card", onClick = model::openLockCard) {
-                    SettingsValue(stringResource(if (on) R.string.settings_state_on else R.string.settings_state_off))
-                    RowGlyph(RowGlyphKind.CHEVRON)
+                state.nearestStation?.let { nearest ->
+                    SettingsRow(stringResource(R.string.settings_auto_direction), "settings.feature.nearest_station", onClick = model::openNearestStation) {
+                        SettingsValue(stringResource(featureWord(nearest)))
+                        RowGlyph(RowGlyphKind.CHEVRON)
+                    }
+                }
+                state.lockCardOn?.let { on ->
+                    if (state.nearestStation != null) SettingsHairline()
+                    SettingsRow(stringResource(R.string.settings_lock_card), "settings.feature.lock_card", onClick = model::openLockCard) {
+                        SettingsValue(stringResource(if (on) R.string.settings_state_on else R.string.settings_state_off))
+                        RowGlyph(RowGlyphKind.CHEVRON)
+                    }
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -259,6 +270,87 @@ fun SettingsLockCardPage(state: SettingsViewModel.State, model: SettingsViewMode
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = TTSpace.s3).testTag("intro.line"),
         )
+    }
+}
+
+/** A location feature's row and badge word: On, Off or Needs your location. */
+private fun featureWord(state: SettingsViewModel.FeatureState): Int = when (state) {
+    SettingsViewModel.FeatureState.ON -> R.string.settings_state_on
+    SettingsViewModel.FeatureState.OFF -> R.string.settings_state_off
+    SettingsViewModel.FeatureState.NEEDS_LOCATION -> R.string.settings_state_needs_location
+}
+
+/**
+ * Nearest station first's page (the iPhone's feature page, TT-262, D134; TT-315): the name with its badge, the three
+ * steps in words (the animated stage waits for Settings' film, as the Lock Screen card's, D172), Turn on or Turn off,
+ * and the quiet line: the location stays on the phone, or what Android still has to allow.
+ */
+@Composable
+fun SettingsNearestStationPage(state: SettingsViewModel.State, model: SettingsViewModel) {
+    val nearest = state.nearestStation ?: return
+    val on = nearest == SettingsViewModel.FeatureState.ON
+    SettingsPage(title = "", onBack = model::back) {
+        FeatureTitle(stringResource(R.string.settings_auto_direction), stringResource(featureWord(nearest)), on, "intro.nearest_station")
+        Spacer(Modifier.height(TTSpace.s6))
+        IntroSteps(
+            listOf(
+                stringResource(R.string.intro_nearest_1_title) to stringResource(R.string.intro_nearest_1_detail),
+                stringResource(R.string.intro_nearest_2_title) to stringResource(R.string.intro_nearest_2_detail),
+                stringResource(R.string.intro_nearest_3_title) to stringResource(R.string.intro_nearest_3_detail),
+            ),
+        )
+        Spacer(Modifier.height(TTSpace.s6))
+        FeatureButton(on, onClick = model::tapNearestStation)
+        Text(
+            stringResource(
+                when (state.nearestLine) {
+                    SettingsViewModel.NearestLine.STAYS -> R.string.intro_location_stays
+                    SettingsViewModel.NearestLine.NEEDS_LOCATION -> R.string.android_auto_direction_needs_location
+                    SettingsViewModel.NearestLine.NEEDS_PRECISE -> R.string.android_auto_direction_needs_precise
+                },
+            ),
+            style = TTFont.footnote,
+            color = TTColor.inkSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = TTSpace.s3).testTag("intro.line"),
+        )
+    }
+}
+
+/** A feature page's name with its On or Off badge. */
+@Composable
+private fun FeatureTitle(name: String, badge: String, on: Boolean, tag: String) {
+    Row(Modifier.fillMaxWidth().testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // A long badge ("Needs your location") wraps the name rather than cut it.
+        Text(name, style = TTFont.introTitle, color = TTColor.ink, maxLines = 2, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+        Text(
+            badge,
+            style = TTFont.introBadge,
+            color = if (on) TTColor.accent else TTColor.inkSecondary,
+            maxLines = 1,
+            modifier = Modifier
+                .background(if (on) TTColor.accentSoft else TTColor.surfaceRaised, CircleShape)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .testTag("intro.badge"),
+        )
+    }
+}
+
+/** A feature page's button: Turn on in the accent, Turn off on the raised surface. Its feel is the model's. */
+@Composable
+private fun FeatureButton(on: Boolean, onClick: () -> Unit) {
+    val label = stringResource(if (on) R.string.intro_turn_off else R.string.intro_turn_on)
+    if (on) {
+        TTButton(feel = null, onClick = onClick, modifier = Modifier.fillMaxWidth().testTag("intro.button")) { pressed ->
+            Box(
+                Modifier.background(if (pressed) TTColor.hairline else TTColor.surfaceRaised, CircleShape).heightIn(min = TTSize.targetMin + TTSpace.s1),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = TTFont.headline, color = TTColor.ink)
+            }
+        }
+    } else {
+        PrimaryButton(label, feel = null, onClick = onClick, modifier = Modifier.fillMaxWidth().testTag("intro.button"))
     }
 }
 

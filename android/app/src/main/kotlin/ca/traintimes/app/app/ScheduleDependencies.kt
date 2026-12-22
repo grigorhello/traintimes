@@ -2,6 +2,7 @@ package ca.traintimes.app.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import ca.traintimes.app.direction.DemoPlace
 import ca.traintimes.shared.alerts.HttpReply
 import ca.traintimes.shared.alerts.HttpSend
 import ca.traintimes.shared.models.AppClock
@@ -20,6 +21,9 @@ import ca.traintimes.shared.schedule.MockLive
 import ca.traintimes.shared.schedule.MockTimeClock
 import ca.traintimes.shared.schedule.MockTimeSetting
 import ca.traintimes.shared.schedule.ScheduleRepository
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,9 +31,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Where Schedule's data comes from on the phone (the iPhone's `ScheduleDependencies.app()`): GO's GTFS feed, kept in the
@@ -139,6 +140,11 @@ class TestingSettings(private val preferences: SharedPreferences, val enabled: B
     fun demoLate(): Boolean = enabled && preferences.getString(DemoRide.LATE_SETTING, null) == "on"
 
     fun setDemoLate(on: Boolean) = preferences.edit().putString(DemoRide.LATE_SETTING, if (on) "on" else null).apply()
+
+    /** Demo place (TT-315, D116): one of the route's two stations by id, read as the phone standing there. */
+    fun demoPlace(): String? = if (enabled) preferences.getString(DemoPlace.SETTING, null) else null
+
+    fun setDemoPlace(stationId: String?) = preferences.edit().putString(DemoPlace.SETTING, stationId).apply()
 
     fun mockTime(): MockTimeSetting? {
         if (!enabled || !preferences.contains(MockTimeSetting.START)) return null

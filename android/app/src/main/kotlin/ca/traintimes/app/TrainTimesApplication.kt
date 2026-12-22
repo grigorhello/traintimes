@@ -7,30 +7,35 @@ import android.text.format.DateFormat
 import ca.traintimes.app.alerts.AlertRules
 import ca.traintimes.app.alerts.AndroidNotificationPermissions
 import ca.traintimes.app.app.ScheduleDependencies
+import ca.traintimes.app.app.TestingSettings
+import ca.traintimes.app.direction.AndroidDirectionLocation
+import ca.traintimes.app.direction.DemoPlaceLocation
+import ca.traintimes.app.direction.DirectionLocating
+import ca.traintimes.app.direction.DirectionStore
 import ca.traintimes.app.livecard.DepartureCards
 import ca.traintimes.app.livecard.LiveCardNotifications
 import ca.traintimes.app.livecard.LiveCardStore
 import ca.traintimes.app.push.FirebasePush
 import ca.traintimes.app.push.FirebasePushTokens
 import ca.traintimes.app.push.TrainNotifications
-import ca.traintimes.app.route.RouteStore
 import ca.traintimes.app.rating.RatingPrompt
 import ca.traintimes.app.ride.AndroidRideLocation
 import ca.traintimes.app.ride.LateRides
 import ca.traintimes.app.ride.OnBoard
 import ca.traintimes.app.ride.RideNotifications
 import ca.traintimes.app.ride.wishString
+import ca.traintimes.app.route.RouteStore
+import ca.traintimes.app.widgets.WidgetConfigs
+import ca.traintimes.app.widgets.WidgetFileWriter
+import ca.traintimes.shared.alerts.HttpAlertServer
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
+import ca.traintimes.shared.livecard.covers
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.onboard.DemoRide
 import ca.traintimes.shared.onboard.RideEngine
 import ca.traintimes.shared.onboard.RideStore
 import ca.traintimes.shared.onboard.SavedRide
-import ca.traintimes.app.widgets.WidgetConfigs
-import ca.traintimes.app.widgets.WidgetFileWriter
-import ca.traintimes.shared.alerts.HttpAlertServer
-import ca.traintimes.shared.livecard.covers
 import kotlin.time.Instant
 import kotlinx.coroutines.MainScope
 
@@ -69,7 +74,26 @@ class TrainTimesApplication : Application() {
     }
 
     val widgetFile: WidgetFileWriter by lazy {
-        WidgetFileWriter(this, { ScheduleDependencies.feed(this) }, RouteStore(preferences), alerts, WidgetConfigs(preferences))
+        WidgetFileWriter(this, { ScheduleDependencies.feed(this) }, RouteStore(preferences), alerts, WidgetConfigs(preferences)) {
+            directionStore.morningWay
+        }
+    }
+
+    /** Nearest station first's store (TT-315, D116): the rider's "off", holds, the count and the widgets' morning way. */
+    val directionStore: DirectionStore by lazy { DirectionStore(preferences) }
+
+    /**
+     * Nearest station first's location reader (TT-315): Android's location while a look lasts, with Settings › Testing's
+     * Demo place over it in debug builds (the saved route's two stations). The look and Settings share it.
+     */
+    val directionLocation: DirectionLocating by lazy {
+        val real = AndroidDirectionLocation(this, rideLocation)
+        val testing = TestingSettings(preferences, enabled = BuildConfig.DEBUG)
+        if (!testing.enabled) {
+            real
+        } else {
+            DemoPlaceLocation(real, ScheduleDependencies.feed(this), { RouteStore(preferences).load() }, testing::demoPlace, MainScope())
+        }
     }
 
     /** The ride's location (TT-314): Android's location while a ride runs, as a location foreground service. */
@@ -84,21 +108,25 @@ class TrainTimesApplication : Application() {
      * The ride (TT-314, the iPhone's `AppDelegate.ride` with `OnBoard`): the app's engine on GO's feed, saved on device so
      * it runs on after the app is closed, its card the location service's notification. The activity sets its feels.
      */
-    val onBoard: OnBoard by lazy {
+    val rideEngine: RideEngine by lazy {
         val feed = ScheduleDependencies.feed(this)
-        val scope = MainScope()
-        val engine = RideEngine(
+        RideEngine(
             data = feed,
             location = rideLocation,
             trains = feed.trains,
             clock = SystemClock,
             store = PreferencesRideStore(preferences),
-            scope = scope,
+            scope = rideScope,
         )
+    }
+
+    private val rideScope = MainScope()
+
+    val onBoard: OnBoard by lazy {
         OnBoard(
-            app = engine,
+            app = rideEngine,
             clock = SystemClock,
-            scope = scope,
+            scope = rideScope,
             lateRides = lateRides,
             card = RideNotifications(this),
             preferences = preferences,

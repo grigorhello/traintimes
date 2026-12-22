@@ -25,7 +25,7 @@ import kotlinx.serialization.json.Json
  * and UI tests read it; the app reads GO's feed. Only the fixture route has trips: the fixture day's, then the same
  * timetable with no live data on every later day but Sunday, where the route has no direct trains.
  */
-class FixtureScheduleRepository(json: String, scenario: Scenario = Scenario.NORMAL) : ScheduleRepository {
+class FixtureScheduleRepository(json: String, scenario: Scenario = Scenario.NORMAL) : ScheduleRepository, StationRepository {
     enum class Scenario {
         NORMAL,
 
@@ -163,6 +163,14 @@ class FixtureScheduleRepository(json: String, scenario: Scenario = Scenario.NORM
             TripStop(station = station, scheduled = scheduled, expected = expected)
         }
     }
+
+    /**
+     * The fixture line's stops with their places (the iPhone's fixture station list, TT-234): Automatic direction's look
+     * reads the route's two places from it, so Settings › Testing › Demo place works on the fixture route (TT-315).
+     */
+    override suspend fun stations(): List<Station> = lineStops.map { it.first }
+
+    override suspend fun route(from: Station, to: Station): Route = Route(from, to, route.line)
 
     private fun matches(route: Route) = route.from.id == this.route.from.id && route.to.id == this.route.to.id
 

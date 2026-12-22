@@ -2,6 +2,7 @@ package ca.traintimes.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -9,6 +10,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import ca.traintimes.app.alerts.AlertsViewModel
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
@@ -20,14 +22,15 @@ import ca.traintimes.app.app.Tab
 import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.app.TrainTimesApp
 import ca.traintimes.app.design.AndroidHaptics
-import ca.traintimes.app.design.LocalHaptics
 import ca.traintimes.app.design.HapticMoment
-import ca.traintimes.app.design.play
-import ca.traintimes.app.ride.LocalOnBoard
-import ca.traintimes.app.ride.RideNotifications
-import ca.traintimes.shared.onboard.RideStartSource
-import kotlinx.coroutines.delay
+import ca.traintimes.app.design.LocalHaptics
 import ca.traintimes.app.design.TrainTimesTheme
+import ca.traintimes.app.design.play
+import ca.traintimes.app.direction.DirectionLook
+import ca.traintimes.app.direction.EngineRideSource
+import ca.traintimes.app.direction.LocalDirectionLook
+import ca.traintimes.app.direction.RouteChoice
+import ca.traintimes.app.direction.openAppSettings
 import ca.traintimes.app.feedback.FeedbackAccess
 import ca.traintimes.app.feedback.FeedbackContext
 import ca.traintimes.app.feedback.FeedbackNudge
@@ -39,6 +42,8 @@ import ca.traintimes.app.rating.LocalRatingPrompt
 import ca.traintimes.app.rating.RatingAccess
 import ca.traintimes.app.rating.RatingNotingFeedbackSender
 import ca.traintimes.app.rating.RatingPrompt
+import ca.traintimes.app.ride.LocalOnBoard
+import ca.traintimes.app.ride.RideNotifications
 import ca.traintimes.app.route.RecentRoutes
 import ca.traintimes.app.route.RouteStore
 import ca.traintimes.app.schedule.DismissedNotices
@@ -55,22 +60,22 @@ import ca.traintimes.app.widgets.PlacedWidgets
 import ca.traintimes.app.widgets.WidgetConfigs
 import ca.traintimes.app.widgets.WidgetsPlacedCount
 import ca.traintimes.shared.alerts.AlertRuleState
-import ca.traintimes.shared.models.GoNetwork
-import ca.traintimes.shared.models.Route
-import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.feedback.HttpFeedbackSender
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.livecard.CardKey
+import ca.traintimes.shared.models.GoNetwork
+import ca.traintimes.shared.models.Route
+import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.models.SystemClock
+import ca.traintimes.shared.onboard.RideStartSource
 import ca.traintimes.shared.schedule.GoNetworkStations
 import ca.traintimes.shared.share.SharedTrainLink
 import ca.traintimes.shared.widgets.WidgetLink
 import ca.traintimes.shared.widgets.WidgetMode
-import android.text.format.DateFormat
-import androidx.lifecycle.lifecycleScope
 import kotlin.time.Instant
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -114,6 +119,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Nearest station first's look (TT-315, D116), one per app: a look on each visit to Schedule on Today, turning the
+     * route to leave from the closer station. Schedule's turns, and who chose each route, go through it.
+     */
+    private val look: DirectionLook by viewModels {
+        factory {
+            val feed = ScheduleDependencies.feed(applicationContext)
+            DirectionLook(
+                schedule = schedule,
+                location = process.directionLocation,
+                stations = feed,
+                store = process.directionStore,
+                clock = data.clock,
+                ride = EngineRideSource(process.rideEngine),
+                track = feed::directionTrack,
+            )
+        }
+    }
+
     /** My trains (TT-306): the tab, and the bells Schedule's cards share with it. */
     private val alerts: AlertsViewModel by viewModels {
         factory { AlertsViewModel(process.alerts, data.repository, data.clock, haptics, shownRoute = { app.route.value }) }
@@ -136,6 +160,11 @@ class MainActivity : ComponentActivity() {
                 firstTrain = firstTrain,
                 rating = rating,
                 demoRide = { process.onBoard.launchDemo() },
+                direction = process.directionLocation,
+                directionStore = process.directionStore,
+                look = look,
+                route = { app.route.value },
+                openAppSettings = { openAppSettings(this) },
             )
         }
     }
@@ -147,6 +176,9 @@ class MainActivity : ComponentActivity() {
         process.permissions.attach(this)
         process.rideLocation.attach(this)
         process.onBoard.haptics = haptics
+        // Who chose each route, and the turns, go through the look (TT-315); its feels are the activity's.
+        schedule.choices = look
+        look.haptics = haptics
         val pace = LaunchPace(preferences)
         // A notification's, the departure card's, a widget's or a shared train's tap opens its train or route at once: no
         // splash over it.
@@ -160,6 +192,7 @@ class MainActivity : ComponentActivity() {
                     LocalFirstTrainStrip provides firstTrain,
                     LocalRatingPrompt provides ratingAccess,
                     LocalOnBoard provides process.onBoard,
+                    LocalDirectionLook provides look,
                 ) {
                     TrainTimesApp(
                         app = app,
@@ -392,7 +425,7 @@ class MainActivity : ComponentActivity() {
                 app.showTab(Tab.SCHEDULE)
                 val key = target.route ?: return schedule.backToNow()
                 val route = routeOf(key.fromId, key.toId) ?: return
-                schedule.land(route, today)
+                schedule.land(route, today, choice = RouteChoice.WIDGET_ROUTE)
             }
             is WidgetLink.Target.Trip -> {
                 app.showTab(Tab.SCHEDULE)
@@ -440,7 +473,8 @@ class MainActivity : ComponentActivity() {
         Analytics.sceneChanged(onScreen = true)
         // Midnight may have passed while the app was away; then Schedule's arrival, its clock and live status (TT-304).
         if (app.route.value != null) schedule.rollOverIfNeeded()
-        schedule.cameToForeground()
+        // The look first (1 s at most): when it turns the route, the turn's own jump and Now play are the arrival (D116).
+        lifecycleScope.launch { schedule.cameToForeground(turned = look.cameBack()) }
         schedule.startLive()
         followCards()
         alerts.cameToForeground()
@@ -460,6 +494,7 @@ class MainActivity : ComponentActivity() {
         schedule.stopLive()
         followsCards?.cancel()
         schedule.wentToBackground()
+        look.wentToBackground()
         nudge.wentToBackground()
         rating.wentToBackground()
         opensRide?.cancel()

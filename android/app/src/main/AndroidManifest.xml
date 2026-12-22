@@ -9,6 +9,9 @@
     <!-- The widgets' minutes step on the minute in the hour before a train (TT-309, D164 (l)): exact where Android allows
          it, else staged alarms that land by the minute. Never a wake-up alarm. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- The departure card is a Live Update on Android 16 and later (TT-310, D164 (j)): promoted, with its status bar
+         chip. A normal permission, granted at install; the rider can still turn Live Updates off for the app. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <application
         android:name=".TrainTimesApplication"
@@ -83,6 +86,11 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- The departure card's No and the rider's swipe (TT-310): handled without opening the app. -->
+        <receiver
+            android:name=".livecard.LiveCardReceiver"
+            android:exported="false" />
 
         <!-- The alert server's pushes (TT-300, D162). -->
         <service

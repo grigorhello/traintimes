@@ -14,6 +14,7 @@ import ca.traintimes.app.design.TrainTimesTheme
 import ca.traintimes.app.feedback.FeedbackAccess
 import ca.traintimes.app.feedback.FeedbackNudge
 import ca.traintimes.app.feedback.LocalFeedback
+import ca.traintimes.app.livecard.LockCardSwitch
 import ca.traintimes.app.support.AlertFixtures
 import ca.traintimes.app.support.FakeHaptics
 import ca.traintimes.app.support.FakePermissions
@@ -35,8 +36,8 @@ import org.junit.Test
 /**
  * The Settings tab on Android (TT-307) against the Settings canvas (boards 51 to 54, as far as Android has come) with
  * TT-301's Android choices: the main page with its Feedback button and the tab bar's third tab, with the My trains card
- * while notifications are off, Settings › Testing at rest and in use (Demo trains, Mock time), and the Haptics page.
- * Light and dark.
+ * while notifications are off, Settings › Testing at rest and in use (Demo trains, Mock time), the Haptics page, and the
+ * Lock Screen card's row and page (TT-310). Light and dark.
  */
 class SettingsScreenshotTest {
     @get:Rule
@@ -50,12 +51,18 @@ class SettingsScreenshotTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val nudge = FeedbackNudge(preferences, clock, playsByItself = false)
 
-    private fun model(permissions: FakePermissions = FakePermissions(), rules: List<AlertRule> = emptyList()): SettingsViewModel {
+    private fun model(permissions: FakePermissions = FakePermissions(), rules: List<AlertRule> = emptyList(), lockCard: LockCardSwitch? = null): SettingsViewModel {
         val store = AlertFixtures.rules(scope, permissions = permissions)
         runBlocking { for (rule in rules) store.commit(rule) }
         store.refreshPermission()
-        return SettingsViewModel(store, TestingSettings(preferences, enabled = true), nudge, FakeHaptics(), clock, "1.0", "1", realClock = clock)
+        return SettingsViewModel(store, TestingSettings(preferences, enabled = true), nudge, FakeHaptics(), clock, "1.0", "1", realClock = clock, lockCard = lockCard)
     }
+
+    private class LockCard(override val isOff: Boolean) : LockCardSwitch {
+        override fun setOff(off: Boolean) = Unit
+    }
+
+    private fun lockCardPage(off: Boolean) = model(lockCard = LockCard(off)).apply { openLockCard() }
 
     private fun notificationsOff(): SettingsViewModel {
         val permissions = FakePermissions()
@@ -85,6 +92,14 @@ class SettingsScreenshotTest {
 
     @Test fun liveDataLight() = model().apply { open(SettingsViewModel.Page.TESTING); setMockLive(MockLive.BOARDING) }.let { model -> shoot(dark = false) { Settings(model) } }
     @Test fun liveDataDark() = model().apply { open(SettingsViewModel.Page.TESTING); setMockLive(MockLive.BOARDING) }.let { model -> shoot(dark = true) { Settings(model) } }
+
+    // The Lock Screen card (TT-310): its row on the main page, and its page on and off.
+    @Test fun lockCardRowLight() = model(lockCard = LockCard(false)).let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun lockCardRowDark() = model(lockCard = LockCard(false)).let { model -> shoot(dark = true) { Settings(model) } }
+    @Test fun lockCardOnLight() = lockCardPage(off = false).let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun lockCardOnDark() = lockCardPage(off = false).let { model -> shoot(dark = true) { Settings(model) } }
+    @Test fun lockCardOffLight() = lockCardPage(off = true).let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun lockCardOffDark() = lockCardPage(off = true).let { model -> shoot(dark = true) { Settings(model) } }
 
     @Test fun hapticsLight() = shoot(dark = false) { Box(Modifier.fillMaxSize()) { SettingsHapticsPage(onBack = {}) } }
     @Test fun hapticsDark() = shoot(dark = true) { Box(Modifier.fillMaxSize()) { SettingsHapticsPage(onBack = {}) } }

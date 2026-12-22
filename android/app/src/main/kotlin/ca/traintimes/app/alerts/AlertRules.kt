@@ -3,6 +3,7 @@ package ca.traintimes.app.alerts
 import android.content.SharedPreferences
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
+import ca.traintimes.shared.alerts.ActivityReport
 import ca.traintimes.shared.alerts.AlertRule
 import ca.traintimes.shared.alerts.AlertRuleState
 import ca.traintimes.shared.alerts.AlertRuleStatus
@@ -50,6 +51,10 @@ fun interface PushTokens {
  * launch) and saved on the alert server after registering the phone's FCM token with `platform: android` (D162). One
  * instance for the app (`TrainTimesApplication`), shared by the bells, Trip details and the My trains tab. Main thread.
  * [snapshot] is what screens read; `state(of:)` is the only source for On.
+ *
+ * [cardsOn] is Settings' Lock Screen card switch (TT-310, D172): where the app draws the departure card it is set, and
+ * the registration then carries `startToken` (the FCM token) and `liveActivities`, so the server starts the card; null
+ * leaves both out (no card).
  */
 class AlertRules(
     private val server: AlertServer,
@@ -58,6 +63,7 @@ class AlertRules(
     private val scope: CoroutineScope,
     private val preferences: SharedPreferences? = null,
     private val usesTwentyFourHour: () -> Boolean = { false },
+    private val cardsOn: (() -> Boolean)? = null,
 ) {
     /** The rules, their states and the phone's permission, as one value the screens collect. */
     data class Snapshot(
@@ -272,6 +278,30 @@ class AlertRules(
         scope.launch { ignoringFailure { registerIfNeeded() } }
     }
 
+    /** The Lock Screen card was switched on or off (D136): the server hears it with the registration, while it has alerts. */
+    fun lockCardChanged() {
+        if (rules.isEmpty()) return
+        scope.launch { ignoringFailure { registerIfNeeded() } }
+    }
+
+    /**
+     * A departure card's report (the iPhone's `AlertRules.report`, TT-178): registered first when the server lost the
+     * phone. A failure is let go: the card keeps away pushes for a train it closed by itself.
+     */
+    fun report(activity: ActivityReport) {
+        scope.launch {
+            ignoringFailure {
+                try {
+                    server.reportActivity(activity, installation)
+                } catch (_: AlertServerException.UnknownInstallation) {
+                    registered = null
+                    registerIfNeeded()
+                    server.reportActivity(activity, installation)
+                }
+            }
+        }
+    }
+
     /** Undo after a removal: the rule back in its place, then saved. */
     suspend fun restore(rule: AlertRule, index: Int) {
         if (!contains(rule.id)) {
@@ -345,7 +375,14 @@ class AlertRules(
     }
 
     private suspend fun registerIfNeeded() {
-        val registration = InstallationRegistration(deviceToken = push.token(), timeFormat = if (usesTwentyFourHour()) "24h" else "12h")
+        val token = push.token()
+        val cards = cardsOn?.invoke()
+        val registration = InstallationRegistration(
+            deviceToken = token,
+            timeFormat = if (usesTwentyFourHour()) "24h" else "12h",
+            startToken = cards?.let { token },
+            liveActivities = cards,
+        )
         if (registration == registered) return
         server.register(registration, installation)
         registered = registration

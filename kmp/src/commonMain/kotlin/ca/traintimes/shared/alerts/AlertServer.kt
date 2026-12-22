@@ -8,8 +8,9 @@ import kotlinx.serialization.json.Json
 
 /**
  * The phone as the alert server knows it (the iPhone's `InstallationRegistration`, D162 on Android): its FCM token,
- * the clock it reads and `platform: android`, so the server sends its pushes through FCM. No `startToken` until the
- * Android app draws the departure card (TT-310).
+ * the clock it reads and `platform: android`, so the server sends its pushes through FCM. `startToken` (the same FCM
+ * token) says the app draws the departure card (TT-310, D172), so the server starts it; `liveActivities` is Settings'
+ * Lock Screen card switch (D136): false and the server starts and follows no card.
  */
 @Serializable
 data class InstallationRegistration(
@@ -18,6 +19,25 @@ data class InstallationRegistration(
     val timeFormat: String,
     val environment: String = "production",
     val platform: String = "android",
+    val startToken: String? = null,
+    val liveActivities: Boolean? = null,
+)
+
+/**
+ * What the app tells the server about a departure card (the iPhone's `LiveActivityReport`, TT-178, D110, D118):
+ * `handedOff` once the rider answered "On board?" (the server sends nothing more for the train), `removed` once the card
+ * went with its alert or the rider swiped it away (nothing follows it until the alert is saved again). Null fields stay
+ * out of the JSON.
+ */
+@Serializable
+data class ActivityReport(
+    val tripId: String,
+    val serviceDate: String,
+    val originId: String,
+    val destinationId: String,
+    val token: String? = null,
+    val handedOff: Boolean? = null,
+    val removed: Boolean? = null,
 )
 
 /** The alert server's rules API (the iPhone's `AlertServer`, TT-140, D38). */
@@ -26,6 +46,7 @@ interface AlertServer {
     suspend fun save(rule: AlertRule, installation: String)
     suspend fun delete(ruleId: String, installation: String)
     suspend fun rules(installation: String): List<AlertRuleStatus>
+    suspend fun reportActivity(report: ActivityReport, installation: String)
 }
 
 /** The server answered with an error: 404 is an installation it does not know (register again, then retry). */
@@ -58,6 +79,10 @@ class HttpAlertServer(private val http: HttpSend, private val base: String = Rel
 
     override suspend fun rules(installation: String): List<AlertRuleStatus> =
         json.decodeFromString(RuleList.serializer(), send("GET", "v1/installations/$installation/rules", null)).rules
+
+    override suspend fun reportActivity(report: ActivityReport, installation: String) {
+        send("PUT", "v1/installations/$installation/activities", json.encodeToString(ActivityReport.serializer(), report))
+    }
 
     @Serializable
     private data class RuleList(val rules: List<AlertRuleStatus>)

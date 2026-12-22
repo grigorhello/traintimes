@@ -45,6 +45,33 @@ class AlertRulesTest {
     }
 
     @Test
+    fun theDepartureCardRegistersTheStartTokenAndTheLockScreenCardSwitch() = runTest {
+        val server = FakeAlertServer()
+        var cardsOn = true
+        val rules = AlertRules(server, { AlertFixtures.TOKEN }, FakePermissions(), backgroundScope, cardsOn = { cardsOn })
+        // No alerts: nothing to tell the server.
+        rules.lockCardChanged()
+        runCurrent()
+        assertTrue(server.registrations.isEmpty())
+        rules.commit(AlertRule.of("a", AlertRule.Kind.THIS_TRIP, trip, route))
+        assertEquals(AlertFixtures.TOKEN, server.registrations.single().startToken)
+        assertEquals(true, server.registrations.single().liveActivities)
+        cardsOn = false
+        rules.lockCardChanged()
+        runCurrent()
+        assertEquals(false, server.registrations.last().liveActivities)
+        // A card's report, registered again when the server lost the phone.
+        rules.report(ca.traintimes.shared.alerts.ActivityReport("t", "20261105", "OA", "UN", removed = true))
+        runCurrent()
+        assertEquals(true, server.reports.single().removed)
+        // Without a card the registration says nothing of either.
+        val plain = FakeAlertServer()
+        AlertFixtures.rules(backgroundScope, plain).commit(AlertRule.of("b", AlertRule.Kind.THIS_TRIP, trip, route))
+        assertNull(plain.registrations.single().startToken)
+        assertNull(plain.registrations.single().liveActivities)
+    }
+
+    @Test
     fun aNewAlertTheServerCannotTakeIsNotKept() = runTest {
         val server = FakeAlertServer().apply { fails = true }
         val rules = AlertFixtures.rules(backgroundScope, server)

@@ -26,6 +26,8 @@ import ca.traintimes.app.feedback.FeedbackAccess
 import ca.traintimes.app.feedback.FeedbackContext
 import ca.traintimes.app.feedback.FeedbackNudge
 import ca.traintimes.app.feedback.FeedbackViewModel
+import ca.traintimes.app.livecard.DemoCard
+import ca.traintimes.app.livecard.LiveCardNotifications
 import ca.traintimes.app.push.NotificationLink
 import ca.traintimes.app.route.RecentRoutes
 import ca.traintimes.app.route.RouteStore
@@ -43,11 +45,18 @@ import ca.traintimes.shared.models.GoNetwork
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.feedback.HttpFeedbackSender
+import ca.traintimes.shared.formatter.TimeFormat
+import ca.traintimes.shared.formatter.TimeFormatter
+import ca.traintimes.shared.livecard.CardKey
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.schedule.GoNetworkStations
 import ca.traintimes.shared.widgets.WidgetLink
 import ca.traintimes.shared.widgets.WidgetMode
+import android.text.format.DateFormat
 import androidx.lifecycle.lifecycleScope
+import kotlin.time.Instant
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -102,6 +111,8 @@ class MainActivity : ComponentActivity() {
                 clock = data.clock,
                 version = info.versionName.orEmpty(),
                 build = info.longVersionCode.toString(),
+                lockCard = process.cards,
+                demoCard = { DemoCard.play(process.cards) { Instant.fromEpochMilliseconds(System.currentTimeMillis()) } },
             )
         }
     }
@@ -112,8 +123,8 @@ class MainActivity : ComponentActivity() {
         if (Analytics.tracker == null) PostHogAnalytics.start(this)?.let(Analytics::start)
         process.permissions.attach(this)
         val pace = LaunchPace(preferences)
-        // A notification's or a widget's tap opens its train or route at once: no splash over it.
-        val coldStart = savedInstanceState == null && NotificationLink.of(intent) == null && widgetLink(intent) == null
+        // A notification's, the departure card's or a widget's tap opens its train or route at once: no splash over it.
+        val coldStart = savedInstanceState == null && NotificationLink.of(intent) == null && widgetLink(intent) == null && cardLink(intent) == null
         opensUnderSplash = coldStart && app.route.value != null
         setContent {
             TrainTimesTheme {
@@ -145,7 +156,11 @@ class MainActivity : ComponentActivity() {
         // The widget file follows the open route and the alerts (TT-309): a change writes it again.
         lifecycleScope.launch { app.route.drop(1).collect { process.widgetFile.update() } }
         lifecycleScope.launch {
-            process.alerts.snapshot.map { it.rules }.distinctUntilChanged().drop(1).collect { process.widgetFile.update() }
+            process.alerts.snapshot.map { it.rules }.distinctUntilChanged().drop(1).collect {
+                process.widgetFile.update()
+                // A departure card ends with its alert (TT-240, D118).
+                process.cards.alertsChanged()
+            }
         }
     }
 
@@ -158,6 +173,49 @@ class MainActivity : ComponentActivity() {
     private fun openLink(intent: Intent?) {
         openNotification(intent)
         openWidget(intent)
+        openCard(intent)
+    }
+
+    /** The departure card's tap or its Yes, with the card's train. */
+    private fun cardLink(intent: Intent?): String? = when (intent?.action) {
+        LiveCardNotifications.ACTION_OPEN, LiveCardNotifications.ACTION_YES -> intent.getStringExtra(LiveCardNotifications.EXTRA_KEY)
+        else -> null
+    }
+
+    /**
+     * The departure card (TT-310): a tap opens its train's Trip details over Schedule (`trip_opened`, `source`
+     * `departure`); Yes answers "On board?" and opens the train too, where the iPhone opens the ride (TT-314, #373).
+     */
+    private fun openCard(intent: Intent?) {
+        val id = cardLink(intent) ?: return
+        val yes = intent?.action == LiveCardNotifications.ACTION_YES
+        intent?.action = null
+        val key = if (yes) process.cards.answered(id, yes = true) else CardKey.parse(id)
+        val trip = key?.tripKey ?: return
+        app.showTab(Tab.SCHEDULE)
+        val route = routeOf(key.originId, key.destinationId) ?: return
+        val today = ServiceDay.containing(data.clock.now())
+        Analytics.track(AnalyticsEvent.tripOpened(source = "departure", isToday = trip.serviceDay == today))
+        Analytics.screen(AnalyticsScreen.TRIP_DETAILS)
+        schedule.land(route, trip.serviceDay, open = trip)
+    }
+
+    /**
+     * The departure card from Schedule's trains while the app is in front (the iPhone's `DepartureActivitySource`):
+     * Today's alerted train in its window, on each minute and live poll.
+     */
+    private var followsCards: Job? = null
+
+    private fun followCards() {
+        followsCards?.cancel()
+        followsCards = lifecycleScope.launch {
+            combine(schedule.state, process.alerts.snapshot) { state, snapshot -> state to snapshot }.collect { (state, snapshot) ->
+                val route = state.route ?: return@collect
+                if (!state.isToday || state.freshness == null) return@collect
+                val formatter = TimeFormatter(TimeFormat.DEVICE, deviceUsesTwentyFourHour = DateFormat.is24HourFormat(this@MainActivity))
+                process.cards.follow(route, state.departures, { snapshot.isAlerted(it.trip, route) }, state.now, formatter)
+            }
+        }
     }
 
     /** A widget's `traintimes://` link, once. */
@@ -237,6 +295,7 @@ class MainActivity : ComponentActivity() {
         if (app.route.value != null) schedule.rollOverIfNeeded()
         schedule.cameToForeground()
         schedule.startLive()
+        followCards()
         alerts.cameToForeground()
         nudge.cameToForeground()
         // A widget placed or edited meanwhile gets its routes, and `widgets_placed` its counts (TT-309).
@@ -247,6 +306,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         process.widgetFile.update()
         schedule.stopLive()
+        followsCards?.cancel()
         schedule.wentToBackground()
         nudge.wentToBackground()
         haptics.hidden()

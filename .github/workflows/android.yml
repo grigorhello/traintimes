@@ -11,6 +11,10 @@ on:
       - 'kmp/**'
       - 'design/handoff/**'
       - '.github/workflows/android.yml'
+      # The iPhone's files the shared module's tests read (TT-299): its sample feeds and timeline tokens.
+      - 'Tests/UnitTests/Core/GTFS/go-gtfs-sample.zip'
+      - 'Tests/UnitTests/Core/Realtime/*.pb'
+      - 'Shared/DesignTokens.swift'
   push:
     branches: [main]
     paths:
@@ -18,6 +22,10 @@ on:
       - 'kmp/**'
       - 'design/handoff/**'
       - '.github/workflows/android.yml'
+      # The iPhone's files the shared module's tests read (TT-299): its sample feeds and timeline tokens.
+      - 'Tests/UnitTests/Core/GTFS/go-gtfs-sample.zip'
+      - 'Tests/UnitTests/Core/Realtime/*.pb'
+      - 'Shared/DesignTokens.swift'
   workflow_dispatch:
 
 concurrency:

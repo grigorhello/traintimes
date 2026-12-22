@@ -36,12 +36,22 @@ import ca.traintimes.app.tripdetails.AndroidMaps
 import ca.traintimes.app.tripdetails.TripDetailsViewModel
 import ca.traintimes.app.welcome.LaunchPace
 import ca.traintimes.app.welcome.WelcomeViewModel
+import ca.traintimes.app.widgets.PlacedWidgets
+import ca.traintimes.app.widgets.WidgetConfigs
+import ca.traintimes.app.widgets.WidgetsPlacedCount
 import ca.traintimes.shared.models.GoNetwork
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.feedback.HttpFeedbackSender
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.schedule.GoNetworkStations
+import ca.traintimes.shared.widgets.WidgetLink
+import ca.traintimes.shared.widgets.WidgetMode
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val haptics by lazy { AndroidHaptics(this) }
@@ -102,8 +112,8 @@ class MainActivity : ComponentActivity() {
         if (Analytics.tracker == null) PostHogAnalytics.start(this)?.let(Analytics::start)
         process.permissions.attach(this)
         val pace = LaunchPace(preferences)
-        // A notification's tap opens its train at once: no splash over it.
-        val coldStart = savedInstanceState == null && NotificationLink.of(intent) == null
+        // A notification's or a widget's tap opens its train or route at once: no splash over it.
+        val coldStart = savedInstanceState == null && NotificationLink.of(intent) == null && widgetLink(intent) == null
         opensUnderSplash = coldStart && app.route.value != null
         setContent {
             TrainTimesTheme {
@@ -131,13 +141,62 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        if (savedInstanceState == null) openNotification(intent)
+        if (savedInstanceState == null) openLink(intent)
+        // The widget file follows the open route and the alerts (TT-309): a change writes it again.
+        lifecycleScope.launch { app.route.drop(1).collect { process.widgetFile.update() } }
+        lifecycleScope.launch {
+            process.alerts.snapshot.map { it.rules }.distinctUntilChanged().drop(1).collect { process.widgetFile.update() }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        openLink(intent)
+    }
+
+    private fun openLink(intent: Intent?) {
         openNotification(intent)
+        openWidget(intent)
+    }
+
+    /** A widget's `traintimes://` link, once. */
+    private fun widgetLink(intent: Intent?): String? = intent?.data?.toString()?.takeIf { it.startsWith("${WidgetLink.SCHEME}://") }
+
+    /**
+     * A widget's tap (the iPhone's `AppRouter.open(_:source:)`, TT-183): a train opens its Trip details over Schedule on
+     * its route and day, a route or a message opens Schedule on that route at Now, a My trains Departures outside its
+     * trains opens My trains (`widget_opened`; `trip_opened` with source `link` after a train).
+     */
+    private fun openWidget(intent: Intent?) {
+        val link = widgetLink(intent) ?: return
+        intent?.data = null
+        val target = WidgetLink.target(link) ?: return
+        val widget = WidgetLink.widget(link)
+        val mode = WidgetLink.mode(link) ?: WidgetMode.ROUTE
+        val today = ServiceDay.containing(data.clock.now())
+        val name = when (target) {
+            is WidgetLink.Target.Trip -> "trip"
+            is WidgetLink.Target.Route -> "route"
+            WidgetLink.Target.Alerts -> "alerts"
+        }
+        if (widget != null) Analytics.track(AnalyticsEvent.widgetOpened(widget.key, name, mode.key))
+        when (target) {
+            WidgetLink.Target.Alerts -> app.showTab(Tab.ALERTS)
+            is WidgetLink.Target.Route -> {
+                app.showTab(Tab.SCHEDULE)
+                val key = target.route ?: return schedule.backToNow()
+                val route = routeOf(key.fromId, key.toId) ?: return
+                schedule.land(route, today)
+            }
+            is WidgetLink.Target.Trip -> {
+                app.showTab(Tab.SCHEDULE)
+                val route = routeOf(target.originId, target.destinationId) ?: return
+                Analytics.track(AnalyticsEvent.tripOpened(source = "link", isToday = target.key.serviceDay == today))
+                Analytics.screen(AnalyticsScreen.TRIP_DETAILS)
+                schedule.land(route, target.key.serviceDay, open = target.key)
+            }
+        }
     }
 
     /**
@@ -180,9 +239,13 @@ class MainActivity : ComponentActivity() {
         schedule.startLive()
         alerts.cameToForeground()
         nudge.cameToForeground()
+        // A widget placed or edited meanwhile gets its routes, and `widgets_placed` its counts (TT-309).
+        process.widgetFile.update()
+        WidgetsPlacedCount(preferences).report(PlacedWidgets.all(this, WidgetConfigs(preferences)))
     }
 
     override fun onStop() {
+        process.widgetFile.update()
         schedule.stopLive()
         schedule.wentToBackground()
         nudge.wentToBackground()

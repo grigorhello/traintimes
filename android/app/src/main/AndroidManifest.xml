@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- My trains' alerts (TT-306, D164 (h)): asked on Android 13 and later on the rider's own tap only. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The widgets' minutes step on the minute in the hour before a train (TT-309, D164 (l)): exact where Android allows
+         it, else staged alarms that land by the minute. Never a wake-up alarm. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:name=".TrainTimesApplication"
@@ -24,6 +27,62 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Edit widget (TT-309): opened when a widget is placed and from its long-press menu. -->
+        <activity
+            android:name=".widgets.EditWidgetActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.TrainTimes">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- The Home Screen widgets (TT-309, D101, D171): Next train, Departures and its large size. -->
+        <receiver
+            android:name=".widgets.NextTrainWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_next_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_next_train" />
+        </receiver>
+        <receiver
+            android:name=".widgets.DeparturesWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_departures_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_departures" />
+        </receiver>
+        <receiver
+            android:name=".widgets.LargeWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_departures_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_large" />
+        </receiver>
+        <!-- The widgets' alarm, and the clock or time zone changing under them. -->
+        <receiver
+            android:name=".widgets.WidgetTickReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- The alert server's pushes (TT-300, D162). -->
         <service

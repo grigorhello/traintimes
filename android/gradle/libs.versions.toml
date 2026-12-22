@@ -20,6 +20,8 @@ kotlinx-serialization = "1.13.0"
 okio = "3.18.2"
 # Push (TT-306, D169): Firebase Cloud Messaging, started by hand from android/app/google-services.json.
 firebase-bom = "35.3.0"
+# Home Screen widgets (TT-309, D101 on Android): Jetpack Glance, drawn as RemoteViews by the launcher.
+glance = "1.2.0"
 
 # SDK levels (D161): targetSdk is Google Play's floor for new apps and updates (API 36 since 2026-08-31);
 # compileSdk is 37.1, which Compose 1.13 asks for (the shared module, with no AndroidX, compiles against 37).
@@ -48,6 +50,7 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 okio-fakefilesystem = { module = "com.squareup.okio:okio-fakefilesystem", version.ref = "okio" }
 
 [plugins]

@@ -7,10 +7,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root=android/app/src/main
 # Material's buttons, and Compose's tap modifiers and gestures; not comments, and not Buttons.kt, which wraps them once.
+# The Home Screen widgets' Glance taps (WidgetViews.kt) are left out: widgets play no haptics (D147, TT-309).
 found=$(grep -rnE 'import androidx\.compose\.material3\.[A-Za-z]*(Button|Chip|Switch|Checkbox|RadioButton)\b|\.(clickable|combinedClickable|selectable|toggleable|triStateToggleable)\(|detectTapGestures' \
   "$root" --include='*.kt' \
   | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' \
-  | grep -v "^$root/kotlin/ca/traintimes/app/design/Buttons.kt:" || true)
+  | grep -v "^$root/kotlin/ca/traintimes/app/design/Buttons.kt:" \
+  | grep -v "^$root/kotlin/ca/traintimes/app/widgets/WidgetViews.kt:" || true)
 if [[ -n "$found" ]]; then
   while IFS= read -r line; do
     file=${line%%:*}

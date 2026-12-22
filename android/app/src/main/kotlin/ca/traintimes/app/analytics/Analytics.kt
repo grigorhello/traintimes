@@ -137,6 +137,19 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
          * `schedule_data`, or `android_notifications` (the app's notification settings in Android's Settings).
          */
         fun settingsLinkOpened(link: String) = AnalyticsEvent("settings_link_opened", mapOf("link" to link))
+
+        /** A widget's tap opened the app (TT-183, TT-309): which widget, what it opened (`trip`, `route`, `alerts`) and its Show. */
+        fun widgetOpened(widget: String, target: String, mode: String) =
+            AnalyticsEvent("widget_opened", mapOf("widget" to widget, "target" to target, "mode" to mode))
+
+        /** The placed widgets, when their counts change (`WidgetsPlacedCount`); Android has no Lock Screen sizes, so `lock` is 0. */
+        fun widgetsPlaced(nextTrain: Int, departures: Int, myTrains: Int, route: Int, large: Int, twoRoutes: Int) = AnalyticsEvent(
+            "widgets_placed",
+            mapOf(
+                "next_train" to nextTrain, "departures" to departures, "lock" to 0, "my_trains" to myTrains, "route" to route,
+                "large" to large, "two_routes" to twoRoutes,
+            ),
+        )
     }
 }
 

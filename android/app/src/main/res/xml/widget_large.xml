@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TT-309, D171: a fixed 4×4 widget (D164 (l)), redrawn by the app's own alarm, never by the launcher's timer;
+     Edit widget opens when it is placed and from its long-press menu. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="ca.traintimes.app.widgets.EditWidgetActivity"
+    android:description="@string/widget_departures_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="250dp"
+    android:minHeight="250dp"
+    android:resizeMode="none"
+    android:targetCellWidth="4"
+    android:targetCellHeight="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

@@ -10,7 +10,7 @@ class CopyTest {
     fun templatesMatchTheHandoffStrings() {
         val strings = Samples.bytes("design/handoff/Localizable.strings").decodeToString()
         val entry = Regex("^\"([^\"]+)\" = \"((?:[^\"\\\\]|\\\\.)*)\";", RegexOption.MULTILINE)
-        val handoff = entry.findAll(strings).associate { it.groupValues[1] to it.groupValues[2].replace("\\\"", "\"") }
+        val handoff = entry.findAll(strings).associate { it.groupValues[1] to it.groupValues[2].replace("\\\"", "\"").replace("\\U00A0", "\u00A0") }
         for ((key, template) in Copy.templates) assertEquals(handoff[key], template, key)
     }
 

@@ -34,6 +34,9 @@ object Relay {
 
     /** Where GO's train feed places each train (TT-179). */
     const val TRAINS = "$PRODUCTION/v1/trains"
+
+    /** The fast form while the phone moves (TT-251): a copy of GO's feed at most 15 s old. */
+    const val TRAINS_FAST = "$TRAINS?fresh=15"
 }
 
 /**

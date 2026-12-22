@@ -1,5 +1,6 @@
 package ca.traintimes.shared.schedule
 
+import ca.traintimes.shared.models.GeoPoint
 import ca.traintimes.shared.models.Line
 import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.models.Station
@@ -9,12 +10,18 @@ import ca.traintimes.shared.models.TripKey
 import ca.traintimes.shared.models.TripStop
 import ca.traintimes.shared.models.Platform
 import ca.traintimes.shared.models.TrainTag
+import ca.traintimes.shared.onboard.Ride
+import ca.traintimes.shared.onboard.RidePlan
+import ca.traintimes.shared.onboard.StationDeparture
+import ca.traintimes.shared.onboard.TimetableTrip
+import ca.traintimes.shared.onboard.WrongTrainCandidate
+import ca.traintimes.shared.rules.DirectionRule
 import kotlin.time.Instant
 
 /**
  * What the app asks of an imported GTFS feed (TT-130): stations, the line between two of them, and the direct trains
  * between them on a service day, as domain types (the iPhone's `GTFSTimetable`). Ride plans, a station's departures and a
- * trip by id come with shared logic part 2 (TT-313).
+ * trip by id came with shared logic part 2 (TT-313).
  */
 class GtfsTimetable(val feed: GtfsFeed) {
     /**
@@ -28,6 +35,7 @@ class GtfsTimetable(val feed: GtfsFeed) {
 
     private val tripsByDate: Map<Int, List<Int>>
     private val stopIndex: Map<String, Int>
+    private val tripIndex: Map<String, Int>
 
     init {
         val byDate = mutableMapOf<Int, MutableList<Int>>()
@@ -41,6 +49,9 @@ class GtfsTimetable(val feed: GtfsFeed) {
         val stopIds = mutableMapOf<String, Int>()
         feed.stops.forEachIndexed { index, stop -> if (stop.id !in stopIds) stopIds[stop.id] = index }
         stopIndex = stopIds
+        val tripIds = mutableMapOf<String, Int>()
+        feed.trips.forEachIndexed { index, trip -> if (trip.id !in tripIds) tripIds[trip.id] = index }
+        tripIndex = tripIds
         val alongLine = distancesFromUnion(feed)
         stations = feed.stops.mapIndexed { index, stop ->
             Station(
@@ -142,6 +153,159 @@ class GtfsTimetable(val feed: GtfsFeed) {
             from = match.from,
             to = match.to,
         )
+    }
+
+    /**
+     * The ride's stops from the origin to your stop with their scheduled times, and each stop's place on the trip's track
+     * when the feed has one (TT-171). Null when the trip does not run that day between those stations.
+     */
+    fun ridePlan(ride: Ride): RidePlan? {
+        val day = ServiceDay.fromDateKey(ride.serviceDate)
+        val match = calls(ride.originId, ride.destinationId, day).firstOrNull { feed.trips[it.trip].id == ride.tripId } ?: return null
+        val trip = feed.trips[match.trip]
+        val positions = (match.from..match.to).toList()
+        val stops = positions.map { position ->
+            val stop = feed.stops[trip.stops[position]]
+            RidePlan.Stop(
+                station = Station(id = stop.id, name = stop.name),
+                arrival = day.gtfsTime(trip.arrivals[position]),
+                departure = day.gtfsTime(trip.departures[position]),
+            )
+        }
+        val places = positions.mapNotNull { feed.stops[trip.stops[it]].place }
+        val track = shape(trip)?.takeIf { places.size == positions.size }?.let { RidePlan.Track(it, it.distancesOf(places)) }
+        // The stations it passes without stopping, and the Schedule card's express tag for this stretch (TT-232, D111).
+        val stationPlaces = mutableMapOf<String, GeoPoint>()
+        for (stop in feed.stops) stop.place?.let { stationPlaces[stop.id] = it }
+        val skipped = RidePlan.skipped(stops, track, feed.lines[trip.line].id, stationPlaces)
+        val isExpress = trips(ride.originId, ride.destinationId, day)
+            .firstOrNull { it.key.tripId == ride.tripId }?.tags?.contains(TrainTag.EXPRESS) ?: false
+        return RidePlan(stops = stops, track = track, skipped = skipped, isExpress = isExpress)
+    }
+
+    /**
+     * Every rail trip leaving a station on a service day, any line, by scheduled departure; trips that end there are left
+     * out (TT-242, D120: `AutoRideRule`'s rivals, Y4). Each carries its track where the feed has one, and the station's
+     * distance along it, placed as [ridePlan] places a ride's first stop, so the numbers agree with ride plans.
+     */
+    fun departures(station: String, day: ServiceDay): List<StationDeparture> {
+        val place = stopIndex[station]?.let { feed.stops[it].place }
+        // Many trips share a track: each is built and measured once.
+        val tracks = mutableMapOf<Int, Pair<TrackShape, Double?>>()
+        return leaving(station, day)
+            .map { match ->
+                val trip = feed.trips[match.trip]
+                val track = trip.shape?.let { index ->
+                    val shape = shape(trip) ?: return@let null
+                    tracks.getOrPut(index) { shape to place?.let { shape.distancesOf(listOf(it)).first() } }
+                }
+                StationDeparture(
+                    trip = TripKey(day, trip.id),
+                    departure = day.gtfsTime(trip.departures[match.from]),
+                    shape = track?.first,
+                    along = track?.second,
+                )
+            }
+            .sortedWith(compareBy({ it.departure }, { it.trip.tripId }))
+    }
+
+    /**
+     * A trip by id on a service day (TT-251, D127): its stops in calling order with their scheduled times, its line, and its
+     * track over all of its stops with each placed on it, as [ridePlan] places a ride's. Null when no trip has the id or it
+     * does not run that day.
+     */
+    fun trip(id: String, day: ServiceDay): TimetableTrip? {
+        val index = tripIndex[id] ?: return null
+        if (tripsByDate[day.dateKey]?.contains(index) != true) return null
+        val trip = feed.trips[index]
+        val stops = trip.stops.indices.map { position ->
+            val stop = feed.stops[trip.stops[position]]
+            TimetableTrip.Stop(
+                station = Station(id = stop.id, name = stop.name, place = stop.place),
+                arrival = day.gtfsTime(trip.arrivals[position]),
+                departure = day.gtfsTime(trip.departures[position]),
+            )
+        }
+        val places = stops.mapNotNull { it.station.place }
+        val track = shape(trip)?.takeIf { places.size == stops.size }?.let { RidePlan.Track(it, it.distancesOf(places)) }
+        return TimetableTrip(TripKey(day, trip.id), feed.lines[trip.line].id, stops, track)
+    }
+
+    /**
+     * The trains a rider at [station] may take by mistake (TT-251, D127): every rail trip leaving it that day with a track,
+     * not ending there, with the station's place on its track (as [departures] places it) and its stops after it.
+     */
+    fun candidates(station: String, day: ServiceDay): List<WrongTrainCandidate> {
+        val place = stopIndex[station]?.let { feed.stops[it].place } ?: return emptyList()
+        val tracks = mutableMapOf<Int, Pair<TrackShape, Double?>>()
+        return leaving(station, day).mapNotNull { match ->
+            val trip = feed.trips[match.trip]
+            val index = trip.shape ?: return@mapNotNull null
+            val shape = shape(trip) ?: return@mapNotNull null
+            val track = tracks.getOrPut(index) { shape to shape.distancesOf(listOf(place)).firstOrNull() }
+            val along = track.second ?: return@mapNotNull null
+            WrongTrainCandidate(
+                trip = TripKey(day, trip.id),
+                lineId = feed.lines[trip.line].id,
+                departure = day.gtfsTime(trip.departures[match.from]),
+                shape = track.first,
+                originAlong = along,
+                stopsAfter = trip.stops.subList(match.from + 1, trip.stops.size).map { feed.stops[it].id },
+            )
+        }.sortedWith(compareBy({ it.departure }, { it.trip.tripId }))
+    }
+
+    /**
+     * The same trips as [departures], each as a call that starts and ends at the station, so `TripUpdate.live` reads only
+     * what the live feed says there: cancelled, the stop skipped, or the expected departure (TT-242).
+     */
+    fun departureCalls(station: String, day: ServiceDay): List<Call> = leaving(station, day).map { match ->
+        val trip = feed.trips[match.trip]
+        Call(
+            tripId = trip.id,
+            stops = trip.stops.map { feed.stops[it].id },
+            arrivals = trip.arrivals.map { day.gtfsTime(it) },
+            departures = trip.departures.map { day.gtfsTime(it) },
+            from = match.from,
+            to = match.from,
+        )
+    }
+
+    /**
+     * The first direct train between the two stations from [day] on, either way (today, else the next day that has one),
+     * and the track of its ride between the two (TT-234, D116). Null when no train joins them in [days] days or that trip
+     * has no shape: Automatic direction's track check is then left out.
+     */
+    fun directionTrack(first: String, second: String, day: ServiceDay, days: Int = 14): DirectionRule.Track? {
+        for (offset in 0 until days) {
+            val date = day.adding(offset)
+            for ((from, to) in listOf(first to second, second to first)) {
+                val call = directCalls(from, to, date).firstOrNull() ?: continue
+                val track = ridePlan(Ride(TripKey(date, call.tripId), from, to))?.track ?: return null
+                val start = track.stopDistances.firstOrNull() ?: return null
+                val end = track.stopDistances.lastOrNull() ?: return null
+                return DirectionRule.Track(track.shape, mapOf(from to start, to to end))
+            }
+        }
+        return null
+    }
+
+    private fun shape(trip: GtfsFeed.Trip): TrackShape? {
+        val index = trip.shape ?: return null
+        val shapes = feed.shapes ?: return null
+        return if (index < shapes.size) TrackShape.fromFlat(shapes[index].points) else null
+    }
+
+    private class Leaving(val trip: Int, val from: Int)
+
+    /** The trips that run on the day and call at the station before their last stop, with its position. */
+    private fun leaving(station: String, day: ServiceDay): List<Leaving> {
+        val stop = stopIndex[station] ?: return emptyList()
+        return tripsByDate[day.dateKey].orEmpty().mapNotNull { index ->
+            val stops = feed.trips[index].stops
+            val from = stops.indexOf(stop)
+            if (from < 0 || from >= stops.size - 1) null else Leaving(index, from)
+        }
     }
 
     private class Match(val trip: Int, val from: Int, val to: Int)

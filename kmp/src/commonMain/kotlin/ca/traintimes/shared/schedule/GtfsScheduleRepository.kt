@@ -1,6 +1,8 @@
 package ca.traintimes.shared.schedule
 
 import ca.traintimes.shared.models.AppClock
+import ca.traintimes.shared.models.GeoPoint
+import ca.traintimes.shared.models.GoNetwork
 import ca.traintimes.shared.models.Line
 import ca.traintimes.shared.models.LineNotice
 import ca.traintimes.shared.models.LiveSnapshot
@@ -14,7 +16,21 @@ import ca.traintimes.shared.models.TrackShape
 import ca.traintimes.shared.models.Trip
 import ca.traintimes.shared.models.TripKey
 import ca.traintimes.shared.models.TripStop
+import ca.traintimes.shared.models.plusSeconds
 import ca.traintimes.shared.models.secondsSince
+import ca.traintimes.shared.onboard.AutoRideRule
+import ca.traintimes.shared.onboard.LiveStopsAhead
+import ca.traintimes.shared.onboard.LiveStopsProviding
+import ca.traintimes.shared.onboard.RideDataProviding
+import ca.traintimes.shared.onboard.Ride
+import ca.traintimes.shared.onboard.RidePlan
+import ca.traintimes.shared.onboard.RideStatus
+import ca.traintimes.shared.onboard.RivalTrain
+import ca.traintimes.shared.onboard.RivalTrainsProviding
+import ca.traintimes.shared.onboard.TimetableTrip
+import ca.traintimes.shared.onboard.WrongTrainCandidate
+import ca.traintimes.shared.onboard.WrongTrainTimetable
+import ca.traintimes.shared.realtime.GtfsRealtimeFeed
 import ca.traintimes.shared.realtime.GtfsRealtimeStore
 import ca.traintimes.shared.realtime.PlatformStore
 import ca.traintimes.shared.realtime.TrainPositionProviding
@@ -22,7 +38,11 @@ import ca.traintimes.shared.realtime.applied
 import ca.traintimes.shared.realtime.hasLeft
 import ca.traintimes.shared.realtime.lineNotice
 import ca.traintimes.shared.realtime.live
+import ca.traintimes.shared.realtime.orNull
 import ca.traintimes.shared.realtime.tripUpdates
+import ca.traintimes.shared.rules.Freshness
+import kotlin.math.abs
+import kotlin.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -41,7 +61,7 @@ class GtfsScheduleRepository(
     val trains: TrainPositionProviding? = null,
     /** Decides which notices are active, and which trains are near enough to their time to look up. */
     val clock: AppClock = SystemClock,
-) : ScheduleRepository, StationRepository {
+) : ScheduleRepository, StationRepository, RideDataProviding, RivalTrainsProviding, WrongTrainTimetable, LiveStopsProviding {
     override suspend fun trips(route: Route, day: ServiceDay): List<Trip> =
         store.timetable().trips(route.from.id, route.to.id, day)
 
@@ -123,7 +143,125 @@ class GtfsScheduleRepository(
     override suspend fun route(from: Station, to: Station): Route =
         Route(from, to, store.timetable().line(from.id, to.id))
 
+    // Ride data (TT-313): the iPhone's `RideDataProviding`, `RivalTrainsProviding`, `WrongTrainTimetable` and
+    // `LiveStopsProviding` on its repository.
+
+    override suspend fun ridePlan(ride: Ride): RidePlan? = store.timetable().ridePlan(ride)
+
+    /**
+     * The trip's word in the TripUpdates feed (D36): cancelled, or late by your stop's own estimate, else by the last
+     * estimate before it, which carries on down the line as GTFS-realtime defines, else by the trip-wide delay.
+     */
+    override suspend fun rideStatus(ride: Ride): RideStatus {
+        val day = ServiceDay.fromDateKey(ride.serviceDate)
+        val feed = live?.latest()?.feed ?: return RideStatus.NONE
+        val update = feed.tripUpdates(day)[ride.tripId] ?: return RideStatus.NONE
+        if (update.isCancelled) return RideStatus(isCancelled = true)
+        val stops = orEmpty { store.timetable().stops(ride.tripId, ride.originId, ride.destinationId, day) }
+        val estimated = update.applied(stops).asReversed().firstNotNullOfOrNull { stop ->
+            stop.expected?.secondsSince(stop.scheduled)
+        }
+        return RideStatus(delay = estimated ?: update.delay?.toDouble())
+    }
+
+    /**
+     * The other rail trips with a track leaving the ride's origin on its service day within
+     * [AutoRideRule.RIVAL_WINDOW_SECONDS] of [departure] (TT-242, D120), each at the TripUpdates feed's expected departure
+     * there while the feed is fresh, else at its scheduled one (offline, stale, or no live store), as Schedule's cards
+     * read it. A trip the feed cancels or that skips the station stands beside no one there, so it is left out.
+     */
+    override suspend fun rivals(ride: Ride, departure: Instant): List<RivalTrain> {
+        val timetable = orNull { store.timetable() } ?: return emptyList()
+        val day = ServiceDay.fromDateKey(ride.serviceDate)
+        val updates = liveDepartures(ride.originId, day, timetable)
+        return timetable.departures(ride.originId, day).mapNotNull { train ->
+            if (train.trip.tripId == ride.tripId) return@mapNotNull null
+            val shape = train.shape ?: return@mapNotNull null
+            val along = train.along ?: return@mapNotNull null
+            val update = updates[train.trip.tripId]
+            if (update?.isCancelled == true || update?.isStopSkipped == true) return@mapNotNull null
+            val leaves = update?.expectedDeparture ?: train.departure
+            if (abs(leaves.secondsSince(departure)) > AutoRideRule.RIVAL_WINDOW_SECONDS) return@mapNotNull null
+            RivalTrain(train.trip, leaves, shape, along)
+        }
+    }
+
+    /**
+     * The feed's word on each trip leaving the station that day, by trip id, read as [liveStatus] reads a route's origin;
+     * the expected departure only while the feed is fresh. Empty with no feed.
+     */
+    private suspend fun liveDepartures(station: String, day: ServiceDay, timetable: GtfsTimetable): Map<String, LiveTripUpdate> {
+        val live = live ?: return emptyMap()
+        val result = live.latest()
+        val feed = result.feed ?: return emptyMap()
+        val fetchedAt = result.fetchedAt ?: return emptyMap()
+        val updatedAt = minOf(feed.timestamp ?: fetchedAt, fetchedAt)
+        val isFresh = Freshness.of(LiveSnapshot(updatedAt = updatedAt, isOffline = result.isOffline), clock.now()).isLive
+        val updates = feed.tripUpdates(day)
+        val departures = mutableMapOf<String, LiveTripUpdate>()
+        for (call in timetable.departureCalls(station, day)) {
+            val update = updates[call.tripId]?.live(call, updatedAt) ?: continue
+            departures[call.tripId] = if (isFresh) update else update.copy(expectedDeparture = null)
+        }
+        return departures
+    }
+
+    /** The trains a rider at [station] may take by mistake (TT-251, D127): [GtfsTimetable.candidates]. */
+    override suspend fun candidates(station: String, day: ServiceDay): List<WrongTrainCandidate> =
+        orEmpty { store.timetable().candidates(station, day) }
+
+    override suspend fun trip(key: TripKey): TimetableTrip? =
+        orNull { store.timetable().trip(key.tripId, key.serviceDay) }
+
+    /** The line's stations in `GoNetwork`'s order, Union first, with the timetable's places. */
+    override suspend fun stationsOnLine(lineId: String): List<Station> {
+        val line = GoNetwork.line(lineId) ?: return emptyList()
+        val timetable = orNull { store.timetable() } ?: return emptyList()
+        val places = mutableMapOf<String, GeoPoint?>()
+        for (station in timetable.stations) if (station.id !in places) places[station.id] = station.place
+        return (listOf(GoNetwork.union) + line.stations).map { it.copy(place = places[it.id]) }
+    }
+
+    /**
+     * The stops the TripUpdates feed still lists for the trip (D89), skipped ones apart, each at the feed's expected time
+     * (its time, else its delay on the timetable's), read as [liveStatus] reads a route: fresh while the feed is under
+     * 3 min old. Null with no feed or no update for the trip. No other API tells "left" from "no data" for any trip.
+     */
+    override suspend fun stopsAhead(trip: TripKey): LiveStopsAhead? {
+        val live = live ?: return null
+        val result = live.latest()
+        val feed = result.feed ?: return null
+        val fetchedAt = result.fetchedAt ?: return null
+        val update = feed.tripUpdates(trip.serviceDay)[trip.tripId] ?: return null
+        val updatedAt = minOf(feed.timestamp ?: fetchedAt, fetchedAt)
+        val isFresh = Freshness.of(LiveSnapshot(updatedAt = updatedAt, isOffline = result.isOffline), clock.now()).isLive
+        val scheduled = trip(trip)?.stops.orEmpty()
+        val stops = mutableListOf<LiveStopsAhead.Stop>()
+        val skipped = mutableSetOf<String>()
+        for (stop in update.stopTimeUpdates) {
+            val id = stop.stopId ?: continue
+            if (stop.relationship == GtfsRealtimeFeed.StopTimeUpdate.Relationship.SKIPPED) {
+                skipped += id
+                continue
+            }
+            val timetable = scheduled.firstOrNull { it.station.id == id }
+            val time = expected(stop.departure, timetable?.departure) ?: expected(stop.arrival, timetable?.arrival)
+            stops += LiveStopsAhead.Stop(id, time)
+        }
+        return LiveStopsAhead(stops = stops, skipped = skipped, isCancelled = update.isCancelled, isFresh = isFresh)
+    }
+
+    private suspend fun <T> orEmpty(read: suspend () -> List<T>): List<T> = orNull { read() }.orEmpty()
+
     companion object {
+        /** An event's time, else its delay on the scheduled time. */
+        private fun expected(event: GtfsRealtimeFeed.Event?, scheduled: Instant?): Instant? {
+            if (event == null) return null
+            event.time?.let { return it }
+            val delay = event.delay ?: return null
+            return scheduled?.plusSeconds(delay.toDouble())
+        }
+
         /**
          * A train is looked up in GO's train feed from this long before its scheduled departure (Union's trains stand at
          * the platform up to half an hour before they leave) until this long after it (a late train).

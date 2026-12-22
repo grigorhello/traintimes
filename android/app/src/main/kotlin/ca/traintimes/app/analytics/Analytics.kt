@@ -1,5 +1,7 @@
 package ca.traintimes.app.analytics
 
+import ca.traintimes.app.alerts.NotificationPermission
+import ca.traintimes.shared.alerts.AlertRule
 import ca.traintimes.shared.models.Route
 
 /**
@@ -70,8 +72,51 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
         fun offlineShown(timetable: Boolean) =
             AnalyticsEvent("offline_shown", mapOf("kind" to if (timetable) "timetable" else "live"))
 
-        /** Back to today at Now (TT-222): `reopen` after more than 10 min away; `tab` once Android has its tab bar (TT-306). */
+        /** Back to today at Now (TT-222): `reopen` after more than 10 min away, `tab` for the Schedule tab tapped again (TT-306). */
         fun backToNow(source: String) = AnalyticsEvent("back_to_now", mapOf("source" to source))
+
+        /** An alert saved and kept (TT-306): turned on or off, its days changed, or a new one. */
+        fun alertSaved(rule: AlertRule, isNew: Boolean) = AnalyticsEvent(
+            "alert_saved",
+            mapOf("is_on" to !rule.paused, "repeats" to (rule.kind == AlertRule.Kind.REPEATING), "days" to rule.weekdays.size, "is_new" to isNew),
+        )
+
+        /** An alert removed: `bell`, `alerts_tab` or `trip_details`. */
+        fun alertRemoved(source: String) = AnalyticsEvent("alert_removed", mapOf("source" to source))
+
+        /**
+         * The rider's answer to Android's notification dialog (D72, D164 (h)): `allowed`, `denied`, or `unanswered` when
+         * Android kept no answer. iOS's `granted`, `error` and `ms` are not sent.
+         */
+        fun notificationPermission(answer: NotificationPermission) = AnalyticsEvent(
+            "notification_permission",
+            mapOf(
+                "result" to when (answer) {
+                    NotificationPermission.ALLOWED -> "allowed"
+                    NotificationPermission.OFF -> "denied"
+                    NotificationPermission.NOT_ASKED -> "unanswered"
+                },
+            ),
+        )
+
+        /** The notifications-off sheet answered (TT-294, D157): `settings`, `not_now` or `dismissed`, and where. */
+        fun notificationsSheetAnswered(answer: String, source: String, unanswered: Boolean) = AnalyticsEvent(
+            "notifications_sheet_answered",
+            mapOf("answer" to answer, "source" to source, "unanswered" to unanswered),
+        )
+
+        /** Trip details' My train sheet opened (TT-274): `add` (just added) or `saved`, from the `button` (the bell is TT-314's). */
+        fun myTrainSheetOpened(source: String, form: String, repeats: Boolean) =
+            AnalyticsEvent("my_train_sheet_opened", mapOf("source" to source, "form" to form, "repeats" to repeats))
+
+        /** A My trains card's See trains (TT-253, D129): Schedule shows the alert's route and day. */
+        fun alertShownInSchedule(isToday: Boolean, routeChanged: Boolean, isOn: Boolean) = AnalyticsEvent(
+            "alert_shown_in_schedule",
+            mapOf("is_today" to isToday, "route_changed" to routeChanged, "is_on" to isOn),
+        )
+
+        /** A notification tapped (TT-144): an alert (`alert`) or the departure question (`departure`). */
+        fun notificationOpened(kind: String) = AnalyticsEvent("notification_opened", mapOf("kind" to kind, "action" to "open"))
     }
 }
 

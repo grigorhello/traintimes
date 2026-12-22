@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -75,6 +76,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ca.traintimes.app.R
+import ca.traintimes.app.alerts.AlertCapsuleStage
+import ca.traintimes.app.alerts.NotificationPermission
+import ca.traintimes.app.alerts.NotificationsOffSheet
+import ca.traintimes.app.alerts.NotificationsSheetSource
+import ca.traintimes.app.alerts.openNotificationSettings
+import ca.traintimes.app.alerts.runCapsuleAction
 import ca.traintimes.app.design.BoltGlyph
 import ca.traintimes.app.design.CloseGlyph
 import ca.traintimes.app.design.HapticMoment
@@ -97,6 +104,8 @@ import ca.traintimes.app.design.play
 import ca.traintimes.app.welcome.LaunchMotion
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
 import ca.traintimes.shared.formatter.TimeFormatter
+import ca.traintimes.shared.models.ServiceDay
+import ca.traintimes.shared.models.StationNames
 import ca.traintimes.shared.models.Line
 import ca.traintimes.shared.models.Trip
 import kotlinx.coroutines.delay
@@ -115,6 +124,13 @@ fun TripDetailsSheet(model: TripDetailsViewModel, formatter: TimeFormatter, onCl
     val haptics = LocalHaptics.current
     val state by model.state.collectAsState()
     LaunchedEffect(model) { model.run() }
+    // My trains on the page (TT-306): its own bells model, as the iPhone's `bells.sibling()`.
+    val bells = model.bells
+    val snapshot = bells?.rules?.snapshot?.collectAsState()?.value
+    val bellState = bells?.state?.collectAsState()?.value
+    val control = if (snapshot != null && bellState != null) model.myTrainControl(state, snapshot, bellState) else null
+    val today = ServiceDay.containing(state.now)
+    val context = LocalContext.current
     ModalBottomSheet(
         onDismissRequest = {
             // The sheet cannot tell back from a swipe or a tap above it: each closes it with the Tap back plays (D164 (f)).
@@ -125,15 +141,52 @@ fun TripDetailsSheet(model: TripDetailsViewModel, formatter: TimeFormatter, onCl
         shape = RoundedCornerShape(topStart = TTRadius.sheet, topEnd = TTRadius.sheet),
         containerColor = TTColor.canvas,
     ) {
-        TripDetailsContent(
-            state = state,
-            formatter = formatter,
-            onClose = { scope.launch { sheet.hide() }.invokeOnCompletion { onClose() } },
-            onStopsToggled = model::stopsToggled,
-            onDirections = model::openDirections,
-            modifier = Modifier.navigationBarsPadding(),
+        Box {
+            TripDetailsContent(
+                state = state,
+                formatter = formatter,
+                onClose = { scope.launch { sheet.hide() }.invokeOnCompletion { onClose() } },
+                onStopsToggled = model::stopsToggled,
+                onDirections = model::openDirections,
+                modifier = Modifier.navigationBarsPadding(),
+                myTrain = control,
+                onAddToMyTrains = model::addToMyTrains,
+                onOpenMyTrain = { model.openMyTrain() },
+            )
+            if (bells != null && bellState != null) {
+                AlertCapsuleStage(
+                    capsule = bellState.capsule?.takeIf { it.showsInTripDetails },
+                    formatter = formatter,
+                    today = today,
+                    onAction = { bells.runCapsuleAction(context) },
+                    onDone = bells::closePanel,
+                    onDay = bells::toggleDay,
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp),
+                )
+            }
+        }
+    }
+    val saved = control as? TripDetailsViewModel.MyTrainControl.Saved
+    val trip = state.departure?.trip
+    if (state.myTrainOpen && saved != null && trip != null && bells != null) {
+        MyTrainSheet(
+            subtitle = stringResource(
+                R.string.trip_my_train_subtitle,
+                formatter.time(trip.scheduledDeparture),
+                state.route.from.name,
+                StationNames.short(state.route.to.name),
+            ),
+            control = saved,
+            ownDay = (saved.rule.trip ?: trip.key).serviceDay.isoWeekday,
+            notificationsOff = snapshot?.permission == NotificationPermission.OFF,
+            onDay = model::tapMyTrainDay,
+            onTurnOn = model::turnMyTrainOn,
+            onRemove = model::removeAlert,
+            onTurnOnNotifications = { openNotificationSettings(context) },
+            onClose = model::closeMyTrain,
         )
     }
+    if (bells != null && bellState?.sheet != null) NotificationsOffSheet(bells, NotificationsSheetSource.TRIP_DETAILS)
 }
 
 /** The sheet's content, drawn alone in screenshot tests (a sheet's window is not). [stopsOpen] opens the fold at first. */
@@ -146,6 +199,10 @@ fun TripDetailsContent(
     onDirections: () -> Unit,
     modifier: Modifier = Modifier,
     stopsOpen: Boolean = false,
+    /** My trains' button at the foot (TT-306); none without it. */
+    myTrain: TripDetailsViewModel.MyTrainControl? = null,
+    onAddToMyTrains: () -> Unit = {},
+    onOpenMyTrain: () -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth().testTag("sheet.tripDetails")) {
         Header(state.route.line, onClose)
@@ -154,6 +211,7 @@ fun TripDetailsContent(
         if (hero != null && details != null) {
             Column(
                 Modifier
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
                     .padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s4, bottom = 40.dp),
             ) {
@@ -164,6 +222,16 @@ fun TripDetailsContent(
                     Spacer(Modifier.height(TTSpace.s3))
                 }
                 StopsCard(details, stopsOpen, onStopsToggled, onDirections, Modifier.stagedEntrance(2))
+            }
+            myTrain?.let {
+                MyTrainButton(
+                    control = it,
+                    today = ServiceDay.containing(state.now),
+                    tripDay = state.key.serviceDay,
+                    onAdd = onAddToMyTrains,
+                    onOpen = onOpenMyTrain,
+                    modifier = Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s2, bottom = TTSpace.s5),
+                )
             }
         }
     }

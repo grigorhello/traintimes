@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ca.traintimes.app.R
+import ca.traintimes.app.alerts.AlertBellModel
 import ca.traintimes.app.design.DayStrip
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.LineTile
@@ -100,6 +101,8 @@ fun ScheduleScreen(
     now: () -> Instant = { SystemClock.now() },
     /** Makes Trip details' model for a tapped card (TT-305); the tap opens nothing without it. */
     tripDetails: ((TripKey, Route) -> TripDetailsViewModel)? = null,
+    /** The cards' bells (TT-306); none drawn without them. Their capsule and sheet are drawn by the app's root. */
+    bells: AlertBellModel? = null,
 ) {
     val state by model.state.collectAsState()
     val form by model.picker.collectAsState()
@@ -156,7 +159,7 @@ fun ScheduleScreen(
             state.statusRow?.let { row ->
                 FreshnessLine(row, formatter, Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s2).graphicsLayer { alpha = strip })
             }
-            ScheduleBody(model, state, formatter, Modifier.weight(1f).padding(top = TTSpace.s3))
+            ScheduleBody(model, state, formatter, Modifier.weight(1f).padding(top = TTSpace.s3), bells = bells)
         }
 
         // The picker: the veil from the card's bottom edge, and the list hanging under the card.

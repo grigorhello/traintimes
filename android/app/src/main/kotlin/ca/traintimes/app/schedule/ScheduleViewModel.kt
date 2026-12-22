@@ -734,6 +734,31 @@ class ScheduleViewModel(
         _state.update { it.copy(openedTrip = id) }
     }
 
+    /**
+     * A train's link (TT-306): My trains' See trains or a notification's tap shows [route] on [day], with [open]'s Trip
+     * details over it when set (`trip_opened` is the caller's). Not a pick: no `route_set`.
+     */
+    fun land(route: Route, day: ServiceDay, open: TripKey? = null) {
+        endArrival()
+        val before = _state.value
+        val shown = maxOf(day, before.today)
+        _state.update {
+            it.copy(
+                route = route,
+                selectedDay = shown,
+                openedTrip = open ?: it.openedTrip,
+                notices = if (route == it.route) it.notices else emptyList(),
+            )
+        }
+        if (route != before.route) routes.follow(route)
+        if (!hasLoaded) return loadIfNeeded()
+        if (route == before.route && shown == before.selectedDay) return requestScroll(jumping = false)
+        viewModelScope.launch {
+            loadNewTrains()
+            requestScroll(jumping = true)
+        }
+    }
+
     /** Trip details closed (its close button, Android's back, a swipe down): Schedule is the screen again. */
     fun closeTrip() {
         if (_state.value.openedTrip == null) return

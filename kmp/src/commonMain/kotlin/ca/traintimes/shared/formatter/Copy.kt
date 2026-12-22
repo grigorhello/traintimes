@@ -18,6 +18,11 @@ object Copy {
         "schedule.updated_ago" to "Updated %@ ago",
         "schedule.trip_length" to "%@ ride",
         "schedule.no_trains_gap" to "No trains for %1\$@ · next %2\$@",
+        "alert.days.every_day" to "Every day",
+        "alert.days.range" to "%@ to %@",
+        "alert.days.pair" to "%1\$@ and %2\$@",
+        "alerts.days.every" to "Every %@",
+        "alerts.days.count" to "%d days",
     )
 
     /** The key's words with [arguments] in place of `%@`, `%d` and their numbered forms (`%1$@`). */

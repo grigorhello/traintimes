@@ -2,10 +2,15 @@ package ca.traintimes.app.tripdetails
 
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
+import ca.traintimes.app.alerts.AlertBellModel
+import ca.traintimes.app.alerts.AlertRules
+import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.design.play
 import ca.traintimes.app.schedule.BoardingShown
+import ca.traintimes.shared.alerts.AlertRule
+import ca.traintimes.shared.alerts.AlertRuleState
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.Departure
@@ -53,6 +58,10 @@ class TripDetailsViewModel(
     private val haptics: HapticPlaying,
     private val maps: MapsOpening,
     private val boardingShown: BoardingShown = BoardingShown(),
+    /** Trip details' own bells model (the iPhone's `bells.sibling()`, TT-306): My trains on this page; none without it. */
+    val bells: AlertBellModel? = null,
+    /** The alert My trains opened the page from (its `Jump`), held by id; else the one lookup's (D70). */
+    private val alertId: String? = null,
 ) {
     data class State(
         val key: TripKey,
@@ -67,6 +76,8 @@ class TripDetailsViewModel(
         val freshness: Freshness? = null,
         val hasPlatformSource: Boolean = false,
         val nextDepartureId: TripKey? = null,
+        /** The My train sheet is up (D142). */
+        val myTrainOpen: Boolean = false,
     ) {
         /** The train's own service day is today (3 AM to 3 AM). */
         val isToday: Boolean get() = key.serviceDay == ServiceDay.containing(now)
@@ -214,6 +225,87 @@ class TripDetailsViewModel(
         // An open sheet watches its train (D100): Warning as it turns late or cancelled, Rail joint as it starts boarding.
         feels.moment(departure, now)?.let(haptics::play)
         if (departure.isBoarding(now)) boardingShown.shown(departure, now, surface = "trip")
+    }
+
+    // My trains (TT-274, D142 on Android, TT-306)
+
+    /** What the page's My trains button shows (the iPhone's `MyTrainControl`). */
+    sealed interface MyTrainControl {
+        /** Not in My trains: "Add to My trains". */
+        data object Add : MyTrainControl
+
+        /** In My trains: its days lit (a Repeat alert's), or none for one day; [isOff] while switched off. */
+        data class Saved(val rule: AlertRule, val days: List<Int>, val isOff: Boolean) : MyTrainControl
+    }
+
+    /** The alert behind this train: the one My trains opened it from, else the one lookup's, switched on or off. */
+    fun alertRule(snapshot: AlertRules.Snapshot): AlertRule? {
+        alertId?.let { id -> snapshot.rules.firstOrNull { it.id == id }?.let { return it } }
+        val trip = _state.value.departure?.trip ?: return null
+        return snapshot.alert(trip, route)
+    }
+
+    /** None while the train is unknown, or once a train not in My trains has left or is cancelled. */
+    fun myTrainControl(state: State, snapshot: AlertRules.Snapshot, bells: AlertBellModel.State): MyTrainControl? {
+        if (this.bells == null) return null
+        val departure = state.departure ?: return null
+        val rule = alertRule(snapshot)
+        if (rule == null) {
+            val today = ServiceDay.containing(state.now)
+            val left = state.key.serviceDay < today || (state.isToday && departure.hasLeft(state.now))
+            return if (departure.isUsable && !left) MyTrainControl.Add else null
+        }
+        val days = bells.wanted?.takeIf { it.ruleId == rule.id }?.days
+            ?: if (rule.kind == AlertRule.Kind.REPEATING) rule.weekdays else emptyList()
+        val isOff = bells.switching?.takeIf { it.first == rule.id }?.let { !it.second } ?: rule.paused
+        return MyTrainControl.Saved(rule, days, isOff)
+    }
+
+    /** "Add to My trains": the bell's tap (its feels and permission rule, D72); once kept and on, the My train sheet. */
+    fun addToMyTrains() {
+        val bells = bells ?: return
+        val trip = _state.value.departure?.trip ?: return
+        bells.tap(trip, route).invokeOnCompletion {
+            val rule = bells.rules.alert(trip, route) ?: return@invokeOnCompletion
+            if (rule.paused || bells.rules.state(rule) != AlertRuleState.ON) return@invokeOnCompletion
+            openMyTrain(source = "add")
+        }
+    }
+
+    /** "In My trains": the My train sheet (`my_train_sheet_opened`). */
+    fun openMyTrain(source: String = "saved") {
+        val bells = bells ?: return
+        val rule = alertRule(bells.rules.snapshot.value) ?: return
+        Analytics.track(AnalyticsEvent.myTrainSheetOpened(source, form = "button", repeats = rule.kind == AlertRule.Kind.REPEATING))
+        _state.value = _state.value.copy(myTrainOpen = true)
+    }
+
+    fun closeMyTrain() {
+        _state.value = _state.value.copy(myTrainOpen = false)
+    }
+
+    /** A day circle: D142's one-day rule, Tick, saved in turn. */
+    fun tapMyTrainDay(day: Int) {
+        val bells = bells ?: return
+        val trip = _state.value.departure?.trip ?: return
+        val rule = alertRule(bells.rules.snapshot.value) ?: return
+        bells.tapDay(day, rule.id, trip, route)
+    }
+
+    /** The sheet's Turn on for a switched-off train: Rail joint once kept. */
+    fun turnMyTrainOn() {
+        val bells = bells ?: return
+        val trip = _state.value.departure?.trip ?: return
+        val rule = alertRule(bells.rules.snapshot.value) ?: return
+        bells.setSwitch(true, rule.id, trip, route, feel = HapticFeel.RAIL_JOINT)
+    }
+
+    /** "Remove from My trains": Drop, `alert_removed` from Trip details, and the Removed capsule with Undo. */
+    fun removeAlert() {
+        val bells = bells ?: return
+        val rule = alertRule(bells.rules.snapshot.value) ?: return
+        bells.remove(rule, _state.value.departure?.trip, route)
+        closeMyTrain()
     }
 
     /** The fold row: every stop opens or folds again, with Tick (`trip_stops_toggled`). */

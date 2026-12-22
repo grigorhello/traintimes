@@ -1,6 +1,6 @@
 package ca.traintimes.app
 
-import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,15 +9,20 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import ca.traintimes.app.alerts.AlertsViewModel
 import ca.traintimes.app.analytics.Analytics
+import ca.traintimes.app.analytics.AnalyticsEvent
+import ca.traintimes.app.analytics.AnalyticsScreen
 import ca.traintimes.app.analytics.PostHogAnalytics
 import ca.traintimes.app.app.AppModel
 import ca.traintimes.app.app.ScheduleDependencies
+import ca.traintimes.app.app.Tab
 import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.app.TrainTimesApp
 import ca.traintimes.app.design.AndroidHaptics
 import ca.traintimes.app.design.LocalHaptics
 import ca.traintimes.app.design.TrainTimesTheme
+import ca.traintimes.app.push.NotificationLink
 import ca.traintimes.app.route.RecentRoutes
 import ca.traintimes.app.route.RouteStore
 import ca.traintimes.app.schedule.DismissedNotices
@@ -26,12 +31,16 @@ import ca.traintimes.app.tripdetails.AndroidMaps
 import ca.traintimes.app.tripdetails.TripDetailsViewModel
 import ca.traintimes.app.welcome.LaunchPace
 import ca.traintimes.app.welcome.WelcomeViewModel
+import ca.traintimes.shared.models.GoNetwork
+import ca.traintimes.shared.models.Route
+import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.schedule.GoNetworkStations
 
 class MainActivity : ComponentActivity() {
     private val haptics by lazy { AndroidHaptics(this) }
-    private val preferences by lazy { getSharedPreferences("traintimes", Context.MODE_PRIVATE) }
+    private val process by lazy { application as TrainTimesApplication }
+    private val preferences by lazy { process.preferences }
     private val app: AppModel by viewModels { factory { AppModel(RouteStore(preferences), haptics, RecentRoutes(preferences)) } }
     private val welcome: WelcomeViewModel by viewModels {
         factory { WelcomeViewModel(SystemClock, haptics, GoNetworkStations, app.recents) }
@@ -55,12 +64,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** My trains (TT-306): the tab, and the bells Schedule's cards share with it. */
+    private val alerts: AlertsViewModel by viewModels {
+        factory { AlertsViewModel(process.alerts, data.repository, data.clock, haptics, shownRoute = { app.route.value }) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (Analytics.tracker == null) PostHogAnalytics.start(this)?.let(Analytics::start)
+        process.permissions.attach(this)
         val pace = LaunchPace(preferences)
-        val coldStart = savedInstanceState == null
+        // A notification's tap opens its train at once: no splash over it.
+        val coldStart = savedInstanceState == null && NotificationLink.of(intent) == null
         opensUnderSplash = coldStart && app.route.value != null
         setContent {
             TrainTimesTheme {
@@ -71,13 +87,54 @@ class MainActivity : ComponentActivity() {
                         schedule = schedule,
                         pace = pace,
                         coldStart = coldStart,
-                        tripDetails = { key, route ->
-                            TripDetailsViewModel(key, route, data.repository, data.clock, haptics, AndroidMaps(this), schedule.boardingShown)
+                        tripDetails = { key, route, alertId ->
+                            TripDetailsViewModel(
+                                key, route, data.repository, data.clock, haptics, AndroidMaps(this), schedule.boardingShown,
+                                bells = alerts.bells.sibling(),
+                                alertId = alertId,
+                            )
                         },
+                        alerts = alerts,
                     )
                 }
             }
         }
+        if (savedInstanceState == null) openNotification(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openNotification(intent)
+    }
+
+    /**
+     * A notification's tap (the iPhone's `AppRouter.open`, TT-144, D39): a train's change opens its Trip details over
+     * Schedule on its route and day; a usual train's change opens My trains (`notification_opened`, `trip_opened`).
+     */
+    private fun openNotification(intent: Intent?) {
+        val link = NotificationLink.of(intent) ?: return
+        NotificationLink.consume(intent)
+        Analytics.track(AnalyticsEvent.notificationOpened(kind = "alert"))
+        when (link) {
+            is NotificationLink.Alerts -> app.showTab(Tab.ALERTS)
+            is NotificationLink.Train -> {
+                app.showTab(Tab.SCHEDULE)
+                val route = routeOf(link.originId, link.destinationId) ?: return
+                val today = ServiceDay.containing(data.clock.now())
+                Analytics.track(AnalyticsEvent.tripOpened(source = "notification", isToday = link.key.serviceDay == today))
+                Analytics.screen(AnalyticsScreen.TRIP_DETAILS)
+                schedule.land(route, link.key.serviceDay, open = link.key)
+            }
+        }
+    }
+
+    /** The route between two stations by id: the saved one when it is that route, else from the network. */
+    private fun routeOf(originId: String, destinationId: String): Route? {
+        app.route.value?.takeIf { it.from.id == originId && it.to.id == destinationId }?.let { return it }
+        val from = GoNetwork.stations.firstOrNull { it.id == originId } ?: return null
+        val to = GoNetwork.stations.firstOrNull { it.id == destinationId } ?: return null
+        return Route(from, to, GoNetwork.lineServing(originId, destinationId))
     }
 
     // Only while on screen (D154, D95): analytics that say the rider saw something, and every feel.
@@ -89,6 +146,7 @@ class MainActivity : ComponentActivity() {
         if (app.route.value != null) schedule.rollOverIfNeeded()
         schedule.cameToForeground()
         schedule.startLive()
+        alerts.cameToForeground()
     }
 
     override fun onStop() {

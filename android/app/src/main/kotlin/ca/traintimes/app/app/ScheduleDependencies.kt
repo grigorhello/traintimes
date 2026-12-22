@@ -2,6 +2,8 @@ package ca.traintimes.app.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import ca.traintimes.shared.alerts.HttpReply
+import ca.traintimes.shared.alerts.HttpSend
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.realtime.GtfsRealtimeStore
@@ -61,8 +63,8 @@ object ScheduleDependencies {
         return Schedule(repository, clock)
     }
 
-    /** A plain GET on the IO threads, 10 s to connect and 30 s to read. */
-    private object Http : HttpGet {
+    /** A plain GET on the IO threads, 10 s to connect and 30 s to read; and the alert server's writes (TT-306). */
+    object Http : HttpGet, HttpSend {
         override suspend fun get(url: String): ByteArray = withContext(Dispatchers.IO) {
             val connection = URL(url).openConnection() as HttpURLConnection
             try {
@@ -70,6 +72,26 @@ object ScheduleDependencies {
                 connection.readTimeout = 30_000
                 if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
                 connection.inputStream.use { it.readBytes() }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        /** A JSON request with its answer, any status; 10 s to connect and to read, as the iPhone's alert server calls. */
+        override suspend fun send(method: String, url: String, body: String?): HttpReply = withContext(Dispatchers.IO) {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 10_000
+                connection.requestMethod = method
+                if (body != null) {
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    connection.outputStream.use { it.write(body.toByteArray()) }
+                }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                HttpReply(status, stream?.use { it.readBytes().decodeToString() }.orEmpty())
             } finally {
                 connection.disconnect()
             }

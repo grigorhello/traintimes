@@ -1,5 +1,6 @@
 package ca.traintimes.app.support
 
+import ca.traintimes.app.alerts.AlertBellModel
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.schedule.BoardingShown
 import ca.traintimes.app.tripdetails.MapsOpening
@@ -47,7 +48,9 @@ object TripDetailsFixtures {
         haptics: HapticPlaying = FakeHaptics(),
         maps: MapsOpening = FakeMaps(),
         boardingShown: BoardingShown = BoardingShown(),
-    ) = TripDetailsViewModel(key, route, repository, clock, haptics, maps, boardingShown).also { runBlocking { it.load() } }
+        bells: AlertBellModel? = null,
+        alertId: String? = null,
+    ) = TripDetailsViewModel(key, route, repository, clock, haptics, maps, boardingShown, bells, alertId).also { runBlocking { it.load() } }
 
     val expressKey = TripKey(ScheduleFixtures.day, "LW-0821-EXPRESS")
     val expressRoute = Route(station("CL"), GoNetwork.union, ScheduleFixtures.lakeshoreWest)

@@ -1,5 +1,6 @@
 package ca.traintimes.app.ui
 
+import ca.traintimes.app.design.TrainTimesTheme
 import org.junit.Rule
 import org.junit.Test
 

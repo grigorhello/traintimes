@@ -11,10 +11,12 @@ on:
       - 'kmp/**'
       - 'design/handoff/**'
       - '.github/workflows/android.yml'
-      # The iPhone's files the shared module's tests read (TT-299): its sample feeds and timeline tokens.
+      # The iPhone's files the Android tests read (TT-298, TT-299): its strings script, colours, tokens and sample feeds.
+      - 'scripts/make-android-strings.py'
+      - 'Resources/Colors.xcassets/**'
+      - 'Shared/DesignTokens.swift'
       - 'Tests/UnitTests/Core/GTFS/go-gtfs-sample.zip'
       - 'Tests/UnitTests/Core/Realtime/*.pb'
-      - 'Shared/DesignTokens.swift'
   push:
     branches: [main]
     paths:
@@ -22,10 +24,12 @@ on:
       - 'kmp/**'
       - 'design/handoff/**'
       - '.github/workflows/android.yml'
-      # The iPhone's files the shared module's tests read (TT-299): its sample feeds and timeline tokens.
+      # The iPhone's files the Android tests read (TT-298, TT-299): its strings script, colours, tokens and sample feeds.
+      - 'scripts/make-android-strings.py'
+      - 'Resources/Colors.xcassets/**'
+      - 'Shared/DesignTokens.swift'
       - 'Tests/UnitTests/Core/GTFS/go-gtfs-sample.zip'
       - 'Tests/UnitTests/Core/Realtime/*.pb'
-      - 'Shared/DesignTokens.swift'
   workflow_dispatch:
 
 concurrency:
@@ -57,6 +61,11 @@ jobs:
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@v5
+
+      # strings.xml is written from the iPhone's copy (TT-298): a change to the handoff strings runs the script too.
+      - name: Android strings match the handoff
+        working-directory: .
+        run: python3 scripts/make-android-strings.py --check
 
       - name: Build, lint and unit tests
         run: ./gradlew build test

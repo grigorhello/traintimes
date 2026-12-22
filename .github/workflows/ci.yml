@@ -10,12 +10,14 @@ on:
       - 'android/**'
       - 'kmp/**'
       - '.github/workflows/android.yml'
+      - 'scripts/make-android-strings.py'
   push:
     branches: [main]
     paths-ignore:
       - 'android/**'
       - 'kmp/**'
       - '.github/workflows/android.yml'
+      - 'scripts/make-android-strings.py'
   workflow_dispatch:
 
 concurrency:

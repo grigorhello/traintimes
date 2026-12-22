@@ -10,7 +10,9 @@ import ca.traintimes.app.app.ScheduleDependencies
 import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.autoride.AutoRideHolding
 import ca.traintimes.app.autoride.AutoRideStore
+import ca.traintimes.app.autoride.AndroidWakes
 import ca.traintimes.app.autoride.AutoRideStrip
+import ca.traintimes.app.autoride.AutoRideWake
 import ca.traintimes.app.autoride.AutoRideWatch
 import ca.traintimes.app.autoride.DeclinedTrains
 import ca.traintimes.app.autoride.ScheduleDepartureReading
@@ -42,6 +44,7 @@ import ca.traintimes.shared.alerts.ActivityReport
 import ca.traintimes.shared.alerts.HttpAlertServer
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
+import ca.traintimes.shared.livecard.CardKey
 import ca.traintimes.shared.livecard.covers
 import ca.traintimes.shared.models.SystemClock
 import ca.traintimes.shared.onboard.DemoAutoRide
@@ -56,7 +59,13 @@ import ca.traintimes.shared.onboard.SavedRide
 import ca.traintimes.shared.onboard.TrainPositionHistory
 import ca.traintimes.shared.onboard.TrainPositionHistoryProviding
 import kotlin.time.Instant
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 
 /**
  * The app's process: the one alert rules store (the iPhone's `AlertRules`, made once in `RootView`), which the
@@ -218,7 +227,59 @@ class TrainTimesApplication : Application() {
     /** Ride starts by itself's one-time strip on Schedule. */
     val autoRideStrip: AutoRideStrip by lazy { AutoRideStrip(autoRideStore, ::autoRideReadsOn) }
 
-    private val rideScope = MainScope()
+    /** The ride's, the watch's and the wakes' scope, on the main thread. */
+    val rideScope = MainScope()
+
+    /**
+     * Android's wakes for "Also when the app is closed" (TT-318, D179): location all the time, the stations' geofences,
+     * the next window's alarm. The activity registers its ask.
+     */
+    val wakes: AndroidWakes by lazy { AndroidWakes(this, preferences, rideLocation) }
+
+    /**
+     * "Also when the app is closed" (TT-318, D179, the iPhone's `AppDelegate.autoRideWake`): the watch armed with the app
+     * closed, near an alerted train's station or as its card arrives. Null in builds without background location (D179).
+     */
+    val autoRideWake: AutoRideWake? by lazy {
+        if (!BuildConfig.APP_CLOSED_RIDE) return@lazy null
+        val feed = ScheduleDependencies.feed(this)
+        val departures = ScheduleDepartureReading(feed)
+        val wake = AutoRideWake(
+            location = wakes,
+            watch = autoRide,
+            store = autoRideStore,
+            clock = SystemClock,
+            trains = { now -> AutoRideWake.alertedTrains(alerts.rules, feed, departures, { rideEngine.plan(it) }, now) },
+            nextWindow = { now -> AutoRideWake.nextWindow(alerts.rules, feed, now) },
+            prepare = { prepareRides().await() },
+            inFront = { activityStarted },
+        )
+        // A watch that ends lets the stations it kept quiet be watched again (TT-318).
+        rideScope.launch { autoRide.watching.drop(1).filter { it == null }.collect { wake.refresh() } }
+        wake
+    }
+
+    /**
+     * The ride saved on device runs on (TT-314), then Ride starts by itself picks up its train (TT-316); the wrong train
+     * check follows the app's rides (TT-317). Once per process, from the activity or a wake with the app closed (TT-318).
+     */
+    private val ridesPrepared: Deferred<Unit> by lazy {
+        autoRide.follow(rideEngine)
+        wrongTrainCheck
+        rideScope.async {
+            onBoard.restore()
+            autoRide.restore()
+        }
+    }
+
+    fun prepareRides(): Deferred<Unit> = ridesPrepared
+
+    /** The server's card for an alerted train started (FCM, high priority): the wake's look, if the switch is on. */
+    fun cardArrived(key: CardKey): Job? {
+        val wake = autoRideWake ?: return null
+        val date = key.serviceDate.toIntOrNull() ?: return null
+        return rideScope.launch { wake.cardArrived(Ride(key.tripId, date, key.originId, key.destinationId)) }
+    }
 
     /** The ride's card, which the wrong train warning takes over (TT-317). */
     private val rideCard: RideNotifications by lazy { RideNotifications(this) }

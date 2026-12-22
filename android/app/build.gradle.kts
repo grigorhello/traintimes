@@ -16,6 +16,12 @@ val iPhoneFiles = listOf(
     "Tests/UnitTests/Core/Realtime",
 )
 
+// "Also when the app is closed" (TT-318, D179): location all the time, which Google Play reviews before a release may
+// carry it. Debug builds always have it; release builds only with traintimes.appClosedRide=true (gradle.properties),
+// set once Google approves the declaration. Without it the switch is hidden and the permission is not in the manifest.
+val appClosedRide = providers.gradleProperty("traintimes.appClosedRide").map(String::toBoolean).getOrElse(false)
+val appClosedManifest = "src/appClosed/AndroidManifest.xml"
+
 android {
     namespace = "ca.traintimes.app"
     compileSdk {
@@ -42,8 +48,19 @@ android {
     buildTypes {
         // Analytics send from release builds only, as on the iPhone (D92): the iPhone's public PostHog token, one project
         // for both apps, told apart by `platform` (TT-302). Debug builds, previews and tests send nothing.
-        debug { buildConfigField("String", "POSTHOG_TOKEN", "\"\"") }
-        release { buildConfigField("String", "POSTHOG_TOKEN", "\"${postHogToken()}\"") }
+        debug {
+            buildConfigField("String", "POSTHOG_TOKEN", "\"\"")
+            buildConfigField("boolean", "APP_CLOSED_RIDE", "true")
+        }
+        release {
+            buildConfigField("String", "POSTHOG_TOKEN", "\"${postHogToken()}\"")
+            buildConfigField("boolean", "APP_CLOSED_RIDE", appClosedRide.toString())
+        }
+    }
+
+    sourceSets {
+        getByName("debug").manifest.srcFile(appClosedManifest)
+        if (appClosedRide) getByName("release").manifest.srcFile(appClosedManifest)
     }
 
     testOptions {
@@ -143,6 +160,7 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.glance.appwidget)
     implementation(libs.play.review)
+    implementation(libs.play.services.location)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.serialization.json)

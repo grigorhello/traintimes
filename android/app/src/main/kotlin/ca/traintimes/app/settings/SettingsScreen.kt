@@ -329,8 +329,8 @@ fun SettingsNearestStationPage(state: SettingsViewModel.State, model: SettingsVi
 
 /**
  * Ride starts by itself's page (the iPhone's feature page, TT-262, D134; TT-316, D177): the name with its badge, the
- * three steps in words, Turn on or Turn off, and the quiet line: two Not on it turned it off, what Android still has to
- * allow, or the location stays on the phone.
+ * three steps in words, "Also when the app is closed" while it reads on (TT-318), Turn on or Turn off, and the quiet
+ * line: two Not on it turned it off, what Android still has to allow, or the location stays on the phone.
  */
 @Composable
 fun SettingsAutoRidePage(state: SettingsViewModel.State, model: SettingsViewModel) {
@@ -347,6 +347,12 @@ fun SettingsAutoRidePage(state: SettingsViewModel.State, model: SettingsViewMode
             ),
         )
         Spacer(Modifier.height(TTSpace.s6))
+        // "Also when the app is closed" over the button while it reads on (TT-318, D179), with its explanation sheet.
+        state.autoRideClosed?.let { closed ->
+            AppClosedSwitch(closed, onSelect = model::tapAutoRideClosed)
+            Spacer(Modifier.height(TTSpace.s3))
+        }
+        if (state.closedExplains) AppClosedSheet(onContinue = model::continueAutoRideClosed, onLater = model::dismissAutoRideClosed)
         FeatureButton(on, onClick = model::tapAutoRide)
         Text(
             stringResource(

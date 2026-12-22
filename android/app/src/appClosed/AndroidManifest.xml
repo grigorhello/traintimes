@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Also when the app is closed" (TT-318, D120, D179): location all the time, asked only from the Settings switch after
+     the app's own explanation, and the wakes that arm Ride starts by itself with the app closed. Merged into debug builds,
+     and into release builds only with traintimes.appClosedRide=true: Google Play reviews location all the time, so a
+     release carries it only once its declaration is approved. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Android forgets geofences and alarms when the phone restarts: they are set again. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application>
+        <!-- A station's geofence, the next window's alarm, a restart of the phone, an update of the app. -->
+        <receiver
+            android:name="ca.traintimes.app.autoride.AutoRideWakeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

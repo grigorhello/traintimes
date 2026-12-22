@@ -1,16 +1,29 @@
 package ca.traintimes.app.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import ca.traintimes.app.alerts.NotificationPermission
 import ca.traintimes.app.app.Tab
 import ca.traintimes.app.app.TabBar
 import ca.traintimes.app.app.TestingSettings
+import ca.traintimes.app.autoride.AutoRideDepartureReading
 import ca.traintimes.app.autoride.AutoRideStore
+import ca.traintimes.app.autoride.AutoRideWake
+import ca.traintimes.app.autoride.AutoRideWatch
+import ca.traintimes.app.autoride.FakeWakes
+import ca.traintimes.app.design.TTColor
+import ca.traintimes.app.design.TTRadius
 import ca.traintimes.app.design.TrainTimesTheme
 import ca.traintimes.app.direction.DirectionPermission
 import ca.traintimes.app.direction.DirectionStore
@@ -29,8 +42,13 @@ import ca.traintimes.app.ui.ReferencePhone
 import ca.traintimes.app.ui.referencePhone
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
 import ca.traintimes.shared.alerts.AlertRule
+import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.onboard.AutoRideCheck
+import ca.traintimes.shared.onboard.AutoRideDemo
 import ca.traintimes.shared.onboard.DemoAutoRide
+import ca.traintimes.shared.onboard.DemoAutoRideLocation
+import ca.traintimes.shared.onboard.DemoDeparture
+import ca.traintimes.shared.onboard.DemoTrainPositions
 import kotlinx.coroutines.flow.flowOf
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
@@ -64,6 +82,7 @@ class SettingsScreenshotTest {
         lockCard: LockCardSwitch? = null,
         location: FakeDirectionLocation? = null,
         autoRide: AutoRideStore? = null,
+        autoRideWake: AutoRideWake? = null,
     ): SettingsViewModel {
         val store = AlertFixtures.rules(scope, permissions = permissions)
         runBlocking { for (rule in rules) store.commit(rule) }
@@ -73,6 +92,7 @@ class SettingsScreenshotTest {
             direction = location, directionStore = location?.let { DirectionStore(null) }, route = { ScheduleFixtures.route },
             autoRideStore = autoRide, demoAutoRide = autoRide?.let { { _: DemoAutoRide -> } },
             lastChecks = autoRide?.let { flowOf(AutoRideCheck(AutoRideCheck.Outcome.STARTED, secondsAfter = 64, armed = AutoRideCheck.Armed.OPEN)) },
+            autoRideWake = autoRideWake,
         )
     }
 
@@ -93,6 +113,32 @@ class SettingsScreenshotTest {
     @Test fun autoRideOnDark() = autoRidePage(turnedOff = false).let { model -> shoot(dark = true) { Settings(model) } }
     @Test fun autoRideTurnedOffLight() = autoRidePage(turnedOff = true).let { model -> shoot(dark = false) { Settings(model) } }
     @Test fun autoRideTurnedOffDark() = autoRidePage(turnedOff = true).let { model -> shoot(dark = true) { Settings(model) } }
+    /** Ride starts by itself's page with "Also when the app is closed" over its button (TT-318), on with location all the time. */
+    private fun appClosedPage(): SettingsViewModel {
+        val store = autoRideStore(false).apply { closed = true }
+        val day = ServiceDay.calendarDayContaining(clock.now())
+        val session = DemoDeparture.Session(day, clock)
+        val watch = AutoRideWatch(
+            ride = null,
+            location = DemoAutoRideLocation(session, DemoAutoRide.BOARDS, scope = null, intervalMs = null),
+            departures = AutoRideDepartureReading { _, _, _ -> null },
+            positions = DemoTrainPositions(AutoRideDemo.plan(day), clock),
+            clock = clock,
+            store = store,
+            scope = scope,
+            lookIntervalMs = null,
+        )
+        val wake = AutoRideWake(FakeWakes(background = true), watch, store, clock, trains = { emptyList() })
+        return model(location = FakeDirectionLocation(), autoRide = store, autoRideWake = wake).apply { openAutoRide() }
+    }
+
+    @Test fun appClosedOnLight() = appClosedPage().let { model -> shoot(dark = false) { Settings(model) } }
+    @Test fun appClosedOnDark() = appClosedPage().let { model -> shoot(dark = true) { Settings(model) } }
+
+    /** The app's explanation before Android's ask for location all the time (TT-318, D179). */
+    @Test fun appClosedSheetLight() = shoot(dark = false) { AtFoot { AppClosedContent(onContinue = {}, onLater = {}) } }
+    @Test fun appClosedSheetDark() = shoot(dark = true) { AtFoot { AppClosedContent(onContinue = {}, onLater = {}) } }
+
     @Test fun demoAutoRideLight() = demoAutoRide().let { model -> shoot(dark = false) { Settings(model) } }
     @Test fun demoAutoRideDark() = demoAutoRide().let { model -> shoot(dark = true) { Settings(model) } }
 
@@ -168,6 +214,22 @@ class SettingsScreenshotTest {
         Column(Modifier.fillMaxSize()) {
             SettingsScreen(model, modifier = Modifier.weight(1f))
             TabBar(Tab.SETTINGS, onTab = {}, warns = false)
+        }
+    }
+
+    /** A bottom sheet's content over the dimmed page, as Android draws the sheet. */
+    @Composable
+    private fun AtFoot(content: @Composable () -> Unit) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f))) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(TTColor.surface, RoundedCornerShape(topStart = TTRadius.sheet, topEnd = TTRadius.sheet))
+                    .padding(top = 22.dp, bottom = 34.dp),
+            ) {
+                content()
+            }
         }
     }
 

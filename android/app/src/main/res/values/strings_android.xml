@@ -42,4 +42,10 @@
     <string name="android_auto_direction_needs_precise">Needs your precise location. Allow it in Android Settings.</string>
     <!-- The wrong train warning on the ride's card (TT-317, D164 (p)): its status bar chip. -->
     <string name="android_wrong_chip">Check</string>
+    <!-- "Also when the app is closed" (TT-318, D179): the app's own explanation before Android's ask for location all the
+         time (Google Play's prominent disclosure: what, in the background, why, before the ask). -->
+    <string name="android_app_closed_title">Use your location when the app is closed?</string>
+    <string name="android_app_closed_body">Train Times collects location data to enable your ride to start by itself even when the app is closed or not in use. It looks only around the departure of a train in My trains, to see that you left with it. Your location stays on the phone.</string>
+    <string name="android_app_closed_next">Next, choose “Allow all the time”.</string>
+    <string name="android_app_closed_continue">Continue</string>
 </resources>

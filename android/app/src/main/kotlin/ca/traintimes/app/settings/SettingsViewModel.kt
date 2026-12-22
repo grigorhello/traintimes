@@ -9,6 +9,7 @@ import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.autoride.AutoRideStore
 import ca.traintimes.app.autoride.AutoRideStrip
+import ca.traintimes.app.autoride.AutoRideWake
 import ca.traintimes.app.wrongtrain.WrongTrainCheckResult
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.HapticPlaying
@@ -111,6 +112,8 @@ class SettingsViewModel(
     private val lastChecks: Flow<AutoRideCheck?>? = null,
     /** Settings › Testing › Last wrong train check (TT-317): the app's check; null shows no row. */
     private val lastWrongChecks: Flow<WrongTrainCheckResult?>? = null,
+    /** "Also when the app is closed" (TT-318, D179); null shows no switch, as in a build without background location. */
+    private val autoRideWake: AutoRideWake? = null,
 ) : ViewModel() {
     enum class Page { MAIN, TESTING, HAPTICS, LOCK_CARD, NEAREST_STATION, AUTO_RIDE }
 
@@ -164,6 +167,10 @@ class SettingsViewModel(
         val autoRideLine: NearestLine = NearestLine.STAYS,
         /** Two Not on it turned it off: its page says so. */
         val autoRideTurnedOff: Boolean = false,
+        /** "Also when the app is closed" reads on; null hides the switch (no wakes, or Ride starts by itself off). */
+        val autoRideClosed: Boolean? = null,
+        /** The app's explanation before Android's ask for location all the time shows (Google Play's prominent disclosure). */
+        val closedExplains: Boolean = false,
         /** Settings › Testing › Automatic ride's mode; null without the rows. */
         val demoAutoRide: DemoAutoRide? = null,
         /** Settings › Testing › Last check: how the last watch ended; null before one did. */
@@ -386,6 +393,59 @@ class SettingsViewModel(
             autoRideOutcome = if (isOn) "turned_on" else "turned_off"
         }
         autoRideStrip?.refresh()
+        // The wakes follow it: none while it is off (TT-318).
+        autoRideWake?.let { wake -> viewModelScope.launch { wake.refresh() } }
+        _state.update(::read)
+    }
+
+    /**
+     * "Also when the app is closed" (the iPhone's `tapAutoRideClosed(_:)`, TT-243; TT-318, D179): on keeps the rider's "on"
+     * at once, and with location not allowed all the time the app's explanation shows before Android is asked (Google
+     * Play's rule), the switch staying off meanwhile. Off stops the wakes. The switch plays its own Click.
+     */
+    fun tapAutoRideClosed(on: Boolean) {
+        val wake = autoRideWake ?: return
+        val was = wake.isOn
+        if (on == was) return
+        viewModelScope.launch {
+            if (on) {
+                if (!wake.switchOn()) {
+                    _state.update { it.copy(closedExplains = true) }
+                    return@launch
+                }
+            } else {
+                wake.turnOff()
+            }
+            autoRideClosedSettled(was)
+        }
+    }
+
+    /** The explanation's Continue: Android's ask where it still asks, else the app's location page in Android's Settings. */
+    fun continueAutoRideClosed() {
+        val wake = autoRideWake ?: return
+        // Once: a second tap while the sheet slides away does nothing.
+        if (!_state.value.closedExplains) return
+        _state.update { it.copy(closedExplains = false) }
+        viewModelScope.launch {
+            if (wake.canAskBackground) wake.turnOn() else openAppSettings()
+            autoRideClosedSettled(was = false)
+        }
+    }
+
+    /** Not now, a swipe down or a tap outside the explanation: the rider's "on" goes, and the switch stays off. */
+    fun dismissAutoRideClosed() {
+        val wake = autoRideWake ?: return
+        if (!_state.value.closedExplains) return
+        _state.update { it.copy(closedExplains = false) }
+        viewModelScope.launch {
+            wake.turnOff()
+            _state.update(::read)
+        }
+    }
+
+    private fun autoRideClosedSettled(was: Boolean) {
+        val isOn = autoRideWake?.isOn ?: false
+        if (isOn != was) Analytics.track(AnalyticsEvent.settingChanged(AUTO_RIDE_CLOSED, isOn, fromIntro = true))
         _state.update(::read)
     }
 
@@ -565,6 +625,7 @@ class SettingsViewModel(
         autoRide = autoRideState(),
         autoRideLine = if (demoAutoRideOn || autoRideState() == FeatureState.ON) NearestLine.STAYS else locationBlock() ?: NearestLine.STAYS,
         autoRideTurnedOff = autoRideStore?.let { it.isOff && it.turnedOffAt != null } ?: false,
+        autoRideClosed = autoRideWake?.takeIf { autoRideReadsOn() }?.isOn,
         demoAutoRide = if (demoAutoRide != null && testing.enabled) testing.demoAutoRide() else null,
     )
 
@@ -604,6 +665,9 @@ class SettingsViewModel(
 
         /** Ride starts by itself's feature name in `feature_intro_*` (the iPhone's `IntroFeature.autoRide`). */
         const val AUTO_RIDE = "auto_ride"
+
+        /** "Also when the app is closed" in `setting_changed` (the iPhone's). */
+        const val AUTO_RIDE_CLOSED = "auto_ride_closed"
         const val PRIVACY_URL = "https://traintimes.ca/privacy"
         const val DATA_URL = "https://traintimes.ca/data"
         /** The app's Play listing: the Play Store app, else the web page. */

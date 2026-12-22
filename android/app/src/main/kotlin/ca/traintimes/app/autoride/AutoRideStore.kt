@@ -14,7 +14,7 @@ import kotlin.time.Instant
  * The automatic ride as kept on device (the iPhone's `AutoRideStore`, TT-242, TT-243, D120; TT-316 on Android), under the
  * iPhone's keys: the train being watched (`autoRide.watch`), today's checked trains (`autoRide.checked`, so
  * `auto_ride_checked` goes once per train and day), the reports ended watches still owe the server (`autoRide.pending`),
- * the rider's "off" (`autoRide.off`), the Not on it taps (`autoRide.notOnIt`) and when two of them turned it off
+ * the rider's "off" (`autoRide.off`), "Also when the app is closed" (`autoRide.closed`, TT-318), the Not on it taps (`autoRide.notOnIt`) and when two of them turned it off
  * (`autoRide.turnedOffAt`), and the one-time strip (`autoRide.stripDue`, `autoRide.stripAnswered`). No place and no fix.
  * [preferences] null keeps nothing (the demo).
  */
@@ -23,6 +23,14 @@ class AutoRideStore(private val preferences: SharedPreferences?) {
     var isOff: Boolean
         get() = preferences?.getBoolean(OFF_KEY, false) ?: false
         set(value) = flag(OFF_KEY, value)
+
+    /**
+     * The rider turned "Also when the app is closed" on (TT-318, `autoRide.closed`); it reads on only with location allowed
+     * all the time ([AutoRideWake.isOn]).
+     */
+    var closed: Boolean
+        get() = preferences?.getBoolean(CLOSED_KEY, false) ?: false
+        set(value) = flag(CLOSED_KEY, value)
 
     /** When two Not on it turned it off; null once it is turned on again. Settings says so meanwhile. */
     var turnedOffAt: Instant?
@@ -124,6 +132,7 @@ class AutoRideStore(private val preferences: SharedPreferences?) {
         const val CHECKED_KEY = "autoRide.checked"
         const val PENDING_KEY = "autoRide.pending"
         const val OFF_KEY = "autoRide.off"
+        const val CLOSED_KEY = "autoRide.closed"
         const val NOT_ON_IT_KEY = "autoRide.notOnIt"
         const val TURNED_OFF_KEY = "autoRide.turnedOffAt"
         const val STRIP_DUE_KEY = "autoRide.stripDue"

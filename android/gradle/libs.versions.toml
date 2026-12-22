@@ -24,6 +24,7 @@ firebase-bom = "35.3.0"
 glance = "1.2.0"
 # The rating prompt (TT-311, D153 on Android): Google Play's In-App Review, which shows only in an app Play installed.
 play-review = "2.0.2"
+play-services-location = "21.4.0"
 
 # SDK levels (D161): targetSdk is Google Play's floor for new apps and updates (API 36 since 2026-08-31);
 # compileSdk is 37.1, which Compose 1.13 asks for (the shared module, with no AndroidX, compiles against 37).
@@ -54,6 +55,7 @@ firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "fir
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
 glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 play-review = { module = "com.google.android.play:review", version.ref = "play-review" }
+play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "play-services-location" }
 okio-fakefilesystem = { module = "com.squareup.okio:okio-fakefilesystem", version.ref = "okio" }
 
 [plugins]

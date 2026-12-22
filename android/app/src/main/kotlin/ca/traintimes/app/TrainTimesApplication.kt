@@ -63,6 +63,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /**
@@ -242,7 +244,7 @@ class TrainTimesApplication : Application() {
         if (!BuildConfig.APP_CLOSED_RIDE) return@lazy null
         val feed = ScheduleDependencies.feed(this)
         val departures = ScheduleDepartureReading(feed)
-        AutoRideWake(
+        val wake = AutoRideWake(
             location = wakes,
             watch = autoRide,
             store = autoRideStore,
@@ -252,6 +254,9 @@ class TrainTimesApplication : Application() {
             prepare = { prepareRides().await() },
             inFront = { activityStarted },
         )
+        // A watch that ends lets the stations it kept quiet be watched again (TT-318).
+        rideScope.launch { autoRide.watching.drop(1).filter { it == null }.collect { wake.refresh() } }
+        wake
     }
 
     /**

@@ -628,6 +628,8 @@ class MainActivity : ComponentActivity() {
         rating.wentToBackground()
         opensRide?.cancel()
         process.onBoard.sceneChanged(onScreen = false)
+        // A station the app was on screen for is watched again, now that the app is closed (TT-318).
+        process.autoRideWake?.let { wake -> process.rideScope.launch { wake.refresh() } }
         haptics.hidden()
         Analytics.sceneChanged(onScreen = false)
         super.onStop()

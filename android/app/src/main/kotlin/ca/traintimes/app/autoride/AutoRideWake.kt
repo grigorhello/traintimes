@@ -12,6 +12,9 @@ import ca.traintimes.shared.onboard.RidePlan
 import ca.traintimes.shared.schedule.ScheduleRepository
 import kotlin.math.abs
 import kotlin.time.Instant
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** One of today's alerted trains as the app-closed tier sees it: the watch's candidate and the trip's plan with its track. */
 data class AutoRideTrain(val candidate: AutoRideWatch.Candidate, val plan: RidePlan)
@@ -57,6 +60,13 @@ interface WakeLocating {
 
     /** Lets the hold go, unless a watch or a ride has the location by now. */
     fun release()
+
+    /**
+     * These stations' geofences are registered again at the next look, though nothing changed: a geofence tells only when
+     * the phone comes in, so one whose wake could not arm (the app on screen, a watch on another train) would stay quiet
+     * while the phone stays inside.
+     */
+    fun forget(stationIds: Set<String>)
 }
 
 /**
@@ -109,29 +119,41 @@ class AutoRideWake(
     /** Android can still ask for location all the time; otherwise only its Settings allows it. */
     val canAskBackground: Boolean get() = location.canAskBackground
 
+    /** One refresh at a time, so one that read the trains before the switch went off cannot register after it. */
+    private val refreshing = Mutex()
+
     /**
-     * At every app start, on Android's alarm, after a restart of the phone, when My trains or the switch change: while it
-     * reads on, geofences round the stations of the alerted trains whose window is open now and an alarm for the next
-     * window; otherwise neither.
+     * At every app start, on Android's alarm, after a restart of the phone, when My trains or the switch change, when the
+     * app leaves the screen and when a watch ends: while it reads on, geofences round the stations of the alerted trains
+     * whose window is open now (not the one watched now), and an alarm for the next window, or a minute before an open
+     * station's geofence ends, so a delay posted meanwhile moves it; otherwise neither.
      */
-    suspend fun refresh() {
-        if (!isOn) {
-            location.watchStations(emptyList())
-            location.wakeAt(null)
-            return
-        }
+    suspend fun refresh() = refreshing.withLock {
+        if (!isOn) return@withLock clear()
         val now = clock.now()
+        // Should Android end the process during the reads, this alarm tries again.
+        location.wakeAt(now.plusSeconds(RETRY_SECONDS))
         val near = trains(now)
-        val open = near.filter { watch.isInWindow(it.candidate, now) && !store.wasWatched(it.candidate.ride) }
-        location.watchStations(
-            open.mapNotNull { train ->
-                val place = train.plan.stops.firstOrNull()?.station?.place ?: return@mapNotNull null
-                WakeStation(train.candidate.route.from.id, place, train.candidate.departure.plusSeconds(AutoRideWatch.ARM_TAIL_SECONDS))
-            }.groupBy { it.id }.map { (_, stations) -> stations.maxBy { it.until } },
-        )
-        val opens = near.map { it.candidate.departure.plusSeconds(-AutoRideWatch.ARM_LEAD_SECONDS) }.filter { it > now }
-        val next = opens.minOrNull() ?: nextWindow(now)?.takeIf { it > now } ?: tomorrow(now)
+        val nextOpens = nextWindow(now)
+        if (!isOn) return@withLock clear()
+        val watched = watch.watching.value?.ride
+        val open = near.filter {
+            watch.isInWindow(it.candidate, now) && !store.wasWatched(it.candidate.ride) && it.candidate.ride != watched
+        }
+        val stations = open.mapNotNull { train ->
+            val place = origin(train.plan) ?: return@mapNotNull null
+            WakeStation(train.candidate.route.from.id, place, train.candidate.departure.plusSeconds(AutoRideWatch.ARM_TAIL_SECONDS))
+        }.groupBy { it.id }.map { (_, stations) -> stations.maxBy { it.until } }
+        location.watchStations(stations)
+        val opens = near.map { it.candidate.departure.plusSeconds(-AutoRideWatch.ARM_LEAD_SECONDS) } +
+            stations.map { it.until.plusSeconds(-FOLLOW_LEAD_SECONDS) }
+        val next = opens.filter { it > now }.minOrNull() ?: nextOpens?.takeIf { it > now } ?: tomorrow(now)
         location.wakeAt(next)
+    }
+
+    private fun clear() {
+        location.watchStations(emptyList())
+        location.wakeAt(null)
     }
 
     /** The rider's "on", at once, before any ask: with location allowed all the time it reads on now. True when it does. */
@@ -169,14 +191,15 @@ class AutoRideWake(
             refresh()
             return Outcome.OFF
         }
-        if (inFront() || !watch.mayArm) return Outcome.BUSY
+        if (inFront() || !watch.mayArm) return busy(stationIds)
         location.hold()
         try {
             prepare()
             val now = clock.now()
             val near = trains(now).filter { it.candidate.route.from.id in stationIds }
-            if (!isOn || inFront() || !watch.mayArm) return Outcome.BUSY
-            near.firstOrNull { watch.isInWindow(it.candidate, now) }?.let { open ->
+            if (!isOn) return Outcome.OFF
+            if (inFront() || !watch.mayArm) return busy(stationIds)
+            near.firstOrNull { watch.isInWindow(it.candidate, now) && !store.wasWatched(it.candidate.ride) }?.let { open ->
                 return if (watch.armClosed(open.candidate, open.plan, AutoRideCheck.Armed.WAKE)) Outcome.ARMED else Outcome.NOTHING
             }
             val late = near.filter { isLate(it.candidate, now) }
@@ -186,6 +209,12 @@ class AutoRideWake(
             location.release()
             refresh()
         }
+    }
+
+    /** The app's own arming runs, or a watch has another train: the stations are told again once the app or the watch goes. */
+    private fun busy(stationIds: Set<String>): Outcome {
+        location.forget(stationIds)
+        return Outcome.BUSY
     }
 
     /** The server's card for [ride] arrived with the app in the background: it comes at L − 30, so the watch may run 40 min. */
@@ -211,6 +240,20 @@ class AutoRideWake(
 
         /** Trains leaving this close to a moment are today's alerted trains near it. */
         private const val NEAR_SECONDS = 90 * 60.0
+
+        /** A refresh that did not finish is tried again this much later. */
+        private const val RETRY_SECONDS = 15 * 60.0
+
+        /** A look this long before an open station's geofence ends, so a delay posted meanwhile registers it again. */
+        private const val FOLLOW_LEAD_SECONDS = 60.0
+
+        /** A live read for a train's L waits this long, then the timetable's time stands (the look keeps to Android's time). */
+        private const val LIVE_WAIT_MS = 5_000L
+
+        /** The train's origin: its first stop's place, else where its track starts (the iPhone's `isNear`; the feed's plans carry no places). */
+        fun origin(plan: RidePlan): GeoPoint? =
+            plan.stops.firstOrNull()?.station?.place
+                ?: plan.track?.let { track -> track.stopDistances.firstOrNull()?.let(track.shape::pointAt) }
 
         /** The train's window is over and its question has not ended: a wake now came too late for it. */
         fun isLate(candidate: AutoRideWatch.Candidate, now: Instant): Boolean {
@@ -244,7 +287,8 @@ class AutoRideWake(
                     val ride = Ride(trip.key, route.from.id, route.to.id)
                     if (trains.any { it.candidate.ride == ride }) continue
                     val plan = plans(ride) ?: continue
-                    val candidate = departures.departure(trip, ride, now)?.let { AutoRideWatch.Candidate.of(route, it) }
+                    val candidate = withTimeoutOrNull(LIVE_WAIT_MS) { departures.departure(trip, ride, now) }
+                        ?.let { AutoRideWatch.Candidate.of(route, it) }
                         ?: AutoRideWatch.Candidate(route, trip, trip.scheduledDeparture, trip.scheduledArrival)
                     trains += AutoRideTrain(candidate, plan)
                 }

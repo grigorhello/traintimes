@@ -45,7 +45,7 @@
     <!-- "Also when the app is closed" (TT-318, D179): the app's own explanation before Android's ask for location all the
          time (Google Play's prominent disclosure: what, in the background, why, before the ask). -->
     <string name="android_app_closed_title">Use your location when the app is closed?</string>
-    <string name="android_app_closed_body">Train Times uses your location in the background, even when the app is closed or not in use, to start your ride by itself when you leave the station with a train in My trains. It looks only around that train’s departure. Your location stays on the phone.</string>
+    <string name="android_app_closed_body">Train Times collects location data to enable your ride to start by itself even when the app is closed or not in use. It looks only around the departure of a train in My trains, to see that you left with it. Your location stays on the phone.</string>
     <string name="android_app_closed_next">Next, choose “Allow all the time”.</string>
     <string name="android_app_closed_continue">Continue</string>
 </resources>

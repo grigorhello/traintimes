@@ -15,6 +15,7 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import ca.traintimes.app.TrainTimesApplication
 import ca.traintimes.app.ride.AndroidRideLocation
+import ca.traintimes.app.widgets.WidgetUpdates
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
 import com.google.android.gms.location.GeofencingRequest
@@ -100,6 +101,10 @@ class AndroidWakes(
             val until = registered[station.id] ?: return@filter true
             station.until.toEpochMilliseconds() > until + REREGISTER_AFTER_MS
         }
+        // Gone ones go from the record at once; added ones only once Play services took them (it may refuse while location
+        // is off), so a refused one is tried again at the next look.
+        val kept = registered - gone
+        save(kept)
         if (added.isNotEmpty()) {
             val fences = added.map { station ->
                 Geofence.Builder()
@@ -112,23 +117,27 @@ class AndroidWakes(
             }
             // A phone already at the station when its window opens is told at once.
             val request = GeofencingRequest.Builder().setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER).addGeofences(fences).build()
+            val taken = added.associate { it.id to it.until.toEpochMilliseconds() }
             try {
-                client.addGeofences(request, geofenceIntent(context))
+                client.addGeofences(request, geofenceIntent(context)).addOnSuccessListener { save(registered() + taken) }
             } catch (_: SecurityException) {
                 // Location all the time taken away meanwhile: nothing is watched.
-                return save(registered - gone)
             }
         }
-        save((registered - gone) + added.associate { it.id to it.until.toEpochMilliseconds() })
     }
+
+    override fun forget(stationIds: Set<String>) = save(registered() - stationIds)
 
     override fun wakeAt(at: kotlin.time.Instant?) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
         val intent = lookIntent(context)
         if (at == null) return alarms.cancel(intent)
-        val time = at.toEpochMilliseconds()
-        // Exact where Android allows it; otherwise Android may ring it a few minutes late, inside the window's 32 min.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
+        // Exact where Android allows it. Otherwise Android may ring it up to 0.75 × its lead late (an hour at most), so it
+        // rings at a stage that comes by the moment at the latest, and the look it starts sets the next stage
+        // (`WidgetUpdates.nextTrigger`).
+        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
+        val time = WidgetUpdates.nextTrigger(System.currentTimeMillis(), at.toEpochMilliseconds(), exact)
+        if (exact) {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, intent)
         } else {
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, intent)
@@ -217,7 +226,9 @@ class AutoRideWakeReceiver : BroadcastReceiver() {
         val work = app.rideScope.launch {
             if (stations != null) wake.wake(stations) else wake.refresh()
         }
-        // The look goes on after this (the location service keeps the app up); the broadcast is let go within its time.
+        // A wake's look goes on after this (the location service keeps the app up); a refresh's live reads are bounded
+        // (`AutoRideWake.alertedTrains`), and the broadcast is let go well inside Android's minute for a background one; a
+        // refresh cut short meanwhile has already set an alarm to try again (`AutoRideWake.refresh`).
         app.rideScope.launch {
             withTimeoutOrNull(BROADCAST_HOLD_MS) { work.join() }
             pending.finish()
@@ -231,6 +242,6 @@ class AutoRideWakeReceiver : BroadcastReceiver() {
     }
 
     private companion object {
-        const val BROADCAST_HOLD_MS = 8_000L
+        const val BROADCAST_HOLD_MS = 25_000L
     }
 }

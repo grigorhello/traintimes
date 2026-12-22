@@ -72,7 +72,12 @@ class AutoRideWakeTest {
 
     @Test
     fun withoutLocationAllTheTimeNothingArmsAndNothingIsWatched() = runTest {
-        val rig = Rig(this, startAt = departs.plusSeconds(-10 * 60.0), background = false)
+        val rig = Rig(this, startAt = departs.plusSeconds(-10 * 60.0))
+        rig.wake.refresh()
+        assertEquals(listOf(origin), rig.wakes.stations.map { it.id })
+        assertNotNull(rig.wakes.alarm)
+        // Location all the time taken away in Android's Settings: the next wake takes the geofences and the alarm away.
+        rig.wakes.background = false
         assertFalse(rig.wake.isOn)
         assertEquals(AutoRideWake.Outcome.OFF, rig.wake.wake(setOf(origin)))
         assertEquals(AutoRideWake.Outcome.OFF, rig.wake.cardArrived(rig.ride))
@@ -85,18 +90,40 @@ class AutoRideWakeTest {
     @Test
     fun rideStartsByItselfOffTurnsTheWakesOff() = runTest {
         val rig = Rig(this, startAt = departs.plusSeconds(-10 * 60.0))
+        rig.wake.refresh()
+        assertEquals(1, rig.wakes.stations.size)
         rig.store.isOff = true
         assertFalse(rig.wake.isOn)
         assertEquals(AutoRideWake.Outcome.OFF, rig.wake.wake(setOf(origin)))
         assertNull(rig.watch.watching.value)
+        assertEquals(emptyList<WakeStation>(), rig.wakes.stations)
+        assertNull(rig.wakes.alarm)
     }
 
     @Test
-    fun withTheAppOnScreenItsOwnArmingRuns() = runTest {
+    fun withTheAppOnScreenItsOwnArmingRunsAndTheStationIsWatchedAgainAfter() = runTest {
         val rig = Rig(this, startAt = departs.plusSeconds(-10 * 60.0), inFront = true)
         assertEquals(AutoRideWake.Outcome.BUSY, rig.wake.wake(setOf(origin)))
         assertEquals(AutoRideWake.Outcome.BUSY, rig.wake.cardArrived(rig.ride))
         assertNull(rig.watch.watching.value)
+        // A geofence tells only when the phone comes in: the station is registered again at the next look.
+        assertEquals(setOf(origin), rig.wakes.forgotten)
+    }
+
+    @Test
+    fun theFeedsPlansHaveNoPlacesSoTheGeofenceIsWhereTheTrackStarts() = runTest {
+        val rig = Rig(this, startAt = departs.plusSeconds(-10 * 60.0), placeless = true)
+        rig.wake.refresh()
+        val track = requireNotNull(AutoRideDemo.plan(day).track)
+        assertEquals(track.shape.pointAt(track.stopDistances.first()), rig.wakes.stations.single().place)
+    }
+
+    @Test
+    fun theStationWatchedNowIsNotRegisteredAgain() = runTest {
+        val rig = Rig(this, startAt = departs.plusSeconds(-10 * 60.0))
+        assertEquals(AutoRideWake.Outcome.ARMED, rig.wake.wake(setOf(origin)))
+        // The watch has the location: no geofence for its own train while it runs.
+        assertEquals(emptyList<WakeStation>(), rig.wakes.stations)
     }
 
     @Test
@@ -149,6 +176,15 @@ class AutoRideWakeTest {
         val station = rig.wakes.stations.single()
         assertEquals(origin, station.id)
         assertEquals(scheduled.plusSeconds(2 * 60.0), station.until)
+        // A minute before the geofence ends it looks again, so a delay posted meanwhile moves the geofence.
+        assertEquals(scheduled.plusSeconds(60.0), rig.wakes.alarm)
+        // There the demo train is 3 min late: the geofence goes on to its new end.
+        rig.now = scheduled.plusSeconds(60.0)
+        rig.wake.refresh()
+        assertEquals(departs.plusSeconds(2 * 60.0), rig.wakes.stations.single().until)
+        assertEquals(departs.plusSeconds(60.0), rig.wakes.alarm)
+        rig.now = departs.plusSeconds(90.0)
+        rig.wake.refresh()
         // No other alerted train today or tomorrow: it looks again as the next service day starts.
         assertEquals(day.adding(1).date(hour = 3, minute = 5), rig.wakes.alarm)
     }
@@ -213,11 +249,14 @@ class AutoRideWakeTest {
         background: Boolean = true,
         inFront: Boolean = false,
         testing: Boolean = false,
+        placeless: Boolean = false,
     ) {
         var now: Instant = startAt
         private val clock = AppClock { now }
         private val session = DemoDeparture.Session(day, clock)
-        private val plan = AutoRideDemo.plan(day)
+        private val plan = AutoRideDemo.plan(day).let { plan ->
+            if (!placeless) plan else plan.copy(stops = plan.stops.map { it.copy(station = it.station.copy(place = null)) })
+        }
         val store = AutoRideStore(MemoryPreferences()).also { it.closed = true }
         private val location = DemoAutoRideLocation(session, DemoAutoRide.BOARDS, scope = null, intervalMs = null)
         val wakes = FakeWakes(background)
@@ -281,6 +320,7 @@ class FakeWakes(var background: Boolean = true) : WakeLocating {
     var releases = 0
     var backgroundAsks = 0
     var grantsOnAsk = false
+    var forgotten: Set<String> = emptySet()
     override var canAskBackground = true
 
     override val allowsBackground: Boolean get() = background
@@ -309,5 +349,9 @@ class FakeWakes(var background: Boolean = true) : WakeLocating {
 
     override fun release() {
         releases += 1
+    }
+
+    override fun forget(stationIds: Set<String>) {
+        forgotten = forgotten + stationIds
     }
 }

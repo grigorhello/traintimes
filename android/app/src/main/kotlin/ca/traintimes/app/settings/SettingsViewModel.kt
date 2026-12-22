@@ -423,6 +423,8 @@ class SettingsViewModel(
     /** The explanation's Continue: Android's ask where it still asks, else the app's location page in Android's Settings. */
     fun continueAutoRideClosed() {
         val wake = autoRideWake ?: return
+        // Once: a second tap while the sheet slides away does nothing.
+        if (!_state.value.closedExplains) return
         _state.update { it.copy(closedExplains = false) }
         viewModelScope.launch {
             if (wake.canAskBackground) wake.turnOn() else openAppSettings()
@@ -433,6 +435,7 @@ class SettingsViewModel(
     /** Not now, a swipe down or a tap outside the explanation: the rider's "on" goes, and the switch stays off. */
     fun dismissAutoRideClosed() {
         val wake = autoRideWake ?: return
+        if (!_state.value.closedExplains) return
         _state.update { it.copy(closedExplains = false) }
         viewModelScope.launch {
             wake.turnOff()

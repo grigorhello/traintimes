@@ -152,6 +152,15 @@ class RideLocationService : Service() {
         runCatching { startForeground(RideNotifications.RIDE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) }
             .onSuccess { running = true }
             .onFailure { stopSelf() }
+        starting = false
+        // Let go before it was in the foreground (a wake looked at at once): it goes now, as Android requires it to have
+        // been in the foreground first.
+        if (stopWhenStarted) {
+            stopWhenStarted = false
+            running = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
@@ -167,7 +176,14 @@ class RideLocationService : Service() {
         /** The service is in the foreground (TT-318): a start from the background then only changes its notification. */
         @Volatile var running = false
 
+        /** Started and not in the foreground yet: a stop meanwhile waits for it ([stopWhenStarted]). */
+        @Volatile private var starting = false
+
+        @Volatile private var stopWhenStarted = false
+
         fun start(context: Context) {
+            stopWhenStarted = false
+            if (starting) return
             if (running) {
                 // Android refuses a second start from the background; the service runs on, its notification changed in
                 // place (a ride's own card replaces it as the ride shows).
@@ -181,13 +197,20 @@ class RideLocationService : Service() {
                 return
             }
             try {
+                starting = true
                 context.startForegroundService(Intent(context, RideLocationService::class.java))
             } catch (_: RuntimeException) {
                 // Android refuses a foreground service from the background: the ride runs on, its card posted alone.
+                starting = false
             }
         }
 
         fun stop(context: Context) {
+            if (starting) {
+                // Android ends the app if a service started for the foreground stops before it got there.
+                stopWhenStarted = true
+                return
+            }
             running = false
             context.stopService(Intent(context, RideLocationService::class.java))
         }

@@ -14,6 +14,19 @@ import ca.traintimes.app.push.FirebasePush
 import ca.traintimes.app.push.FirebasePushTokens
 import ca.traintimes.app.push.TrainNotifications
 import ca.traintimes.app.route.RouteStore
+import ca.traintimes.app.rating.RatingPrompt
+import ca.traintimes.app.ride.AndroidRideLocation
+import ca.traintimes.app.ride.LateRides
+import ca.traintimes.app.ride.OnBoard
+import ca.traintimes.app.ride.RideNotifications
+import ca.traintimes.app.ride.wishString
+import ca.traintimes.shared.formatter.TimeFormat
+import ca.traintimes.shared.formatter.TimeFormatter
+import ca.traintimes.shared.models.SystemClock
+import ca.traintimes.shared.onboard.DemoRide
+import ca.traintimes.shared.onboard.RideEngine
+import ca.traintimes.shared.onboard.RideStore
+import ca.traintimes.shared.onboard.SavedRide
 import ca.traintimes.app.widgets.WidgetConfigs
 import ca.traintimes.app.widgets.WidgetFileWriter
 import ca.traintimes.shared.alerts.HttpAlertServer
@@ -59,9 +72,68 @@ class TrainTimesApplication : Application() {
         WidgetFileWriter(this, { ScheduleDependencies.feed(this) }, RouteStore(preferences), alerts, WidgetConfigs(preferences))
     }
 
+    /** The ride's location (TT-314): Android's location while a ride runs, as a location foreground service. */
+    val rideLocation: AndroidRideLocation by lazy { AndroidRideLocation(this, preferences) }
+
+    /** The money back reminder's store (TT-314, D155). */
+    val lateRides: LateRides by lazy {
+        LateRides(preferences, SystemClock, demoCounts = { preferences.getString(DemoRide.LATE_SETTING, null) == ON })
+    }
+
+    /**
+     * The ride (TT-314, the iPhone's `AppDelegate.ride` with `OnBoard`): the app's engine on GO's feed, saved on device so
+     * it runs on after the app is closed, its card the location service's notification. The activity sets its feels.
+     */
+    val onBoard: OnBoard by lazy {
+        val feed = ScheduleDependencies.feed(this)
+        val scope = MainScope()
+        val engine = RideEngine(
+            data = feed,
+            location = rideLocation,
+            trains = feed.trains,
+            clock = SystemClock,
+            store = PreferencesRideStore(preferences),
+            scope = scope,
+        )
+        OnBoard(
+            app = engine,
+            clock = SystemClock,
+            scope = scope,
+            lateRides = lateRides,
+            card = RideNotifications(this),
+            preferences = preferences,
+            wishText = { getString(wishString(it.id)) },
+            formatter = { TimeFormatter(TimeFormat.DEVICE, deviceUsesTwentyFourHour = DateFormat.is24HourFormat(this)) },
+            askNotifications = { alerts.requestPermission() },
+            rideEndedForRating = { ending, arrivedAt, scheduled ->
+                RatingPrompt(preferences, SystemClock, version = "", asksByItself = false).rideEnded(ending.reason, arrivedAt, scheduled)
+            },
+            demoLate = { preferences.getString(DemoRide.LATE_SETTING, null) == ON },
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
         FirebasePush.start(this)
         TrainNotifications.createChannels(this)
     }
 }
+
+/** The ride kept on device under `onboard.ride`, as the iPhone keeps it, so a ride runs on after the app is closed. */
+class PreferencesRideStore(private val preferences: SharedPreferences) : RideStore {
+    override fun read(): SavedRide? = preferences.getString(KEY, null)?.let(SavedRide::decoded)
+
+    override fun write(saved: SavedRide) {
+        preferences.edit().putString(KEY, saved.encoded()).apply()
+    }
+
+    override fun clear() {
+        preferences.edit().remove(KEY).apply()
+    }
+
+    companion object {
+        const val KEY = "onboard.ride"
+    }
+}
+
+private const val ON = "on"

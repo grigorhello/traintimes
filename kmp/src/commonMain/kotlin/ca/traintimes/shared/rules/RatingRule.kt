@@ -34,8 +34,8 @@ data class RatingScreen(
  * a switched-on My train today that left or is still on time. Both need 3 different days of use and Schedule at rest for
  * 2 s (the caller waits). Never while a My train on Schedule is late or cancelled, offline, on a bad day (a wrong train
  * warning, or a ride ended as Not on it or undone by itself), or within 14 days of sending feedback; once per app version
- * and at most once in 120 days. On Android the ride and the bad day come with the ride (TT-314, TT-317): until then
- * [History.rideAt] and [History.badDay] stay null.
+ * and at most once in 120 days. On Android the ride came with TT-314; the bad day's Not on it, undo and wrong train
+ * come with TT-316 and TT-317.
  */
 object RatingRule {
     /** Different days of use before any ask. */

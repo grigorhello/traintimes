@@ -33,6 +33,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -99,6 +100,8 @@ import ca.traintimes.app.design.TTRadius
 import ca.traintimes.app.design.TTSize
 import ca.traintimes.app.design.TTSpace
 import ca.traintimes.app.design.TripStatus
+import ca.traintimes.app.ride.RideContent
+import ca.traintimes.app.ride.RideIntroSheet
 import ca.traintimes.app.design.monospacedDigit
 import ca.traintimes.app.design.pinPath
 import ca.traintimes.app.design.play
@@ -132,6 +135,22 @@ fun TripDetailsSheet(model: TripDetailsViewModel, formatter: TimeFormatter, onCl
     val control = if (snapshot != null && bellState != null) model.myTrainControl(state, snapshot, bellState) else null
     val today = ServiceDay.containing(state.now)
     val context = LocalContext.current
+    // The ride (TT-314): while this train is ridden the sheet is the ride screen; it closes itself once the ride ends.
+    val onBoard = model.onBoard
+    val active = onBoard?.active?.collectAsState()?.value
+    val riding = active?.takeIf { it.key == model.key }
+    val rideDetails = riding?.details(formatter)
+    var wasRiding by remember { mutableStateOf(false) }
+    LaunchedEffect(riding != null) {
+        if (riding != null) wasRiding = true else if (wasRiding) onClose()
+    }
+    if (riding != null) {
+        DisposableEffect(onBoard) {
+            onBoard.screenOpened()
+            onDispose { onBoard.screenClosed() }
+        }
+    }
+    val showsOnBoard = model.showsOnBoard(state, active?.key)
     ModalBottomSheet(
         onDismissRequest = {
             // The sheet cannot tell back from a swipe or a tap above it: each closes it with the Tap back plays (D164 (f)).
@@ -143,18 +162,31 @@ fun TripDetailsSheet(model: TripDetailsViewModel, formatter: TimeFormatter, onCl
         containerColor = TTColor.canvas,
     ) {
         Box {
-            TripDetailsContent(
-                state = state,
-                formatter = formatter,
-                onClose = { scope.launch { sheet.hide() }.invokeOnCompletion { onClose() } },
-                onStopsToggled = model::stopsToggled,
-                onDirections = model::openDirections,
-                modifier = Modifier.navigationBarsPadding(),
-                myTrain = control,
-                onAddToMyTrains = model::addToMyTrains,
-                onOpenMyTrain = { model.openMyTrain() },
-                onShare = if (model.sharesTrains) { { model.share(formatter) } } else null,
-            )
+            if (rideDetails != null) {
+                RideContent(
+                    details = rideDetails,
+                    line = state.route.line,
+                    onClose = { scope.launch { sheet.hide() }.invokeOnCompletion { onClose() } },
+                    onEnd = model::endRide,
+                    onWishTap = onBoard::wishTapped,
+                    onStopsToggled = onBoard::stopsToggled,
+                    modifier = Modifier.navigationBarsPadding(),
+                )
+            } else {
+                TripDetailsContent(
+                    state = state,
+                    formatter = formatter,
+                    onClose = { scope.launch { sheet.hide() }.invokeOnCompletion { onClose() } },
+                    onStopsToggled = model::stopsToggled,
+                    onDirections = model::openDirections,
+                    modifier = Modifier.navigationBarsPadding(),
+                    myTrain = control,
+                    onAddToMyTrains = model::addToMyTrains,
+                    onOpenMyTrain = { model.openMyTrain() },
+                    onShare = if (model.sharesTrains) { { model.share(formatter) } } else null,
+                    onBoard = if (showsOnBoard) model::onBoardTapped else null,
+                )
+            }
             if (bells != null && bellState != null) {
                 AlertCapsuleStage(
                     capsule = bellState.capsule?.takeIf { it.showsInTripDetails },
@@ -189,6 +221,7 @@ fun TripDetailsSheet(model: TripDetailsViewModel, formatter: TimeFormatter, onCl
         )
     }
     if (bells != null && bellState?.sheet != null) NotificationsOffSheet(bells, NotificationsSheetSource.TRIP_DETAILS)
+    if (state.rideIntroOpen) RideIntroSheet(onAllow = model::rideIntroAllowed, onLater = model::rideIntroClosed)
 }
 
 /** The sheet's content, drawn alone in screenshot tests (a sheet's window is not). [stopsOpen] opens the fold at first. */
@@ -207,6 +240,8 @@ fun TripDetailsContent(
     onOpenMyTrain: () -> Unit = {},
     /** The header's share button (TT-311), shown while the train can be shared; none without it. */
     onShare: (() -> Unit)? = null,
+    /** "I'm on board" at the foot (TT-314), with My trains as the round bell beside it; none without it. */
+    onBoard: (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth().testTag("sheet.tripDetails")) {
         Header(state.route.line, onClose, onShare.takeIf { state.sharedTrain != null })
@@ -227,7 +262,15 @@ fun TripDetailsContent(
                 }
                 StopsCard(details, stopsOpen, onStopsToggled, onDirections, Modifier.stagedEntrance(2))
             }
-            myTrain?.let {
+            if (onBoard != null) {
+                OnBoardRow(
+                    myTrain = myTrain,
+                    onBoard = onBoard,
+                    onAdd = onAddToMyTrains,
+                    onOpen = onOpenMyTrain,
+                    modifier = Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s2, bottom = TTSpace.s5),
+                )
+            } else myTrain?.let {
                 MyTrainButton(
                     control = it,
                     today = ServiceDay.containing(state.now),

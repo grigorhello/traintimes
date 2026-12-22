@@ -12,6 +12,12 @@
     <!-- The departure card is a Live Update on Android 16 and later (TT-310, D164 (j)): promoted, with its status bar
          chip. A normal permission, granted at install; the rider can still turn Live Updates off for the app. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- The ride (TT-314, D60, D164 (k)): When In Use location, asked when a ride the rider started begins, kept going in
+         the background by a location foreground service whose notification is the ride's card. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <application
         android:name=".TrainTimesApplication"
@@ -108,6 +114,11 @@
             android:exported="false" />
 
         <!-- The alert server's pushes (TT-300, D162). -->
+        <service
+            android:name=".ride.RideLocationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <service
             android:name=".push.TrainTimesMessagingService"
             android:exported="false">

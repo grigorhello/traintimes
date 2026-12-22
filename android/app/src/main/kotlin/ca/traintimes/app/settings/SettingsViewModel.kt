@@ -76,6 +76,8 @@ class SettingsViewModel(
     private val firstTrain: FirstTrainStrip? = null,
     /** Settings › Testing › Rating prompt (TT-311); null shows no row. */
     private val rating: RatingPrompt? = null,
+    /** Settings › Testing › Demo ride (TT-314): plays the demo ride over Schedule; null shows no rows. */
+    private val demoRide: (() -> Unit)? = null,
 ) : ViewModel() {
     enum class Page { MAIN, TESTING, HAPTICS, LOCK_CARD }
 
@@ -98,6 +100,8 @@ class SettingsViewModel(
         val firstTrainQueued: Boolean? = null,
         /** The rating prompt asks on the next still Schedule; null without the row. */
         val ratingQueued: Boolean? = null,
+        /** Demo ride › Arrives late is on (D155); null without the Demo ride rows. */
+        val demoLate: Boolean? = null,
     ) {
         /** The My trains card on the page: notifications off and a switched-on alert they cannot reach (D58). */
         val warnsNotificationsOff: Boolean get() = permission == NotificationPermission.OFF && switchedOn > 0
@@ -168,6 +172,17 @@ class SettingsViewModel(
     fun playDemoCard() {
         val demoCard = demoCard ?: return
         viewModelScope.launch { demoCard() }
+    }
+
+    /** Settings › Testing › Demo ride: the demo ride plays over Schedule. */
+    fun playDemoRide() {
+        demoRide?.invoke()
+    }
+
+    /** Demo ride › Arrives late: the next demo ride reaches Clarkson 18 min late (D155). */
+    fun toggleDemoLate() {
+        testing.setDemoLate(!testing.demoLate())
+        _state.update(::read)
     }
 
     /** The tab came on screen again: the permission may have changed in Android's Settings. */
@@ -268,6 +283,7 @@ class SettingsViewModel(
         hasDemoCard = demoCard != null && testing.enabled,
         firstTrainQueued = firstTrain?.state?.value?.forced,
         ratingQueued = rating?.isForced,
+        demoLate = if (demoRide != null && testing.enabled) testing.demoLate() else null,
     )
 
     companion object {

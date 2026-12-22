@@ -6,6 +6,7 @@ import ca.traintimes.shared.alerts.HttpReply
 import ca.traintimes.shared.alerts.HttpSend
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.SystemClock
+import ca.traintimes.shared.onboard.DemoRide
 import ca.traintimes.shared.realtime.GtfsRealtimeStore
 import ca.traintimes.shared.realtime.HttpGet
 import ca.traintimes.shared.realtime.PlatformStore
@@ -133,6 +134,11 @@ class TestingSettings(private val preferences: SharedPreferences, val enabled: B
     fun mockLive(): MockLive = if (enabled) MockLive.of(preferences.getString(MockLive.SETTING, null)) else MockLive.OFF
 
     fun setMockLive(mode: MockLive) = preferences.edit().putString(MockLive.SETTING, mode.key).apply()
+
+    /** Demo ride › Arrives late (TT-314, D155), kept in the iPhone's "on" form. */
+    fun demoLate(): Boolean = enabled && preferences.getString(DemoRide.LATE_SETTING, null) == "on"
+
+    fun setDemoLate(on: Boolean) = preferences.edit().putString(DemoRide.LATE_SETTING, if (on) "on" else null).apply()
 
     fun mockTime(): MockTimeSetting? {
         if (!enabled || !preferences.contains(MockTimeSetting.START)) return null

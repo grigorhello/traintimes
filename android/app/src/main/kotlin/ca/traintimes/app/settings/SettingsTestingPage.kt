@@ -153,6 +153,18 @@ fun SettingsTestingPage(state: SettingsViewModel.State, model: SettingsViewModel
                 }
             }
         }
+        state.demoLate?.let { late ->
+            Spacer(Modifier.height(TTSpace.s3))
+            SettingsCard {
+                SettingsRow(stringResource(R.string.android_settings_demo_ride), "settings.demoRide", onClick = model::playDemoRide) {
+                    Text(stringResource(R.string.android_settings_demo_card_play), style = TTFont.body, color = TTColor.accent, maxLines = 1)
+                }
+                SettingsHairline()
+                SettingsRow(stringResource(R.string.settings_demo_late), "settings.demoLate", onClick = model::toggleDemoLate) {
+                    SettingsValue(stringResource(if (late) R.string.settings_state_on else R.string.settings_state_off))
+                }
+            }
+        }
         if (state.hasDemoCard) {
             Spacer(Modifier.height(TTSpace.s3))
             SettingsCard {

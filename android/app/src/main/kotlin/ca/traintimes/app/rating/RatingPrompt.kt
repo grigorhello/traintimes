@@ -9,6 +9,8 @@ import ca.traintimes.shared.feedback.FeedbackMessage
 import ca.traintimes.shared.feedback.FeedbackSending
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.ServiceDay
+import ca.traintimes.shared.models.secondsSince
+import ca.traintimes.shared.onboard.RideEndReason
 import ca.traintimes.shared.rules.RatingMoment
 import ca.traintimes.shared.rules.RatingRule
 import ca.traintimes.shared.rules.RatingScreen
@@ -19,7 +21,7 @@ import kotlin.time.Instant
  * The rating prompt's store and its one door (the iPhone's `RatingPrompt`, TT-287, D153; TT-311 on Android), one per
  * app: it counts the days of use, keeps when feedback was sent and the last ask, on device; [ask] is called by Schedule
  * after 2 s at rest and says whether to ask Google Play for its review prompt (D164 (g)). The rides that reached your
- * stop, a good ride's moment and a bad day come with the ride (TT-314, TT-317): until then only the My train moment asks.
+ * stop and a good ride's moment come with the ride (TT-314); a bad day once Not on it and the wrong train come (TT-316, TT-317).
  */
 class RatingPrompt(
     private val preferences: SharedPreferences,
@@ -35,7 +37,7 @@ class RatingPrompt(
     /** Different days the app came to the front. */
     val daysUsed: Int get() = preferences.getInt(KEY_DAYS, 0)
 
-    /** Real rides that reached your stop (none on Android before ride mode). */
+    /** Real rides that reached your stop. */
     val rides: Int get() = preferences.getInt(KEY_RIDES, 0)
 
     /** Settings › Testing asked for the prompt on the next still Schedule. */
@@ -71,6 +73,24 @@ class RatingPrompt(
 
     fun wentToBackground() {
         isAway = true
+    }
+
+    /**
+     * A real ride ended (the iPhone's `RatingPrompt.rideEnded`, TT-287, D153; TT-314): Not on it, the undo by itself and the
+     * wrong train's ending spoil the day; one that reached your stop counts, and one less than 5 min late there leaves its
+     * moment for the next arrival.
+     */
+    fun rideEnded(reason: RideEndReason, arrivedAt: Instant?, scheduledArrival: Instant?) {
+        if (reason == RideEndReason.NOT_ON_IT || reason == RideEndReason.AUTO_UNDONE || reason == RideEndReason.WRONG_TRAIN) {
+            preferences.edit().putString(KEY_BAD_DAY, ServiceDay.containing(clock.now()).toString()).apply()
+            return
+        }
+        if (arrivedAt == null) return
+        val editor = preferences.edit().putInt(KEY_RIDES, rides + 1)
+        val good = (reason == RideEndReason.ARRIVED || reason == RideEndReason.BY_RIDER) && scheduledArrival != null &&
+            arrivedAt.secondsSince(scheduledArrival) < RatingRule.RIDE_LATE_LIMIT_SECONDS
+        if (good) editor.putLong(KEY_RIDE_AT, clock.now().toEpochMilliseconds())
+        editor.apply()
     }
 
     /** The rider sent feedback: no ask for 14 days. */

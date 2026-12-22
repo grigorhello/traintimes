@@ -15,7 +15,7 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
     companion object {
         val SEEN_ON_SCREEN = setOf(
             "launch_splash_ended", "offline_shown", "boarding_shown", "train_departed", "weather_unavailable",
-            "feedback_nudge_shown", "refund_strip_shown", "schedule_hitch", "first_train_strip_shown",
+            "feedback_nudge_shown", "refund_strip_shown", "schedule_hitch", "first_train_strip_shown", "arrival_wish_shown",
         )
 
         /** A route shown on Schedule by the rider's choice; here the first one, from the welcome (TT-206). */
@@ -175,6 +175,65 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
 
         /** The share sheet said the train went to an app (Android names the target it picked); never which app. */
         fun trainShared(surface: String) = AnalyticsEvent("train_shared", mapOf("surface" to surface))
+
+        /** A ride started (TT-171; TT-314): "I'm on board" or the departure card's Yes; the demo's too, with `demo`. */
+        fun rideStarted(source: String, demo: Boolean, express: Boolean, skippedStations: Int) = AnalyticsEvent(
+            "ride_started",
+            mapOf("source" to source, "demo" to demo, "express" to express, "skipped_stations" to skippedStations),
+        )
+
+        /** A ride ended (TT-171; TT-314), with how long its screen was watched and how often it opened. */
+        fun rideEnded(
+            reason: String,
+            atStop: Boolean,
+            watchedSeconds: Int,
+            opens: Int,
+            autoOpens: Int,
+            source: String?,
+            surface: String? = null,
+        ) = AnalyticsEvent(
+            "ride_ended",
+            buildMap {
+                put("reason", reason)
+                put("at_stop", atStop)
+                put("watched_seconds", watchedSeconds)
+                put("opens", opens)
+                put("auto_opens", autoOpens)
+                source?.let { put("source", it) }
+                surface?.let { put("surface", it) }
+            },
+        )
+
+        /** The arrival wish took "Now"'s place on the ride screen with the app on screen, once per ride (TT-223, D103). */
+        fun arrivalWishShown(wish: String, period: String, demo: Boolean) =
+            AnalyticsEvent("arrival_wish_shown", mapOf("wish" to wish, "period" to period, "demo" to demo))
+
+        /** The first way the arrival wish left the screen, once per ride. */
+        fun arrivalWishClosed(wish: String, close: String, seconds: Int, taps: Int, demo: Boolean) = AnalyticsEvent(
+            "arrival_wish_closed",
+            mapOf("wish" to wish, "close" to close, "seconds" to seconds, "taps" to taps, "demo" to demo),
+        )
+
+        /** The ride screen's folded stop card opened every stop or folded them again (TT-271, D139). */
+        fun rideStopsToggled(open: Boolean, stops: Int) =
+            AnalyticsEvent("ride_stops_toggled", mapOf("open" to open, "stops" to stops))
+
+        /** A ride reached your stop 15 min or more late and was kept for the money back strip (TT-289, D155). */
+        fun lateRideNoted(minutesLate: Int, demo: Boolean) =
+            AnalyticsEvent("late_ride_noted", mapOf("minutes_late" to minutesLate, "demo" to demo))
+
+        /** The money back strip showed on Schedule, once per arrival. */
+        fun refundStripShown(demo: Boolean) = AnalyticsEvent("refund_strip_shown", mapOf("demo" to demo))
+
+        /** The strip's See how (`see_how`) or Not now (`not_now`). */
+        fun refundStripAnswered(answer: String, demo: Boolean) =
+            AnalyticsEvent("refund_strip_answered", mapOf("answer" to answer, "demo" to demo))
+
+        /** The sheet's "Claim on GO’s site" opened traintimes.ca/refund. */
+        fun refundClaimOpened(demo: Boolean) = AnalyticsEvent("refund_claim_opened", mapOf("demo" to demo))
+
+        /** The sheet's "Copy trip details" put the trip on the clipboard. */
+        fun refundDetailsCopied(demo: Boolean) = AnalyticsEvent("refund_details_copied", mapOf("demo" to demo))
 
         /** The first train strip showed on Schedule, once per install (TT-288, D159; TT-311). */
         fun firstTrainStripShown() = AnalyticsEvent("first_train_strip_shown")

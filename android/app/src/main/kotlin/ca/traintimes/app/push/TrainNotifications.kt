@@ -11,13 +11,14 @@ import ca.traintimes.app.R
 
 /**
  * The notifications (D164 (i)): Train changes and Time to board at high importance (the iPhone's Time Sensitive), and
- * the Live card (the departure card, TT-310) at default importance, so only its first post and its question make a
- * sound; Your stop is next comes with the ride (TT-314). The small icon is the app's mark.
+ * the Live card (the departure card, TT-310, and the ride's card, TT-314) at default importance, so only its first post and
+ * its question make a sound; Your stop is next (TT-314) at high importance. The small icon is the app's mark.
  */
 object TrainNotifications {
     const val TRAIN_CHANGES = "train_changes"
     const val LIVE_CARD = "live_card"
     const val TIME_TO_BOARD = "time_to_board"
+    const val YOUR_STOP = "your_stop_next"
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -28,6 +29,7 @@ object TrainNotifications {
                 channel(TRAIN_CHANGES, R.string.android_channel_train_changes, R.string.android_channel_train_changes_description, NotificationManager.IMPORTANCE_HIGH),
                 channel(TIME_TO_BOARD, R.string.android_channel_time_to_board, R.string.android_channel_time_to_board_description, NotificationManager.IMPORTANCE_HIGH),
                 channel(LIVE_CARD, R.string.android_channel_live_card, R.string.android_channel_live_card_description, NotificationManager.IMPORTANCE_DEFAULT),
+                channel(YOUR_STOP, R.string.android_channel_your_stop, R.string.android_channel_your_stop_description, NotificationManager.IMPORTANCE_HIGH),
             ),
         )
     }

@@ -1,5 +1,13 @@
 package ca.traintimes.app.schedule
 
+import ca.traintimes.app.analytics.Analytics
+import ca.traintimes.app.analytics.AnalyticsEvent
+import ca.traintimes.app.ride.LocalOnBoard
+import ca.traintimes.app.ride.RefundSheetView
+import ca.traintimes.app.ride.RefundStripCard
+import ca.traintimes.app.ride.RideStripCard
+import ca.traintimes.shared.onboard.RefundSheet
+import ca.traintimes.shared.onboard.RefundStrip
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -141,7 +149,16 @@ fun ScheduleScreen(
     val stripReady = state.isToday && state.content == ScheduleViewModel.Content.Timeline &&
         (firstTrainState?.scheduleReady == true || !state.isArriving)
     LaunchedEffect(firstTrain, stripReady) { firstTrain?.setScheduleReady(stripReady) }
-    val showsStrip = firstTrain != null && firstTrainState != null && firstTrain.isShown(hasTrain, firstTrainState) && !picking
+    // The ride (TT-314): its strip while one runs, else the money back strip after a late ride (D155), else the first
+    // train strip; one at a time in the strip slot, as the iPhone's `RideStripSlot`.
+    val onBoard = LocalOnBoard.current
+    val active = onBoard?.active?.collectAsState()?.value
+    val lateState = onBoard?.lateRides?.state?.collectAsState()?.value
+    val rideStrip = active?.strip(formatter)?.takeIf { !picking }
+    val refund = lateState?.let { onBoard.lateRides.shown(it) }?.takeIf { rideStrip == null && !picking }
+    LaunchedEffect(refund) { if (refund != null) onBoard.lateRides.stripAppeared() }
+    val showsStrip = firstTrain != null && firstTrainState != null && firstTrain.isShown(hasTrain, firstTrainState) && !picking &&
+        rideStrip == null && refund == null
     LaunchedEffect(showsStrip) { if (showsStrip) firstTrain.stripAppeared(hasTrain) }
     // "Pick my train": back to Now, then the next train's bell pops once, 400 ms after the sheet starts to go. Silent.
     var bellHints by remember { mutableStateOf(emptyMap<TripKey, Int>()) }
@@ -206,6 +223,24 @@ fun ScheduleScreen(
             )
             state.statusRow?.let { row ->
                 FreshnessLine(row, formatter, Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s2).graphicsLayer { alpha = strip })
+            }
+            if (rideStrip != null) {
+                RideStripCard(
+                    strip = rideStrip,
+                    onOpen = {
+                        Analytics.track(AnalyticsEvent.tripOpened(source = "ride", isToday = true))
+                        model.openRide(active.key, active.route)
+                    },
+                    modifier = Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s3 - 2.dp),
+                )
+            }
+            if (refund != null) {
+                RefundStripCard(
+                    strip = RefundStrip.of(refund, onBoard.lateRides.now, formatter),
+                    onSeeHow = onBoard.lateRides::seeHow,
+                    onNotNow = onBoard.lateRides::notNow,
+                    modifier = Modifier.padding(start = TTSpace.s5, end = TTSpace.s5, top = TTSpace.s3 - 2.dp),
+                )
             }
             // The one-time strip slot (the iPhone's `RideStripSlot`): the first train strip, dropping in (TT-288).
             val plays = LocalPlaysLaunchMotion.current
@@ -286,10 +321,21 @@ fun ScheduleScreen(
 
     if (firstTrainState?.introOpen == true) FirstTrainSheet(firstTrain)
 
+    val lateRide = lateState?.entry?.ride
+    if (lateState?.sheetOpen == true && lateRide != null) {
+        RefundSheetView(
+            sheet = RefundSheet.of(lateRide, formatter),
+            onClaim = onBoard.lateRides::claimed,
+            onCopied = onBoard.lateRides::copied,
+            onClose = onBoard.lateRides::closeSheet,
+        )
+    }
+
     val opened = state.openedTrip
-    val route = state.route
+    // A ride opens on its own route, which may not be the one Schedule shows (TT-314).
+    val route = state.openedRoute ?: state.route
     if (opened != null && route != null && tripDetails != null) {
-        val trip = remember(opened) { tripDetails(opened, route) }
+        val trip = remember(opened, route) { tripDetails(opened, route) }
         TripDetailsSheet(trip, formatter, onClose = model::closeTrip)
     }
 }

@@ -35,8 +35,13 @@ app sends and what each property means.
   and from TT-311 (D173) `train_share_opened` (`surface` `trip`, `riding` false; ride mode's comes with TT-314),
   `train_shared` (when Android's share sheet reports an app chosen), `trip_opened` (`source` `shared_link`),
   `first_train_strip_shown`, `first_train_strip_answered`, `feature_intro_opened`/`closed` (`lock_card`, `source`
-  `first_train`) and `rating_prompt_requested` (`moment` `my_train` or `testing` until ride mode; Google Play's In-App
-  Review, which says nothing back). Only while on screen, as below: the activity's `onStart`/`onStop`.
+  `first_train`) and `rating_prompt_requested` (`moment` `my_train`, `testing`, and `ride` since TT-314; Google Play's
+  In-App Review, which says nothing back), and from the ride (TT-314, D175) `ride_started` (`source` `on_board` or
+  `departure`; `demo`, `express`, `skipped_stations`), `ride_ended` (every reason Android has so far, with
+  `watched_seconds`, `opens`, `auto_opens`, `source`), `arrival_wish_shown`/`arrival_wish_closed`, `ride_stops_toggled`,
+  `trip_opened` (`source` `ride`: the strip or the ride's card), `late_ride_noted`, `refund_strip_shown`,
+  `refund_strip_answered`, `refund_claim_opened` and `refund_details_copied`; the ride screen's share button is not
+  built yet. Only while on screen, as below: the activity's `onStart`/`onStop`.
 - Claude reads it through PostHog's MCP connector (`https://mcp.posthog.com/mcp`, TT-210), signed in as Grigor in
   claude.ai, so any project thread can query it: project **737150** ("Default project"), timezone UTC.
 

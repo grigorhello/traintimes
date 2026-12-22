@@ -82,7 +82,7 @@ class RatingPrompt(
      */
     fun rideEnded(reason: RideEndReason, arrivedAt: Instant?, scheduledArrival: Instant?) {
         if (reason == RideEndReason.NOT_ON_IT || reason == RideEndReason.AUTO_UNDONE || reason == RideEndReason.WRONG_TRAIN) {
-            preferences.edit().putString(KEY_BAD_DAY, ServiceDay.containing(clock.now()).toString()).apply()
+            markBadDay()
             return
         }
         if (arrivedAt == null) return
@@ -91,6 +91,11 @@ class RatingPrompt(
             arrivedAt.secondsSince(scheduledArrival) < RatingRule.RIDE_LATE_LIMIT_SECONDS
         if (good) editor.putLong(KEY_RIDE_AT, clock.now().toEpochMilliseconds())
         editor.apply()
+    }
+
+    /** A bad day (a spoiled ride, a wrong train warning, TT-317): no ask today. */
+    fun markBadDay() {
+        preferences.edit().putString(KEY_BAD_DAY, ServiceDay.containing(clock.now()).toString()).apply()
     }
 
     /** The rider sent feedback: no ask for 14 days. */

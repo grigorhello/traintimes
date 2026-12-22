@@ -19,6 +19,8 @@ import ca.traintimes.app.design.TTColor
 import ca.traintimes.app.design.TTRadius
 import ca.traintimes.app.design.TTSpace
 import ca.traintimes.app.design.TrainTimesTheme
+import ca.traintimes.app.design.WrongTrainCard
+import ca.traintimes.app.design.WrongTrainCardSize
 import ca.traintimes.app.support.RideFixtures
 import ca.traintimes.app.support.RideFixtures.at
 import ca.traintimes.app.support.TripDetailsFixtures
@@ -78,6 +80,27 @@ class RideScreenshotTest {
 
     @Test fun autoRideStripLight() = shoot(dark = false) { AutoRideStrip() }
     @Test fun autoRideStripDark() = shoot(dark = true) { AutoRideStrip() }
+
+    // The wrong train warning (TT-317, D127): in the hero's place on the ride screen, and first in Schedule's strip slot.
+    @Test fun wrongTrainLight() = shoot(dark = false) { Ride(RideFixtures.warned()) }
+    @Test fun wrongTrainDark() = shoot(dark = true) { Ride(RideFixtures.warned()) }
+
+    @Test fun wrongTrainStripLight() = shoot(dark = false) { WrongTrainStrip() }
+    @Test fun wrongTrainStripDark() = shoot(dark = true) { WrongTrainStrip() }
+
+    @Composable
+    private fun WrongTrainStrip() {
+        Box(Modifier.fillMaxSize().background(TTColor.canvas)) {
+            WrongTrainCard(
+                display = RideFixtures.wrongTrainDisplay(),
+                onTrains = {},
+                onFine = {},
+                size = WrongTrainCardSize.STRIP,
+                tag = "schedule.wrongTrain",
+                modifier = Modifier.padding(top = 96.dp).padding(horizontal = TTSpace.s5),
+            )
+        }
+    }
 
     @Composable
     private fun AutoRideStrip() {

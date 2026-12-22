@@ -34,6 +34,10 @@ import ca.traintimes.app.ride.wishString
 import ca.traintimes.app.route.RouteStore
 import ca.traintimes.app.widgets.WidgetConfigs
 import ca.traintimes.app.widgets.WidgetFileWriter
+import ca.traintimes.app.wrongtrain.WrongTrain
+import ca.traintimes.app.wrongtrain.WrongTrainCheck
+import ca.traintimes.app.wrongtrain.WrongTrainNotifier
+import ca.traintimes.app.wrongtrain.WrongTrainStore
 import ca.traintimes.shared.alerts.ActivityReport
 import ca.traintimes.shared.alerts.HttpAlertServer
 import ca.traintimes.shared.formatter.TimeFormat
@@ -44,9 +48,13 @@ import ca.traintimes.shared.onboard.DemoAutoRide
 import ca.traintimes.shared.onboard.DemoRide
 import ca.traintimes.shared.onboard.NoTrainPositions
 import ca.traintimes.shared.onboard.Ride
+import ca.traintimes.shared.onboard.RideEndReason
 import ca.traintimes.shared.onboard.RideEngine
+import ca.traintimes.shared.onboard.RidePhase
 import ca.traintimes.shared.onboard.RideStore
 import ca.traintimes.shared.onboard.SavedRide
+import ca.traintimes.shared.onboard.TrainPositionHistory
+import ca.traintimes.shared.onboard.TrainPositionHistoryProviding
 import kotlin.time.Instant
 import kotlinx.coroutines.MainScope
 
@@ -170,7 +178,37 @@ class TrainTimesApplication : Application() {
             isDeclined = declinedTrains::isDeclined,
             isTesting = { testing.mockTime() != null || onBoard.playsDemo },
             inFront = { activityStarted },
-        )
+            wrongTrain = wrongTrainCheck,
+        ).also { watch -> watch.fixTap = { wrongTrainCheck.receive(it) } }
+    }
+
+    /**
+     * The wrong train check (TT-317, D127, the iPhone's `AppDelegate.wrongTrainCheck`): opened by the watch, by a ride
+     * started by a tap and by the activity's look at Schedule's alerted trains; fed the ride's and the watch's fixes, GO's
+     * timed positions and the stops each train has ahead; it holds the ride's "left the line" while it follows a train.
+     */
+    val wrongTrainCheck: WrongTrainCheck by lazy {
+        val feed = ScheduleDependencies.feed(this)
+        WrongTrainCheck(
+            presenter = wrongTrain,
+            location = rideLocation.forWatch,
+            timetable = feed,
+            liveStops = feed,
+            positions = feed.trains as? TrainPositionHistoryProviding ?: TrainPositionHistoryProviding { _, _ -> TrainPositionHistory() },
+            clock = SystemClock,
+            store = wrongTrainStore,
+            scope = rideScope,
+            plans = { rideEngine.plan(it) },
+            rideRuns = { rideEngine.state.let { it != null && it.phase != RidePhase.ENDED } },
+            isDeclined = declinedTrains::isDeclined,
+            autoRideOff = { autoRideStore.isOff },
+            isTesting = { testing.mockTime() != null || onBoard.playsDemo },
+        ).also { check ->
+            check.follow(rideEngine)
+            check.locationHeld = { autoRide.holdsLocation(it) }
+            rideEngine.fixTap = check::receive
+            rideEngine.holdsEnding = { reason -> reason == RideEndReason.LEFT_THE_LINE && check.holdsLeftTheLine(rideEngine.ride) }
+        }
     }
 
     /** The activity is started (on screen): the watch's "in front", whatever analytics follows. */
@@ -182,22 +220,56 @@ class TrainTimesApplication : Application() {
 
     private val rideScope = MainScope()
 
+    /** The ride's card, which the wrong train warning takes over (TT-317). */
+    private val rideCard: RideNotifications by lazy { RideNotifications(this) }
+
+    /** "I’m fine" today and the checks reported today (TT-317). */
+    val wrongTrainStore: WrongTrainStore by lazy { WrongTrainStore(preferences) }
+
+    /**
+     * The wrong train warning (TT-317, D127, the iPhone's `AppDelegate.wrongTrain`): on the ride's card, or its own
+     * notification with no card; it ends the ride through [onBoard], declines a train with no ride, and spoils the day for
+     * the rating prompt. The activity sets its feels.
+     */
+    val wrongTrain: WrongTrain by lazy {
+        WrongTrain(
+            card = rideCard,
+            notifier = WrongTrainNotifier(this),
+            store = wrongTrainStore,
+            clock = SystemClock,
+            scope = rideScope,
+            formatter = ::deviceFormatter,
+        ).also { warning ->
+            warning.follow(rideEngine)
+            warning.endRide = { onBoard.endWrongTrain(it) }
+            warning.decline = { declinedTrains.decline(it.tripKey, it.tripKey.serviceDay) }
+            warning.handOff = { cards.wrongTrainWarned(it) }
+            warning.warned = {
+                if (!it.isDemo) RatingPrompt(preferences, SystemClock, version = "", asksByItself = false).markBadDay()
+            }
+        }
+    }
+
+    private fun deviceFormatter() = TimeFormatter(TimeFormat.DEVICE, deviceUsesTwentyFourHour = DateFormat.is24HourFormat(this))
+
     val onBoard: OnBoard by lazy {
         OnBoard(
             app = rideEngine,
             clock = SystemClock,
             scope = rideScope,
             lateRides = lateRides,
-            card = RideNotifications(this),
+            card = rideCard,
             preferences = preferences,
             wishText = { getString(wishString(it.id)) },
-            formatter = { TimeFormatter(TimeFormat.DEVICE, deviceUsesTwentyFourHour = DateFormat.is24HourFormat(this)) },
+            formatter = ::deviceFormatter,
             askNotifications = { alerts.requestPermission() },
             rideEndedForRating = { ending, arrivedAt, scheduled ->
                 RatingPrompt(preferences, SystemClock, version = "", asksByItself = false).rideEnded(ending.reason, arrivedAt, scheduled)
             },
             demoLate = { preferences.getString(DemoRide.LATE_SETTING, null) == ON },
             autoRideStore = autoRideStore,
+            wrongTrain = wrongTrain,
+            demoWrongTrain = { testing.demoWrongTrain() },
         )
     }
 

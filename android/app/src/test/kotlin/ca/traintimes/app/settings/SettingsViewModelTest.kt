@@ -18,8 +18,10 @@ import ca.traintimes.app.support.MainDispatcherRule
 import ca.traintimes.app.support.MemoryPreferences
 import ca.traintimes.app.support.RecordingAnalytics
 import ca.traintimes.app.support.ScheduleFixtures
+import ca.traintimes.app.wrongtrain.WrongTrainCheckResult
 import ca.traintimes.shared.alerts.AlertRule
 import ca.traintimes.shared.onboard.DemoAutoRide
+import ca.traintimes.shared.onboard.WrongTrainSource
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
 import kotlin.time.Duration.Companion.days
@@ -27,6 +29,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -249,6 +252,30 @@ class SettingsViewModelTest {
         model.resetTesting()
         assertNull(model.state.value.demoPlace)
         assertFalse(model.state.value.isTestingActive)
+    }
+
+    @Test
+    fun wrongTrainTurnsTheDemoRidesWarningOnAndTheLastCheckShows() {
+        val store = AlertFixtures.rules(scope)
+        val nudge = FeedbackNudge(preferences, clock, playsByItself = false)
+        val checks = MutableStateFlow<WrongTrainCheckResult?>(null)
+        val model = SettingsViewModel(
+            store, TestingSettings(preferences, true), nudge, haptics, clock, "1.0", "1", realClock = clock,
+            demoRide = {}, lastWrongChecks = checks,
+        )
+        assertEquals(false, model.state.value.demoWrongTrain)
+        assertTrue(model.state.value.hasWrongCheck)
+        model.toggleDemoWrongTrain()
+        assertEquals(true, model.state.value.demoWrongTrain)
+        assertTrue(TestingSettings(preferences, true).demoWrongTrain())
+        // A release build never reads it.
+        assertFalse(TestingSettings(preferences, false).demoWrongTrain())
+        val result = WrongTrainCheckResult(WrongTrainCheckResult.Outcome.STAYED, WrongTrainSource.ALERT, null, null, WrongTrainCheckResult.Why.WALKED_AWAY)
+        checks.value = result
+        assertEquals(result, model.state.value.lastWrong)
+        // Without the Demo ride rows there is no Wrong train row.
+        assertNull(model().state.value.demoWrongTrain)
+        assertFalse(model().state.value.hasWrongCheck)
     }
 
     @Test

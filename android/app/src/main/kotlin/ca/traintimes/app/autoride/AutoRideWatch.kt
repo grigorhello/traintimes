@@ -2,6 +2,8 @@ package ca.traintimes.app.autoride
 
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
+import ca.traintimes.app.wrongtrain.WrongTrainCheck
+import ca.traintimes.app.wrongtrain.WrongTrainChecking
 import ca.traintimes.shared.alerts.ActivityReport
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.Departure
@@ -112,7 +114,12 @@ class AutoRideWatch(
     /** A ride runs (the demo's, through `OnBoard`); null reads the engine. */
     private val rideRuns: (() -> Boolean)? = null,
     private val reportsStationary: Boolean = true,
+    /** The wrong train check (TT-317, D127): opened when the watch arms, told how it ended; null for the demo and tests. */
+    private val wrongTrain: WrongTrainChecking? = null,
 ) {
+    /** Each fix the watch reads, passed on to the wrong train check (set by the app). */
+    var fixTap: ((LocationFix) -> Unit)? = null
+
     /** A train passed in: Schedule's alerted train in its window. */
     data class Candidate(val route: Route, val trip: Trip, val departure: Instant, val arrival: Instant) {
         val ride: Ride get() = Ride(trip.key, route.from.id, route.to.id)
@@ -225,6 +232,7 @@ class AutoRideWatch(
         watched = saved
         save()
         location.startUpdates { receive(it) }
+        if (!isDemo) wrongTrain?.watchArmed(saved.ride, plan, saved.departure, location)
         startLoop()
         scope.launch { look() }
     }
@@ -291,6 +299,7 @@ class AutoRideWatch(
     // Fixes and looks
 
     private fun receive(fix: LocationFix) {
+        fixTap?.invoke(fix)
         if (watched == null) return
         rule?.observe(fix, clock.now()) ?: return
         decide()
@@ -373,17 +382,24 @@ class AutoRideWatch(
         val saved = watched ?: return
         val rule = rule ?: return
         if (isStarting) return
+        // The wrong train check warned about this train (TT-317): no "On board?" and no hold's release; the warning's
+        // hand-off ends the server's part.
+        if (wrongTrain?.hasWarned(saved.ride) == true) {
+            finish(AutoRideCheck.Outcome.WRONG_TRAIN, report = false)
+            return
+        }
         val now = clock.now()
         val moment = AutoRideRule.Moment(now, saved.departure, saved.leftAt, saved.arrival, answered = isDeclined(saved.ride.tripKey))
         when (val verdict = rule.verdict(moment)) {
             AutoRideRule.Verdict.Starts -> scope.launch { start() }
             AutoRideRule.Verdict.NotOnBoard -> {
+                if (waitsForWrongTrain(saved.ride, now)) return
                 // The silent question until it ends.
                 queueOutcome(saved.report(asked = true))
                 finish(AutoRideCheck.Outcome.NOT_ON_BOARD)
             }
             is AutoRideRule.Verdict.Unsure -> {
-                if (saved.unsure != null) return
+                if (saved.unsure != null || waitsForWrongTrain(saved.ride, now)) return
                 val seconds = saved.leftAt?.let { maxOf(0, now.secondsSince(it).toInt()) }
                 // Last check shows it at once; the watch goes on for a later start until the question ends.
                 _lastCheck.value = AutoRideCheck(AutoRideCheck.Outcome.UNSURE, verdict.reason, seconds, saved.holdReachedAt, AutoRideCheck.Armed.OPEN)
@@ -399,6 +415,16 @@ class AutoRideWatch(
             }
             AutoRideRule.Verdict.Waiting -> Unit
         }
+    }
+
+    /**
+     * Both lead to "On board?": while the wrong train check follows another train with the phone (TT-317, D127), the watch
+     * waits, at most 3 min from that train's first moving fix, then goes on as before.
+     */
+    private fun waitsForWrongTrain(ride: Ride, now: Instant): Boolean {
+        if (isDemo) return false
+        val since = wrongTrain?.followingSince(ride) ?: return false
+        return now < since.plusSeconds(WrongTrainCheck.WATCH_WAITS_SECONDS)
     }
 
     private suspend fun start() {
@@ -528,12 +554,19 @@ class AutoRideWatch(
     }
 
     /**
+     * Reports an ended watch still owes the server keep location going (D120): the wrong train check leaves the reader
+     * running when it closes meanwhile, if it is the watch's, which [stopUpdatesIfIdle] stops once the reports went.
+     */
+    fun holdsLocation(reader: LocationProviding): Boolean = pending.isNotEmpty() && reader === location
+
+    /**
      * With no train watched and nothing left to tell the server, the location stops; after a start the ride has the
      * updates, while the demo's phone is the watch's own. Reports still owed keep it going, so the app is not let go
      * before they went.
      */
     private fun stopUpdatesIfIdle() {
-        if (watched != null || pending.isNotEmpty()) return
+        // The wrong train check keeps them while it is open (TT-317), as a ride does after a start.
+        if (watched != null || pending.isNotEmpty() || wrongTrain?.keepsLocation == true) return
         if (isDemo || !isRiding) location.stopUpdates()
     }
 
@@ -569,6 +602,8 @@ class AutoRideWatch(
         rule = null
         watched = null
         if (!isDemo) store.saved = null
+        // The wrong train check takes the location over while it stays open with no ride (TT-317).
+        if (!isDemo) wrongTrain?.watchEnded(saved.ride, outcome)
         stopUpdatesIfIdle()
     }
 

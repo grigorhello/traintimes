@@ -40,4 +40,6 @@
     <!-- Nearest station first's quiet line (TT-315): the iPhone's names iOS Settings. -->
     <string name="android_auto_direction_needs_location">Needs your location. Allow it in Android Settings.</string>
     <string name="android_auto_direction_needs_precise">Needs your precise location. Allow it in Android Settings.</string>
+    <!-- The wrong train warning on the ride's card (TT-317, D164 (p)): its status bar chip. -->
+    <string name="android_wrong_chip">Check</string>
 </resources>

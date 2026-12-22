@@ -6,12 +6,17 @@ import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.support.FakeHaptics
 import ca.traintimes.app.support.MemoryPreferences
 import ca.traintimes.app.support.RecordingAnalytics
+import ca.traintimes.app.support.RideFixtures
+import ca.traintimes.app.wrongtrain.WrongTrain
+import ca.traintimes.app.wrongtrain.WrongTrainStore
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.TripKey
 import ca.traintimes.shared.onboard.AutoRideCheck
 import ca.traintimes.shared.onboard.DemoAutoRide
+import ca.traintimes.shared.onboard.DemoRide
 import ca.traintimes.shared.onboard.RideCardContent
 import ca.traintimes.shared.onboard.RidePhase
+import ca.traintimes.shared.onboard.WrongTrainSurface
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -181,12 +186,77 @@ class OnBoardTest {
         assertEquals(AutoRideCheck.Outcome.NOT_ON_BOARD, rig.onBoard.demoAutoRideCheck.value?.outcome)
     }
 
+    @Test
+    fun theWrongTrainDemoWarnsTenSecondsInAndTrainsFromEndsTheRide() = runTest {
+        val analytics = RecordingAnalytics.install()
+        val rig = Rig(this, late = false, wrongTrain = true)
+        rig.onBoard.playDemo()
+        runCurrent()
+        val start = requireNotNull(rig.onBoard.active.value)
+        // The wrong train demo leaves Union at 5:13 PM.
+        assertEquals(DemoRide.WRONG_TRAIN_START_SECONDS.toLong(), start.now.secondsIntoToronto())
+        advanceTimeBy(9_000)
+        runCurrent()
+        assertNull(rig.onBoard.wrongTrainWarning.value)
+        advanceTimeBy(1_000)
+        runCurrent()
+        val warning = requireNotNull(rig.onBoard.wrongTrainWarning.value)
+        assertTrue(warning.isDemo)
+        // The ride screen's hero gives way to the warning; Alarm played once with the app on screen.
+        val details = requireNotNull(requireNotNull(rig.onBoard.active.value).details(RideFixtures.formatter))
+        assertEquals("Doesn’t stop at Clarkson", details.wrongTrain?.reason)
+        assertEquals("Trains from Oakville", details.wrongTrain?.trains)
+        assertEquals(1, rig.haptics.played.count { it.first == HapticFeel.ALARM })
+        assertEquals("app", analytics.events.single { it.name == "wrong_train_warned" }.properties["shown"])
+        // "Trains from Oakville" on Schedule's strip: Tap, the ride ends as wrong_train, Schedule asks for the way back.
+        rig.onBoard.wrongTrainTrains()
+        runCurrent()
+        assertNull(rig.onBoard.active.value)
+        assertNull(rig.onBoard.wrongTrainWarning.value)
+        assertEquals("wrong_train", analytics.events.single { it.name == "ride_ended" }.properties["reason"])
+        assertEquals("OA", rig.wrongTrain?.routeRequest?.value?.nextStopId)
+        assertEquals("trains", analytics.events.single { it.name == "wrong_train_answered" }.properties["answer"])
+    }
+
+    @Test
+    fun imFineOnTheDemoKeepsTheRideGoing() = runTest {
+        val rig = Rig(this, late = false, wrongTrain = true)
+        rig.onBoard.playDemo()
+        advanceTimeBy(10_500)
+        runCurrent()
+        assertNotNull(rig.onBoard.wrongTrainWarning.value)
+        rig.onBoard.wrongTrainFine(WrongTrainSurface.RIDE)
+        runCurrent()
+        assertNull(rig.onBoard.wrongTrainWarning.value)
+        val active = requireNotNull(rig.onBoard.active.value)
+        assertNull(active.details(RideFixtures.formatter)?.wrongTrain)
+        // End ride after an answer ends the ride only.
+        rig.onBoard.end()
+        runCurrent()
+        assertNull(rig.onBoard.active.value)
+    }
+
+    @Test
+    fun endRideUnderTheWarningAnswersItAsEndRide() = runTest {
+        val analytics = RecordingAnalytics.install()
+        val rig = Rig(this, late = false, wrongTrain = true)
+        rig.onBoard.playDemo()
+        advanceTimeBy(10_500)
+        runCurrent()
+        rig.onBoard.end()
+        runCurrent()
+        assertNull(rig.onBoard.wrongTrainWarning.value)
+        assertEquals("end_ride", analytics.events.single { it.name == "wrong_train_answered" }.properties["answer"])
+        assertEquals("by_rider", analytics.events.single { it.name == "ride_ended" }.properties["reason"])
+    }
+
     /** OnBoard on a clock that reads the test's virtual time, ticking each second. */
-    private class Rig(scope: TestScope, late: Boolean, onScreen: Boolean = true, autoRideStore: AutoRideStore? = null) {
+    private class Rig(scope: TestScope, late: Boolean, onScreen: Boolean = true, autoRideStore: AutoRideStore? = null, wrongTrain: Boolean = false) {
         val clock = AppClock { Instant.parse("2026-12-22T15:00:00Z") + scope.testScheduler.currentTime.milliseconds }
         val haptics = FakeHaptics()
         val card = FakeCard()
         val lateRides = LateRides(MemoryPreferences(), clock, demoCounts = { late })
+        val wrongTrain = if (wrongTrain) WrongTrain(null, null, WrongTrainStore(null), clock, scope.backgroundScope, isActive = { onScreen }) else null
         val onBoard = OnBoard(
             app = null,
             clock = clock,
@@ -198,8 +268,17 @@ class OnBoardTest {
             wishIndex = { 0 },
             demoLate = { late },
             autoRideStore = autoRideStore,
-        )
+            wrongTrain = this.wrongTrain,
+            demoWrongTrain = { wrongTrain },
+        ).also { onBoard ->
+            this.wrongTrain?.haptics = haptics
+            this.wrongTrain?.endRide = onBoard::endWrongTrain
+        }
     }
+
+    /** Seconds since Toronto's midnight. */
+    private fun Instant.secondsIntoToronto(): Long =
+        java.time.Instant.ofEpochMilli(toEpochMilliseconds()).atZone(java.time.ZoneId.of("America/Toronto")).toLocalTime().toSecondOfDay().toLong()
 
     private class FakeCard : RideCardSurface {
         val shown = mutableListOf<RideCardContent>()

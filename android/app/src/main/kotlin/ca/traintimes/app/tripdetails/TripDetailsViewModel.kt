@@ -2,6 +2,7 @@ package ca.traintimes.app.tripdetails
 
 import ca.traintimes.app.ride.OnBoard
 import ca.traintimes.shared.onboard.RideEndSurface
+import ca.traintimes.shared.onboard.WrongTrainSurface
 import ca.traintimes.shared.models.plusSeconds
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
@@ -377,6 +378,16 @@ class TripDetailsViewModel(
     /** Not on it (its Tap played), the first 10 min of a ride that started by itself (TT-316, D177): ended and declined. */
     fun notOnIt() {
         onBoard?.notOnIt(RideEndSurface.RIDE)
+    }
+
+    /** The wrong train warning's "I’m fine" on the ride screen (TT-317): Tap, then the warning goes and the hero is back. */
+    fun wrongTrainFine() {
+        onBoard?.wrongTrainFine(WrongTrainSurface.RIDE)
+    }
+
+    /** Its "Trains from …": Tap, the ride ends (the sheet closes itself) and Schedule turns to the way back. */
+    fun wrongTrainTrains() {
+        onBoard?.wrongTrainTrains(WrongTrainSurface.RIDE)
     }
 
     /** The page shows its share button while the train can be shared. */

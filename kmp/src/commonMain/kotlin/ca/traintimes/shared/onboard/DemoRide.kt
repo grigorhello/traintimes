@@ -43,6 +43,39 @@ object DemoRide {
     /** Arrives late: the train runs this far behind its timetable. */
     const val LATE_BY_SECONDS = 18 * 60 + 45.0
 
+    /** Settings › Testing › Wrong train (TT-250, D127; TT-317), stored as on the iPhone ("on"). */
+    const val WRONG_TRAIN_SETTING = "settings.demoWrongTrain"
+
+    /** With Wrong train on the ride starts here: Union, as the train leaves (5:13 PM). */
+    const val WRONG_TRAIN_START_SECONDS = 17 * 3600 + 13 * 60
+
+    /** How long into the ride, in real time, the warning comes. */
+    const val WRONG_TRAIN_DELAY_MS = 10_000L
+
+    /** The train the demo rider is really in calls next at Oakville at 5:35 PM; the warning runs out at 5:37 PM. */
+    val wrongTrainNextStop = Station("OA", "Oakville GO")
+    const val WRONG_TRAIN_NEXT_SECONDS = 17 * 3600 + 35 * 60
+    const val WRONG_TRAIN_EXPIRY_SECONDS = 17 * 3600 + 37 * 60
+
+    /** The demo's warning for its ride: skips its stop, on the feed's word, from "I'm on board". */
+    fun wrongTrainWarning(ride: Ride): WrongTrainWarning {
+        val day = ride.tripKey.serviceDay
+        return WrongTrainWarning(
+            ride = ride,
+            reason = WrongTrainReason.SKIPS_STOP,
+            evidence = WrongTrainEvidence.FEED,
+            source = WrongTrainSource.ON_BOARD,
+            stopName = RideDetails.shortName(route.to.name),
+            originId = ride.originId,
+            nextStopId = wrongTrainNextStop.id,
+            nextStopName = RideDetails.shortName(wrongTrainNextStop.name),
+            nextStopTime = day.gtfsTime(WRONG_TRAIN_NEXT_SECONDS),
+            expires = day.gtfsTime(WRONG_TRAIN_EXPIRY_SECONDS),
+            secondsAfter = 0,
+            isDemo = true,
+        )
+    }
+
     private class Call(val station: Station, val minute: Int)
 
     private val calls = listOf(
@@ -115,13 +148,14 @@ object DemoRide {
     }
 
     /**
-     * The demo's clock from [realStart]: today's 5:32 PM, or that place on the track [LATE_BY_SECONDS] later when [late],
-     * running [SPEED] times as fast.
+     * The demo's clock from [realStart]: today's 5:32 PM (5:13 PM with [wrongTrain]), or that place on the track
+     * [LATE_BY_SECONDS] later when [late], running [SPEED] times as fast.
      */
-    fun clock(realStart: Instant, late: Boolean, real: AppClock): DemoRideClock {
+    fun clock(realStart: Instant, late: Boolean, real: AppClock, wrongTrain: Boolean = false): DemoRideClock {
         val day = ServiceDay.calendarDayContaining(realStart)
         val behind = if (late) LATE_BY_SECONDS else 0.0
-        return DemoRideClock(day.gtfsTime(START_SECONDS).plusSeconds(behind), realStart, SPEED, real)
+        val start = if (wrongTrain) WRONG_TRAIN_START_SECONDS else START_SECONDS
+        return DemoRideClock(day.gtfsTime(start).plusSeconds(behind), realStart, SPEED, real)
     }
 }
 

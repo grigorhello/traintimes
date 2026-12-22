@@ -48,6 +48,8 @@ data class RideDetails(
     /** Your stop is next, the train is arriving, or it is there: the kicker and the number turn to the accent. */
     val isClose: Boolean,
     val button: Button,
+    /** The wrong train warning on this ride (TT-250, D127): it stands in the hero's place and the rail dims; null otherwise. */
+    val wrongTrain: WrongTrainDisplay? = null,
 ) {
     enum class Moment { RIDING, AT_STATION, YOUR_STOP_NEXT, ARRIVING, AT_YOUR_STOP }
 
@@ -94,7 +96,7 @@ data class RideDetails(
     val isComplete: Boolean get() = moment == Moment.AT_YOUR_STOP
 
     /** The accent bolt after the minutes on an express, not once "Now" or the wish takes the number's place. */
-    val showsBolt: Boolean get() = isExpress && !isComplete
+    val showsBolt: Boolean get() = isExpress && !isComplete && wrongTrain == null
 
     /** Arriving and at your stop tint the hero card. */
     val isTinted: Boolean get() = moment == Moment.ARRIVING || moment == Moment.AT_YOUR_STOP

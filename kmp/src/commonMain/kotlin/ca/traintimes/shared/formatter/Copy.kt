@@ -75,6 +75,14 @@ object Copy {
         "widget.large.more_detail" to "%1\$@, %2\$@",
         "share.before" to "I’m taking the %1\$@ from %2\$@. Arriving at %3\$@ at %4\$@.",
         "share.on_train" to "I’m on the %1\$@ train. Arriving at %2\$@ at %3\$@.",
+        "wrong.title" to "Wrong train?",
+        "wrong.why.away" to "Going away from %@",
+        "wrong.why.skips" to "Doesn’t stop at %@",
+        "wrong.next" to "Next stop %1\$@ · %2\$@",
+        "wrong.next.station" to "Next station %@",
+        "wrong.trains" to "Trains from %@",
+        "wrong.notif.body" to "%1\$@. Next stop %2\$@, %3\$@.",
+        "wrong.notif.body.station" to "%1\$@. Next station %2\$@.",
     )
 
     /** The key's words with [arguments] in place of `%@`, `%d` and their numbered forms (`%1$@`). */

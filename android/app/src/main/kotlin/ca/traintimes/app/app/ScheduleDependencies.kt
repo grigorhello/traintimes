@@ -142,6 +142,12 @@ class TestingSettings(private val preferences: SharedPreferences, val enabled: B
 
     fun setDemoLate(on: Boolean) = preferences.edit().putString(DemoRide.LATE_SETTING, if (on) "on" else null).apply()
 
+    /** Demo ride › Wrong train (TT-317, D127): the demo ride warns 10 s in, kept in the iPhone's "on" form. */
+    fun demoWrongTrain(): Boolean = enabled && preferences.getString(DemoRide.WRONG_TRAIN_SETTING, null) == "on"
+
+    fun setDemoWrongTrain(on: Boolean) =
+        preferences.edit().putString(DemoRide.WRONG_TRAIN_SETTING, if (on) "on" else null).apply()
+
     /** Demo place (TT-315, D116): one of the route's two stations by id, read as the phone standing there. */
     fun demoPlace(): String? = if (enabled) preferences.getString(DemoPlace.SETTING, null) else null
 

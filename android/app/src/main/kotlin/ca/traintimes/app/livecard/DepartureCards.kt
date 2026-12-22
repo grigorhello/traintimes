@@ -164,6 +164,17 @@ class DepartureCards(
         store.close(key, ServiceDay.containing(clock()))
     }
 
+    /**
+     * A wrong train warning about the card's train with no ride (TT-317, D178): Android's card does not carry the warning,
+     * so it goes and stays away that day, and the server hears the hand-off, so no "On board?" follows.
+     */
+    @Synchronized
+    fun wrongTrainWarned(ride: Ride) {
+        val key = CardKey.of(ride.tripKey, ride.originId, ride.destinationId)
+        rideStarted(ride)
+        report(ActivityReport(key.tripId, key.serviceDate, key.originId, key.destinationId, handedOff = true))
+    }
+
     /** Settings' Lock Screen card (D136): off takes every card away at once and starts none; the server hears it. */
     @Synchronized
     override fun setOff(off: Boolean) {

@@ -1,0 +1,268 @@
+package ca.traintimes.app.tripdetails
+
+import ca.traintimes.app.analytics.Analytics
+import ca.traintimes.app.analytics.AnalyticsEvent
+import ca.traintimes.app.design.HapticMoment
+import ca.traintimes.app.design.HapticPlaying
+import ca.traintimes.app.design.play
+import ca.traintimes.app.schedule.BoardingShown
+import ca.traintimes.shared.formatter.TimeFormatter
+import ca.traintimes.shared.models.AppClock
+import ca.traintimes.shared.models.Departure
+import ca.traintimes.shared.models.GeoPoint
+import ca.traintimes.shared.models.LiveSnapshot
+import ca.traintimes.shared.models.Route
+import ca.traintimes.shared.models.ServiceDay
+import ca.traintimes.shared.models.Station
+import ca.traintimes.shared.models.TrainStatus
+import ca.traintimes.shared.models.TrainTag
+import ca.traintimes.shared.models.Trip
+import ca.traintimes.shared.models.TripKey
+import ca.traintimes.shared.models.TripStop
+import ca.traintimes.shared.rules.Freshness
+import ca.traintimes.shared.rules.hasLeft
+import ca.traintimes.shared.rules.isBoarding
+import ca.traintimes.shared.rules.isUsable
+import ca.traintimes.shared.rules.resolve
+import ca.traintimes.shared.schedule.ScheduleRepository
+import kotlin.time.Instant
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** Opens directions to a station (the iPhone's `MapsOpening`): on Android the rider's default maps app (D164 (g)). */
+fun interface MapsOpening {
+    fun openDirections(name: String, place: GeoPoint)
+}
+
+/**
+ * Trip details (the iPhone's `TripDetailsViewModel`, TT-274, D142): one train's top card, fact lines and stops, its
+ * status resolved by the shared rules at the sheet's clock. It lives as long as its sheet: [run] loads it and keeps it
+ * current while the sheet shows (live status every 30 s, the countdown each second while it counts), and stops with it.
+ * My trains, "I'm on board" and Share come with TT-306, TT-314 and TT-311.
+ */
+class TripDetailsViewModel(
+    val key: TripKey,
+    val route: Route,
+    private val repository: ScheduleRepository,
+    private val clock: AppClock,
+    private val haptics: HapticPlaying,
+    private val maps: MapsOpening,
+    private val boardingShown: BoardingShown = BoardingShown(),
+) {
+    data class State(
+        val key: TripKey,
+        val route: Route,
+        val now: Instant,
+        /** False until the first load is in: the page waits under the header. */
+        val isLoaded: Boolean = false,
+        val departure: Departure? = null,
+        /** The day's trains on the route, for the next train under a cancelled one. */
+        val departures: List<Departure> = emptyList(),
+        val stops: List<TripStop> = emptyList(),
+        val freshness: Freshness? = null,
+        val hasPlatformSource: Boolean = false,
+        val nextDepartureId: TripKey? = null,
+    ) {
+        /** The train's own service day is today (3 AM to 3 AM). */
+        val isToday: Boolean get() = key.serviceDay == ServiceDay.containing(now)
+
+        /** The hero counts down: the next usable train today (My trains' and the ride's countdowns come later). */
+        val showsCountdown: Boolean get() = departure != null && departure.id == nextDepartureId
+
+        /** The sheet follows the clock each second while its countdown runs, also while the train stands past its time. */
+        val followsClock: Boolean get() = departure?.let { it.id == nextDepartureId && !it.hasLeft(now) } ?: false
+
+        /** The stop list shows live times only while the trip rests on fresh live data and every stop has an estimate. */
+        val hasLiveStops: Boolean
+            get() = departure?.expectedDeparture != null && stops.isNotEmpty() && stops.all { it.isSkipped || it.expected != null }
+
+        /**
+         * The departure station while directions to it help (TT-188, D64): the train has not left it (`BoardingRule`), it
+         * calls there, and the station has a place.
+         */
+        val directionsStation: Station?
+            get() {
+                val departure = departure ?: return null
+                if (!departure.isUsable || departure.hasLeft(now)) return null
+                return stops.firstOrNull()?.station?.takeIf { it.place != null }
+            }
+
+        /** The top card; null before the trip is in. */
+        fun hero(formatter: TimeFormatter): DepartureHero? {
+            val departure = departure ?: return null
+            val next = if (departure.isUsable || !isToday) {
+                null
+            } else {
+                departures.firstOrNull { it.isUsable && it.departureTime > departure.departureTime && !it.hasLeft(now) }
+            }
+            return DepartureHero.of(
+                departure, now,
+                showsCountdown = showsCountdown,
+                pillPulses = hasPlatformSource && freshness?.isLive == true,
+                isToday = isToday,
+                atDay = DepartureHero.atDay(key.serviceDay, ServiceDay.containing(now)),
+                nextTrain = next?.let { formatter.time(it.departureTime) },
+                formatter = formatter,
+            )
+        }
+
+        /** The fact lines and the stops card; null before the trip is in. */
+        fun details(formatter: TimeFormatter): TripDetails? {
+            val departure = departure ?: return null
+            val trip = departure.trip
+            val isLive = hasLiveStops
+            val isTrainCancelled = departure.status is TrainStatus.Cancelled
+            // A late departure carries both times: the expected one in delay-ink, the scheduled one struck.
+            val isDelayed = departure.expectedDeparture?.let { (it - trip.scheduledDeparture).inWholeSeconds >= 60 } ?: false
+            val departureTime = TripDetails.time(departure.expectedDeparture, trip.scheduledDeparture, formatter)
+            val arrivalTime = TripDetails.time(departure.expectedArrival, trip.scheduledArrival, formatter)
+            val arrival = departure.expectedArrival ?: trip.scheduledArrival
+            val last = stops.lastIndex
+            var rows = stops.mapIndexed { index, stop ->
+                val time = when (index) {
+                    0 -> departureTime
+                    last -> arrivalTime
+                    else -> TripDetails.time(if (isLive) stop.expected else null, stop.scheduled, formatter)
+                }
+                TripDetails.Stop(
+                    id = stop.id, name = stop.station.name, time = time, isEnd = index == 0 || index == last, isSkipped = stop.isSkipped,
+                    lacksStepFree = stop.station.isStepFree == false && !stop.isSkipped && !isTrainCancelled,
+                )
+            }
+            if (rows.size < 2) {
+                // The stops did not load: the route's two stations.
+                rows = listOf(
+                    TripDetails.Stop(route.from.id, route.from.name, departureTime, isEnd = true, isSkipped = false),
+                    TripDetails.Stop(route.to.id, route.to.name, arrivalTime, isEnd = true, isSkipped = false),
+                )
+            }
+            return TripDetails(
+                departure = if (isDelayed) departureTime else TripDetails.Time(departureTime.value),
+                arrival = arrivalTime,
+                isExpress = TrainTag.EXPRESS in trip.tags && !isTrainCancelled,
+                bikes = if (isTrainCancelled) null else trip.bikes,
+                rideLine = formatter.tripLength(departure.departureTime, arrival),
+                isTrainCancelled = isTrainCancelled,
+                hasDeparted = departure.isUsable && departure.hasLeft(now),
+                stops = rows,
+                skips = if (isTrainCancelled) emptyList() else TripDetails.skips(rows, route.line?.id),
+                showsDirections = directionsStation != null,
+            )
+        }
+    }
+
+    private val _state = MutableStateFlow(State(key, route, clock.now()))
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    private var trips: List<Trip> = emptyList()
+    private var live: LiveSnapshot = LiveSnapshot.EMPTY
+    private var stops: List<TripStop> = emptyList()
+    private val feels = WatchedTrainFeel()
+
+    /** While the sheet shows: a load, then live status again every 30 s; the countdown each second while it counts. */
+    suspend fun run() = coroutineScope {
+        launch {
+            while (isActive) {
+                // Live data left on screen ages first, so it never shows as live while the next fetch runs (D13).
+                if (_state.value.isLoaded) resolve()
+                load()
+                delay(REFRESH_MS)
+            }
+        }
+        launch {
+            while (isActive) {
+                delay(TICK_MS)
+                if (_state.value.followsClock) resolve()
+            }
+        }
+    }
+
+    /** The day's trips on the route, today's live status and the trip's stops, then the status at the clock. */
+    suspend fun load() {
+        val day = key.serviceDay
+        val isToday = day == ServiceDay.containing(clock.now())
+        trips = runCatching { repository.trips(route, day) }.getOrDefault(emptyList())
+        live = if (isToday) runCatching { repository.liveStatus(route, day) }.getOrDefault(LiveSnapshot.EMPTY) else LiveSnapshot.EMPTY
+        stops = runCatching { repository.stops(key, route) }.getOrDefault(emptyList())
+        resolve()
+    }
+
+    /** The trip's status from the last load at the current clock, and which train is next (the timeline cards' rule). */
+    fun resolve() {
+        val now = clock.now()
+        val isToday = key.serviceDay == ServiceDay.containing(now)
+        val freshness = if (isToday) Freshness.of(live, now) else Freshness.ScheduledOnly
+        val departures = Departure.resolve(trips, if (isToday) live else LiveSnapshot.EMPTY, freshness, isToday)
+        val departure = departures.firstOrNull { it.id == key }
+        _state.value = _state.value.copy(
+            now = now,
+            isLoaded = true,
+            departure = departure,
+            departures = departures,
+            stops = stops,
+            freshness = freshness,
+            hasPlatformSource = isToday && live.hasPlatformSource,
+            // The next train is the first that has not left (`BoardingRule`): one standing past its time is still next.
+            nextDepartureId = if (isToday) departures.firstOrNull { it.isUsable && !it.hasLeft(now) }?.id else null,
+        )
+        if (departure == null) return
+        // An open sheet watches its train (D100): Warning as it turns late or cancelled, Rail joint as it starts boarding.
+        feels.moment(departure, now)?.let(haptics::play)
+        if (departure.isBoarding(now)) boardingShown.shown(departure, now, surface = "trip")
+    }
+
+    /** The fold row: every stop opens or folds again, with Tick (`trip_stops_toggled`). */
+    fun stopsToggled(open: Boolean, stops: Int) {
+        haptics.play(HapticMoment.DAY)
+        Analytics.track(AnalyticsEvent.tripStopsToggled(open, stops))
+    }
+
+    /** The Directions button (its Tap played): the departure station in the rider's default maps app (D164 (g)). */
+    fun openDirections() {
+        val station = _state.value.directionsStation ?: return
+        val place = station.place ?: return
+        Analytics.track(AnalyticsEvent.directionsOpened())
+        maps.openDirections(station.name, place)
+    }
+
+    companion object {
+        /** Live status again every 30 s while the sheet shows (the iPhone's `foregroundRefreshSeconds`). */
+        const val REFRESH_MS = 30_000L
+        const val TICK_MS = 1_000L
+    }
+}
+
+/**
+ * The one moment to play as an open sheet's train changes (the iPhone's `WatchedTrainFeels` for one train, D100): Warning
+ * when it turns late or cancelled, Rail joint when it starts boarding, once each; the first look only marks it. Offline,
+ * stale or timetable-only says nothing new, so coming back online does not warn again about a train already late.
+ */
+internal class WatchedTrainFeel {
+    private data class Mark(val trouble: Int, val boarding: Boolean)
+
+    private var seen: Mark? = null
+
+    fun moment(departure: Departure, now: Instant): HapticMoment? {
+        val old = seen
+        val trouble = when (departure.status) {
+            is TrainStatus.Cancelled -> 2
+            is TrainStatus.Delayed -> 1
+            TrainStatus.OnTime -> 0
+            else -> old?.trouble ?: 0
+        }
+        // Once boarding it stays marked: a position that goes stale for a poll and comes back does not play it again.
+        val mark = Mark(trouble, old?.boarding == true || departure.isBoarding(now))
+        seen = mark
+        if (old == null) return null
+        return when {
+            mark.trouble > old.trouble -> HapticMoment.LATE
+            mark.boarding && !old.boarding -> HapticMoment.BOARDING
+            else -> null
+        }
+    }
+}

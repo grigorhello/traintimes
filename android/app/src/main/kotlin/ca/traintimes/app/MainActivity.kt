@@ -22,6 +22,8 @@ import ca.traintimes.app.route.RecentRoutes
 import ca.traintimes.app.route.RouteStore
 import ca.traintimes.app.schedule.DismissedNotices
 import ca.traintimes.app.schedule.ScheduleViewModel
+import ca.traintimes.app.tripdetails.AndroidMaps
+import ca.traintimes.app.tripdetails.TripDetailsViewModel
 import ca.traintimes.app.welcome.LaunchPace
 import ca.traintimes.app.welcome.WelcomeViewModel
 import ca.traintimes.shared.models.SystemClock
@@ -36,9 +38,10 @@ class MainActivity : ComponentActivity() {
     }
     /** A cold start with a saved route opens Schedule under the launch splash: its arrival plays from the lift. */
     private var opensUnderSplash = false
+    /** The schedule, live status and clock every screen reads (Demo trains and Mock time wrapped in, TT-304). */
+    private val data by lazy { ScheduleDependencies.app(applicationContext, TestingSettings(preferences)) }
     private val schedule: ScheduleViewModel by viewModels {
         factory {
-            val data = ScheduleDependencies.app(applicationContext, TestingSettings(preferences))
             ScheduleViewModel(
                 routes = app,
                 repository = data.repository,
@@ -62,7 +65,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             TrainTimesTheme {
                 CompositionLocalProvider(LocalHaptics provides haptics) {
-                    TrainTimesApp(app = app, welcome = welcome, schedule = schedule, pace = pace, coldStart = coldStart)
+                    TrainTimesApp(
+                        app = app,
+                        welcome = welcome,
+                        schedule = schedule,
+                        pace = pace,
+                        coldStart = coldStart,
+                        tripDetails = { key, route ->
+                            TripDetailsViewModel(key, route, data.repository, data.clock, haptics, AndroidMaps(this), schedule.boardingShown)
+                        },
+                    )
                 }
             }
         }

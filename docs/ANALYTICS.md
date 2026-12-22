@@ -21,7 +21,9 @@ app sends and what each property means.
   route form, TT-303), `route_swapped` (no `auto` until Nearest station first, TT-315), `day_changed`,
   `launch_splash_ended`, and from Schedule's timeline (TT-304, D167) `trip_opened` (`source` `schedule`), `train_departed`,
   `boarding_shown` (`surface` `schedule`), `offline_shown`, `back_to_now` (`reopen`; `tab` once TT-306 brings the tab
-  bar) and `schedule_hitch` (`turned` always false until TT-315). Only while on screen, as below: the activity's `onStart`/`onStop`.
+  bar) and `schedule_hitch` (`turned` always false until TT-315), and from Trip details (TT-305, D168) `$screen`
+  `trip_details`, `trip_stops_toggled`, `directions_opened` (`app` `default`, `asked` false: Android opens the default
+  maps app) and `boarding_shown` (`surface` `trip`). Only while on screen, as below: the activity's `onStart`/`onStop`.
 - Claude reads it through PostHog's MCP connector (`https://mcp.posthog.com/mcp`, TT-210), signed in as Grigor in
   claude.ai, so any project thread can query it: project **737150** ("Default project"), timezone UTC.
 
@@ -112,7 +114,7 @@ no longer sent; its row stays because older data has it.
 | `train_shared` | The share sheet reported the train was sent (TT-291) | `surface`: `trip` or `ride`. Not the app it went with |
 | `detection_asked` | Retired in TT-243 (D120). Train detection asked "On the train to Clarkson?" (TT-230) | `where`: `app` (Schedule's question), `background` (the notification); `evidence`: `stops` (stopped with the train at stations), `moving` (moved with it on a stretch with no stop between) |
 | `detection_answered` | Retired in TT-243 (D120). Yes or No on Schedule's "On the 5:13 PM train?" | `answer`: `yes`, `no` |
-| `directions_opened` | The Directions button in Trip details opened a maps app (TT-188; `app` and `asked` since TT-276, D144) | `app`: `apple`, `google`, `waze`; `asked` (true when "Open directions in" showed first) |
+| `directions_opened` | The Directions button in Trip details opened a maps app (TT-188; `app` and `asked` since TT-276, D144) | `app`: `apple`, `google`, `waze`, or `default` on Android (its default maps app, D168); `asked` (true when "Open directions in" showed first; always false on Android) |
 | `maps_app_chosen` | A maps app chosen in "Open directions in" (TT-276, D144), kept for Directions | `app`: `apple`, `google`, `waze`; `source`: `directions` (the dialog after a Directions tap), `settings` (Settings › Maps app) |
 | `widget_opened` | A tap on a widget opened the app (TT-183; the Lock Screen sizes, TT-184) | `widget`: `next_train`, `departures`, `large` (Departures' large size, TT-258), `lock_rectangular`, `lock_circular`, `lock_inline` (Next train's Lock Screen sizes); `target`: `trip` (a train: Trip details), `route` (the header, a message, a Lock Screen size or anywhere else: Schedule), `alerts` (a My trains Departures outside its trains: the Alerts tab, TT-257); `mode`: `my_trains` or `route`, the widget's Show in Edit widget (TT-257; a My trains widget with no saved train still sends `my_trains`; a link from before TT-257 reads `route`). `trip_opened` with `source: link` follows a `trip` |
 | `widgets_placed` | The app came to the front and the number of placed widgets differs from the last one sent (kept on device; an install that never placed one sends nothing) | `next_train`, `departures` (how many of each are on the Home Screen), `lock` (how many Lock Screen sizes of Next train are placed, TT-184), `my_trains`, `route` (how many of all those show My trains and A route, TT-257; the first foreground after the update sends once, since the counts are new), `large` (how many large Departures, not counted in `departures`), `two_routes` (how many medium or large widgets show a second route, the way back or another, TT-258) |

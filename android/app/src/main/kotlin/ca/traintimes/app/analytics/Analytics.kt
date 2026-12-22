@@ -37,7 +37,7 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
         fun launchSplashEnded(scheduleReady: Boolean, full: Boolean) =
             AnalyticsEvent("launch_splash_ended", mapOf("schedule_ready" to scheduleReady, "full" to full))
 
-        /** Trip details opens; from Schedule, a card tapped (TT-304; the sheet is TT-305). */
+        /** Trip details opens; from Schedule, a card tapped (TT-304, TT-305). */
         fun tripOpened(source: String, isToday: Boolean) =
             AnalyticsEvent("trip_opened", mapOf("source" to source, "is_today" to isToday))
 
@@ -45,9 +45,22 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
         fun trainDeparted(source: String, secondsAfter: Int) =
             AnalyticsEvent("train_departed", mapOf("source" to source, "seconds_after" to secondsAfter))
 
-        /** A train first shows Boarding on Schedule (TT-233, D114); no station (D116). */
-        fun boardingShown(minutesBefore: Int) =
-            AnalyticsEvent("boarding_shown", mapOf("minutes_before" to minutesBefore, "surface" to "schedule"))
+        /**
+         * A train first shows Boarding (TT-233, D114), once per train, from whichever screen has it first: `schedule` (its
+         * card) or `trip` (Trip details); no station (D116).
+         */
+        fun boardingShown(minutesBefore: Int, surface: String) =
+            AnalyticsEvent("boarding_shown", mapOf("minutes_before" to minutesBefore, "surface" to surface))
+
+        /** Trip details' fold row opened every stop or folded them again (TT-274, TT-305); `stops` counts both ends. */
+        fun tripStopsToggled(open: Boolean, stops: Int) =
+            AnalyticsEvent("trip_stops_toggled", mapOf("open" to open, "stops" to stops))
+
+        /**
+         * Trip details' Directions button opened a maps app (TT-188): on Android the rider's default one (D164 (g)), so
+         * `app` is `default` and nothing asks first.
+         */
+        fun directionsOpened() = AnalyticsEvent("directions_opened", mapOf("app" to "default", "asked" to false))
 
         /** A frame gap of 250 ms or more during an open's arrival or a scroll by hand (TT-293, D156); never turned on Android yet. */
         fun scheduleHitch(phase: String, ms: Int, cards: Int) =

@@ -136,6 +136,26 @@ object GoNetwork {
         return if (index < 0) null else index + 1
     }
 
+    /**
+     * The stations of line [lineId] between each stop of [stops] (station ids, in the order the train calls) and the next
+     * one, in the order the train passes them: one list per stretch, empty where the two are neighbours (the iPhone's
+     * `GONetwork.stationsBetween`, TT-232, D111). Null when the order is not known: the line is not in the app, a stop is
+     * not on it, or the stops do not run one way along it.
+     */
+    fun stationsBetween(stops: List<String>, lineId: String): List<List<Station>>? {
+        if (stops.size < 2) return null
+        val line = line(lineId) ?: return null
+        val order = listOf(union) + line.stations
+        val indices = stops.map { stop -> order.indexOfFirst { it.id == stop } }
+        if (indices.any { it < 0 }) return null
+        val pairs = indices.zipWithNext()
+        val ascends = indices[1] > indices[0]
+        if (!pairs.all { (from, to) -> if (ascends) to > from else to < from }) return null
+        return pairs.map { (from, to) ->
+            if (ascends) order.subList(from + 1, to) else order.subList(to + 1, from).reversed()
+        }
+    }
+
     /** Before 12 PM in Toronto the first route runs from your station to Union, from noon on from Union to it (D94). */
     fun unionIsFirst(now: Instant): Boolean = !ServiceDay.isBeforeNoon(now)
 

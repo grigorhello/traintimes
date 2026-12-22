@@ -34,9 +34,19 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    buildTypes {
+        // Analytics send from release builds only, as on the iPhone (D92): the iPhone's public PostHog token, one project
+        // for both apps, told apart by `platform` (TT-302). Debug builds, previews and tests send nothing.
+        debug { buildConfigField("String", "POSTHOG_TOKEN", "\"\"") }
+        release { buildConfigField("String", "POSTHOG_TOKEN", "\"${postHogToken()}\"") }
     }
 
     testOptions {
+        // The Robolectric test that walks the first launch (TT-302) reads the app's strings and theme.
+        unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             // Tests read the iPhone's files where they are (TT-298), through HandoffFiles.
             test.systemProperty("traintimes.repo", repo.asFile.absolutePath)
@@ -58,6 +68,11 @@ androidComponents {
         variant.sources.assets?.addGeneratedSourceDirectory(handoffAssets, HandoffAssets::outputDir)
     }
 }
+
+/** `POSTHOG_PROJECT_TOKEN` from the iPhone's Config/App.xcconfig, so both apps send to the one project (D92). */
+fun postHogToken(): String = repo.file("Config/App.xcconfig").asFile.readLines()
+    .firstOrNull { it.trim().startsWith("POSTHOG_PROJECT_TOKEN") }
+    ?.substringAfter("=")?.trim().orEmpty()
 
 abstract class HandoffAssets : DefaultTask() {
     @get:InputFiles
@@ -91,7 +106,14 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel)
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.posthog.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

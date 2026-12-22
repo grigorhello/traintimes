@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 
@@ -21,6 +22,7 @@ fun TrainTimesTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Compos
     val density = LocalDensity.current
     CompositionLocalProvider(
         LocalTTColors provides colors,
+        LocalTTDark provides darkTheme,
         LocalDensity provides Density(density.density, fontScale = 1f),
     ) {
         MaterialTheme(
@@ -30,6 +32,9 @@ fun TrainTimesTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Compos
         )
     }
 }
+
+/** Whether the app draws dark, for the few things the iPhone draws differently in dark (a line tile's edge, D49). */
+val LocalTTDark = staticCompositionLocalOf { false }
 
 private fun materialColors(colors: TTColors, darkTheme: Boolean) =
     (if (darkTheme) darkColorScheme() else lightColorScheme()).copy(

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's mark (the iPhone's TrainTimesSymbol.svg, 100 × 100), drawn in the tint it is given. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M36,18 H64 A18,18 0 0,1 82,36 V70 A10,10 0 0,1 72,80 H28 A10,10 0 0,1 18,70 V36 A18,18 0 0,1 36,18 Z M33,30 H67 A5,5 0 0,1 72,35 V47 A5,5 0 0,1 67,52 H33 A5,5 0 0,1 28,47 V35 A5,5 0 0,1 33,30 Z M30,66 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z M58,66 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M27.5,86 H72.5 A3.5,3.5 0 0,1 72.5,93 H27.5 A3.5,3.5 0 0,1 27.5,86 Z" />
+</vector>

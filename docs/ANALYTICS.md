@@ -12,6 +12,13 @@ app sends and what each property means.
 - Every event but `Application Installed` (which every build so far sends without it) carries `channel` (`testflight`
   or `appstore`) and PostHog's own device properties (app version and build, iOS version, iPhone model, locale, a random
   anonymous id per install).
+- **Android** (TT-302, D165) sends to the same project, from release builds only (debug builds, previews, Paparazzi and
+  unit tests send nothing), through the PostHog Android SDK behind `Analytics.track` (`android/app/.../analytics`). Every
+  Android event carries `platform: android` and `channel` (`play` when Google Play installed it, else `sideload`) as super
+  properties, with the same event names and properties as the iPhone's below; an iPhone event has no `platform`, so
+  `platform is_not android` is the iPhone. So far Android sends `Application Installed`/`Opened`/`Backgrounded`, `$screen`
+  (`welcome`, `schedule`), `route_set` and `launch_splash_ended` (its `schedule_ready` is true until Android's Schedule
+  loads trains, TT-304). Only while on screen, as below: the activity's `onStart`/`onStop`.
 - Claude reads it through PostHog's MCP connector (`https://mcp.posthog.com/mcp`, TT-210), signed in as Grigor in
   claude.ai, so any project thread can query it: project **737150** ("Default project"), timezone UTC.
 

@@ -3,6 +3,9 @@ package ca.traintimes.app.ride
 import android.content.SharedPreferences
 import androidx.compose.runtime.staticCompositionLocalOf
 import ca.traintimes.app.analytics.Analytics
+import ca.traintimes.app.autoride.AutoRideDepartureReading
+import ca.traintimes.app.autoride.AutoRideStore
+import ca.traintimes.app.autoride.AutoRideWatch
 import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.design.HapticPlaying
@@ -16,11 +19,19 @@ import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.models.TripKey
 import ca.traintimes.shared.models.secondsSince
 import ca.traintimes.shared.onboard.ArrivalWish
+import ca.traintimes.shared.onboard.AutoRideCheck
+import ca.traintimes.shared.onboard.AutoRideDemo
+import ca.traintimes.shared.onboard.DemoAutoRide
+import ca.traintimes.shared.onboard.DemoAutoRideLocation
+import ca.traintimes.shared.onboard.DemoDeparture
 import ca.traintimes.shared.onboard.DemoRide
+import ca.traintimes.shared.onboard.DemoTrainPositions
+import ca.traintimes.shared.onboard.NoTrainPositions
 import ca.traintimes.shared.onboard.Ride
 import ca.traintimes.shared.onboard.RideCardContent
 import ca.traintimes.shared.onboard.RideDetails
 import ca.traintimes.shared.onboard.RideEndReason
+import ca.traintimes.shared.onboard.RideEndSurface
 import ca.traintimes.shared.onboard.RideEnding
 import ca.traintimes.shared.onboard.RideEngine
 import ca.traintimes.shared.onboard.RideEvent
@@ -29,6 +40,7 @@ import ca.traintimes.shared.onboard.RidePlan
 import ca.traintimes.shared.onboard.RideStartSource
 import ca.traintimes.shared.onboard.RideState
 import ca.traintimes.shared.onboard.RideStrip
+import ca.traintimes.shared.onboard.handOffClock
 import kotlin.random.Random
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -90,6 +102,8 @@ class OnBoard(
     private val tickMs: Long? = 1_000,
     /** Settings › Testing › Arrives late: the demo ride runs late enough for the money back strip. */
     private val demoLate: () -> Boolean = { false },
+    /** Ride starts by itself's store (TT-316, D177): Not on it's count and the one-time strip; null in tests that have none. */
+    private val autoRideStore: AutoRideStore? = null,
 ) {
     /** A ride that runs, at [now] on its engine's clock. */
     data class Active(
@@ -101,10 +115,15 @@ class OnBoard(
         val isDemo: Boolean,
         /** The arrival wish once it is due, 5 s after your stop. */
         val wish: ArrivalWish?,
+        /** When Not on it stops showing: 10 min after a start by itself (TT-243, D120); null for any other ride. */
+        val undoUntil: Instant? = null,
     ) {
         val key: TripKey get() = ride.tripKey
 
-        fun details(formatter: TimeFormatter): RideDetails? = RideDetails.of(plan, state, now, formatter, wish)
+        /** The ride started by itself and its first 10 min run: End ride is Not on it. */
+        val isUndoable: Boolean get() = undoUntil?.let { now < it } == true
+
+        fun details(formatter: TimeFormatter): RideDetails? = RideDetails.of(plan, state, now, formatter, wish, isUndoable)
 
         fun strip(formatter: TimeFormatter): RideStrip? = RideStrip.of(plan, state, now, formatter)
     }
@@ -207,6 +226,103 @@ class OnBoard(
         engine.end()
     }
 
+    /** A demo ride plays: the app's automatic ride does not arm meanwhile. */
+    val playsDemo: Boolean get() = isDemo
+
+    // The automatic ride (TT-316, D177)
+
+    /** The app's watch started [ride] by itself on the app's engine: followed here, no `ride_started` (the watch sent it). */
+    fun adoptAutoRide(ride: Ride, route: Route) {
+        val engine = app ?: return
+        if (engine.ride != ride || engine.state?.phase == RidePhase.ENDED) return
+        stopDemo()
+        follow(engine, isDemo = false, route)
+    }
+
+    /**
+     * Not on it (its Tap played): the ride that started by itself ends and its train is declined today (the engine's
+     * decline). Two within 14 days turn Ride starts by itself off; the demo's never count, and decline its train only here.
+     */
+    fun notOnIt(surface: RideEndSurface = RideEndSurface.RIDE) {
+        val engine = engine ?: return
+        val demo = isDemo
+        val ride = engine.end(RideEndReason.NOT_ON_IT, surface) ?: return
+        if (demo) demoDeclined += ride.tripKey else autoRideStore?.recordNotOnIt(clock.now())
+    }
+
+    private val _demoAutoRide = MutableStateFlow<AutoRideWatch?>(null)
+
+    /** Settings › Testing › Automatic ride's watch from its last Play; it stays after it ends, for Last check. */
+    val demoAutoRide: StateFlow<AutoRideWatch?> = _demoAutoRide.asStateFlow()
+
+    private val _demoAutoRideCheck = MutableStateFlow<AutoRideCheck?>(null)
+
+    /** Settings › Testing › Last check: how the demo watch's last play ended; null before one did. */
+    val demoAutoRideCheck: StateFlow<AutoRideCheck?> = _demoAutoRideCheck.asStateFlow()
+
+    private var demoAutoRideLocation: DemoAutoRideLocation? = null
+    private var demoAutoRideChecks: Job? = null
+    private val demoDeclined = mutableSetOf<TripKey>()
+
+    /**
+     * Settings › Testing › Automatic ride's Play (the iPhone's Depart › Automatic ride): the 5:13 PM from Union, 3 min
+     * late, from 5:14 PM at 10× on its own clock, watched by a demo watch on [mode]'s phone and positions. Boards: the
+     * phone leaves with the train and the ride starts by itself, handed to a demo ride that opens over Schedule.
+     */
+    fun playAutoRideDemo(mode: DemoAutoRide) {
+        stopAutoRideDemo()
+        if (mode == DemoAutoRide.OFF) return
+        val session = DemoDeparture.session(clock.now(), clock)
+        val plan = AutoRideDemo.plan(session.day)
+        val location = DemoAutoRideLocation(session, mode, scope, if (tickMs == null) null else AutoRideDemo.FIX_INTERVAL_MS)
+        val watch = AutoRideWatch(
+            ride = null,
+            location = location,
+            departures = AutoRideDepartureReading { _, _, now -> session.departure(now) },
+            positions = if (mode == DemoAutoRide.NO_FEED) NoTrainPositions else DemoTrainPositions(plan, session.clock),
+            clock = session.clock,
+            store = AutoRideStore(null),
+            scope = scope,
+            isDemo = true,
+            lookIntervalMs = if (tickMs == null) null else AutoRideDemo.LOOK_INTERVAL_MS,
+            startRide = { handOffDemo(session) },
+            isDeclined = { it in demoDeclined },
+            rideRuns = { _active.value != null },
+        )
+        demoAutoRideLocation = location
+        _demoAutoRide.value = watch
+        demoAutoRideChecks?.cancel()
+        demoAutoRideChecks = scope.launch { watch.lastCheck.collect { check -> if (check != null) _demoAutoRideCheck.value = check } }
+        val departure = session.departure(session.now) ?: return
+        watch.watchDemo(AutoRideWatch.Candidate.of(session.route, departure), plan)
+    }
+
+    /** The demo watch stops (Settings › Testing's Reset, another Play). */
+    fun stopAutoRideDemo() {
+        _demoAutoRide.value?.stop()
+        demoAutoRideLocation?.stopUpdates()
+        demoAutoRideLocation = null
+    }
+
+    /** The demo watch's start: a demo ride from where the train is, at the demo ride's 6×, 3 min late, as started by itself. */
+    private suspend fun handOffDemo(session: DemoDeparture.Session): Boolean {
+        stopDemo()
+        val engine = DemoRide.engine(
+            session.day,
+            DemoRide.handOffClock(session, clock.now(), clock),
+            scope,
+            tickIntervalMs = tickMs,
+            fixIntervalMs = tickMs,
+            lateBySeconds = DemoDeparture.DELAY_MINUTES * 60.0,
+        )
+        if (!engine.start(DemoRide.ride(session.day), RideStartSource.AUTO, asks = false)) return false
+        follow(engine, isDemo = true, DemoRide.route)
+        // The one-time strip is due at the first start by itself, the demo's too.
+        autoRideStore?.stripDue = true
+        _openRequest.value += 1
+        return true
+    }
+
     private fun stopDemo() {
         if (!isDemo) return
         engine?.end()
@@ -257,7 +373,7 @@ class OnBoard(
             return
         }
         val now = engine.now
-        val active = Active(ride, route ?: routeOf(ride), plan, state, now, isDemo, wishFor(engine, ride, state))
+        val active = Active(ride, route ?: routeOf(ride), plan, state, now, isDemo, wishFor(engine, ride, state), engine.autoUndoUntil)
         _active.value = active
         val formatter = formatter()
         RideCardContent.of(plan, state, now, formatter, active.wish?.let(wishText))?.let { card?.show(ride.tripKey, it) }

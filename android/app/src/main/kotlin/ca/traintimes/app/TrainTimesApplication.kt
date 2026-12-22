@@ -8,6 +8,13 @@ import ca.traintimes.app.alerts.AlertRules
 import ca.traintimes.app.alerts.AndroidNotificationPermissions
 import ca.traintimes.app.app.ScheduleDependencies
 import ca.traintimes.app.app.TestingSettings
+import ca.traintimes.app.autoride.AutoRideHolding
+import ca.traintimes.app.autoride.AutoRideStore
+import ca.traintimes.app.autoride.AutoRideStrip
+import ca.traintimes.app.autoride.AutoRideWatch
+import ca.traintimes.app.autoride.DeclinedTrains
+import ca.traintimes.app.autoride.ScheduleDepartureReading
+import ca.traintimes.app.autoride.readsOn
 import ca.traintimes.app.direction.AndroidDirectionLocation
 import ca.traintimes.app.direction.DemoPlaceLocation
 import ca.traintimes.app.direction.DirectionLocating
@@ -27,12 +34,16 @@ import ca.traintimes.app.ride.wishString
 import ca.traintimes.app.route.RouteStore
 import ca.traintimes.app.widgets.WidgetConfigs
 import ca.traintimes.app.widgets.WidgetFileWriter
+import ca.traintimes.shared.alerts.ActivityReport
 import ca.traintimes.shared.alerts.HttpAlertServer
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.livecard.covers
 import ca.traintimes.shared.models.SystemClock
+import ca.traintimes.shared.onboard.DemoAutoRide
 import ca.traintimes.shared.onboard.DemoRide
+import ca.traintimes.shared.onboard.NoTrainPositions
+import ca.traintimes.shared.onboard.Ride
 import ca.traintimes.shared.onboard.RideEngine
 import ca.traintimes.shared.onboard.RideStore
 import ca.traintimes.shared.onboard.SavedRide
@@ -70,7 +81,7 @@ class TrainTimesApplication : Application() {
             covers = { key -> alerts.rules.any { it.covers(key) } },
             report = alerts::report,
             clock = { Instant.fromEpochMilliseconds(System.currentTimeMillis()) },
-        )
+        ).also { cards -> cards.declined = { declinedTrains.decline(it, it.serviceDay) } }
     }
 
     val widgetFile: WidgetFileWriter by lazy {
@@ -117,8 +128,57 @@ class TrainTimesApplication : Application() {
             clock = SystemClock,
             store = PreferencesRideStore(preferences),
             scope = rideScope,
+        ).also { engine -> engine.decline = { declinedTrains.decline(it, it.serviceDay) } }
+    }
+
+    /** Ride starts by itself's store (TT-316, D177): the "off", the watched train, the reports owed, the one-time strip. */
+    val autoRideStore: AutoRideStore by lazy { AutoRideStore(preferences) }
+
+    /** Trains declined today: the card's No, Not on it, the undo by itself (the iPhone's `DetectionStore`). */
+    val declinedTrains: DeclinedTrains by lazy { DeclinedTrains(preferences) }
+
+    private val testing: TestingSettings by lazy { TestingSettings(preferences, enabled = BuildConfig.DEBUG) }
+
+    /** Ride starts by itself reads on: location with Precise Location (or a Testing demo mode set), not turned off. */
+    fun autoRideReadsOn(): Boolean = rideLocation.readsOn(autoRideStore, demo = testing.demoAutoRide() != DemoAutoRide.OFF)
+
+    /**
+     * Ride starts by itself (TT-316, D177, the iPhone's `AppDelegate.autoRide`): the watch on the alerted train in its
+     * window, on the ride's own location reader, reading GO's live status and positions from the feed before Settings ›
+     * Testing, and holding the question's buzz through the alert server.
+     */
+    val autoRide: AutoRideWatch by lazy {
+        val feed = ScheduleDependencies.feed(this)
+        AutoRideWatch(
+            ride = rideEngine,
+            location = rideLocation.forWatch,
+            departures = ScheduleDepartureReading(feed),
+            positions = feed.trains ?: NoTrainPositions,
+            rivals = feed,
+            holding = object : AutoRideHolding {
+                override fun hasCard(ride: Ride) = cards.isShowing(ride)
+
+                override suspend fun reportHold(report: ActivityReport) = alerts.reportNow(report)
+            },
+            clock = SystemClock,
+            store = autoRideStore,
+            scope = rideScope,
+            onStarted = { ride, route ->
+                cards.rideStarted(ride)
+                onBoard.adoptAutoRide(ride, route)
+            },
+            isDeclined = declinedTrains::isDeclined,
+            isTesting = { testing.mockTime() != null || onBoard.playsDemo },
+            inFront = { activityStarted },
         )
     }
+
+    /** The activity is started (on screen): the watch's "in front", whatever analytics follows. */
+    @Volatile
+    var activityStarted = false
+
+    /** Ride starts by itself's one-time strip on Schedule. */
+    val autoRideStrip: AutoRideStrip by lazy { AutoRideStrip(autoRideStore, ::autoRideReadsOn) }
 
     private val rideScope = MainScope()
 
@@ -137,6 +197,7 @@ class TrainTimesApplication : Application() {
                 RatingPrompt(preferences, SystemClock, version = "", asksByItself = false).rideEnded(ending.reason, arrivedAt, scheduled)
             },
             demoLate = { preferences.getString(DemoRide.LATE_SETTING, null) == ON },
+            autoRideStore = autoRideStore,
         )
     }
 

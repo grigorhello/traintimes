@@ -43,7 +43,11 @@ app sends and what each property means.
   `refund_strip_answered`, `refund_claim_opened` and `refund_details_copied`; the ride screen's share button is not
   built yet; and from Nearest station first (TT-315, D176) `setting_changed` (`auto_direction`, `from` `intro`) and
   `feature_intro_opened`/`feature_intro_closed` (`nearest_station`, `source` `row` or `first_turn`; `steps_seen` 3, the
-  page and the sheet show all three steps' words), with no event when the route turns by itself, is undone or asks.
+  page and the sheet show all three steps' words), with no event when the route turns by itself, is undone or asks,
+  and from Ride starts by itself (TT-316, D177) `ride_started` (`source` `auto`, with `seconds_after` and `demo`),
+  `auto_ride_checked` (`armed` `open` only: Android watches from an open only), `ride_ended` (`not_on_it`,
+  `auto_undone`), `setting_changed` (`auto_ride`, `from` `intro`, or none from the one-time strip's Turn off) and
+  `feature_intro_opened`/`feature_intro_closed` (`auto_ride`, `source` `row`, `steps_seen` 3).
   Only while on screen, as below: the activity's `onStart`/`onStop`.
 - Claude reads it through PostHog's MCP connector (`https://mcp.posthog.com/mcp`, TT-210), signed in as Grigor in
   claude.ai, so any project thread can query it: project **737150** ("Default project"), timezone UTC.

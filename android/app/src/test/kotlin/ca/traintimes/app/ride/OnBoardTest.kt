@@ -1,12 +1,15 @@
 package ca.traintimes.app.ride
 
 import ca.traintimes.app.analytics.Analytics
+import ca.traintimes.app.autoride.AutoRideStore
 import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.support.FakeHaptics
 import ca.traintimes.app.support.MemoryPreferences
 import ca.traintimes.app.support.RecordingAnalytics
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.TripKey
+import ca.traintimes.shared.onboard.AutoRideCheck
+import ca.traintimes.shared.onboard.DemoAutoRide
 import ca.traintimes.shared.onboard.RideCardContent
 import ca.traintimes.shared.onboard.RidePhase
 import kotlin.time.Duration.Companion.milliseconds
@@ -134,8 +137,52 @@ class OnBoardTest {
         assertFalse(rig.lateRides.state.value.sheetOpen)
     }
 
+    @Test
+    fun theAutomaticRideDemoBoardsAndNotOnItCountsNothing() = runTest {
+        val analytics = RecordingAnalytics.install()
+        val store = AutoRideStore(MemoryPreferences())
+        val rig = Rig(this, late = false, autoRideStore = store)
+        rig.onBoard.playAutoRideDemo(DemoAutoRide.BOARDS)
+        runCurrent()
+        assertNull(rig.onBoard.active.value)
+        // The train leaves 12 s after Play (5:16 PM at 10x); the phone leaves with it and the ride starts by itself.
+        var seconds = 0
+        while (rig.onBoard.active.value == null && seconds < 60) {
+            advanceTimeBy(1_000)
+            runCurrent()
+            seconds += 1
+        }
+        val active = requireNotNull(rig.onBoard.active.value)
+        assertTrue(active.isUndoable)
+        assertEquals(1, rig.onBoard.openRequest.value)
+        assertTrue(store.stripDue)
+        assertEquals(AutoRideCheck.Outcome.STARTED, rig.onBoard.demoAutoRideCheck.value?.outcome)
+        val started = analytics.events.single { it.name == "ride_started" }.properties
+        assertEquals("auto", started["source"])
+        assertEquals(true, started["demo"])
+        // Not on it ends the demo's ride and counts nothing toward turning it off.
+        rig.onBoard.notOnIt()
+        runCurrent()
+        assertNull(rig.onBoard.active.value)
+        assertEquals("not_on_it", analytics.events.single { it.name == "ride_ended" }.properties["reason"])
+        assertFalse(store.isOff)
+        assertFalse(store.recordNotOnIt(Instant.parse("2026-12-22T15:10:00Z")))
+    }
+
+    @Test
+    fun theAutomaticRideDemoStaysStartsNoRide() = runTest {
+        val rig = Rig(this, late = false)
+        rig.onBoard.playAutoRideDemo(DemoAutoRide.STAYS)
+        repeat(60) {
+            advanceTimeBy(1_000)
+            runCurrent()
+        }
+        assertNull(rig.onBoard.active.value)
+        assertEquals(AutoRideCheck.Outcome.NOT_ON_BOARD, rig.onBoard.demoAutoRideCheck.value?.outcome)
+    }
+
     /** OnBoard on a clock that reads the test's virtual time, ticking each second. */
-    private class Rig(scope: TestScope, late: Boolean, onScreen: Boolean = true) {
+    private class Rig(scope: TestScope, late: Boolean, onScreen: Boolean = true, autoRideStore: AutoRideStore? = null) {
         val clock = AppClock { Instant.parse("2026-12-22T15:00:00Z") + scope.testScheduler.currentTime.milliseconds }
         val haptics = FakeHaptics()
         val card = FakeCard()
@@ -150,6 +197,7 @@ class OnBoardTest {
             onScreen = { onScreen },
             wishIndex = { 0 },
             demoLate = { late },
+            autoRideStore = autoRideStore,
         )
     }
 

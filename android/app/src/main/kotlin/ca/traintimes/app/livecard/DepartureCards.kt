@@ -14,6 +14,8 @@ import ca.traintimes.shared.livecard.ShownCard
 import ca.traintimes.shared.models.Departure
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.ServiceDay
+import ca.traintimes.shared.models.TripKey
+import ca.traintimes.shared.onboard.Ride
 import kotlin.math.roundToLong
 import kotlin.time.Instant
 
@@ -62,6 +64,9 @@ class DepartureCards(
     private val clock: () -> Instant,
 ) : LockCardSwitch {
     override val isOff: Boolean get() = store.isOff
+
+    /** No on "On board?" declines its train today (TT-316): the automatic ride arms nothing for it. Set by the app. */
+    var declined: (TripKey) -> Unit = {}
 
     /** The server's start, update or end (`TrainTimesMessagingService`). */
     @Synchronized
@@ -140,7 +145,23 @@ class DepartureCards(
         store.close(key, ServiceDay.containing(clock()))
         report(ActivityReport(key.tripId, key.serviceDate, key.originId, key.destinationId, handedOff = true))
         Analytics.track(AnalyticsEvent.departureQuestionAnswered(yes, surface = "card"))
+        if (!yes) key.tripKey?.let(declined)
         return key
+    }
+
+    /** The train's card is on the phone: the automatic ride's hold goes at once (TT-316, D177). */
+    @Synchronized
+    fun isShowing(ride: Ride): Boolean = CardKey.of(ride.tripKey, ride.originId, ride.destinationId).id in store.shown
+
+    /**
+     * A ride started by itself on the card's train (TT-316, D177): Android's card never becomes the ride, so it goes and
+     * stays away that day; the watch tells the server (`handedOff`).
+     */
+    @Synchronized
+    fun rideStarted(ride: Ride) {
+        val key = CardKey.of(ride.tripKey, ride.originId, ride.destinationId)
+        forget(key)
+        store.close(key, ServiceDay.containing(clock()))
     }
 
     /** Settings' Lock Screen card (D136): off takes every card away at once and starts none; the server hears it. */

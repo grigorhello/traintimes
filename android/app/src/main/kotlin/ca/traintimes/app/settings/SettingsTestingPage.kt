@@ -50,6 +50,8 @@ import ca.traintimes.app.direction.DirectionLook
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.models.StationNames
+import ca.traintimes.shared.onboard.AutoRideCheck
+import ca.traintimes.shared.onboard.DemoAutoRide
 import ca.traintimes.shared.rules.DirectionRule
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
@@ -100,6 +102,40 @@ fun SettingsTestingPage(state: SettingsViewModel.State, model: SettingsViewModel
                 }
             },
         )
+        state.demoAutoRide?.let { mode ->
+            // Automatic ride (TT-242, D120; TT-316, D177), under Demo trains as on the iPhone: the demo train from 5:14 PM,
+            // watched on the chosen phone, and how the last watch ended.
+            SettingsHeader(stringResource(R.string.settings_demo_auto_ride))
+            SwitchCard(
+                selected = mode,
+                options = DemoAutoRide.entries.map { SwitchOption(it, stringResource(demoAutoRideLabel(it)), "settings.demoAutoRide.${it.key}") },
+                onSelect = model::setDemoAutoRide,
+                detail = ::demoAutoRideDetail,
+            )
+            Spacer(Modifier.height(TTSpace.s3))
+            SettingsCard {
+                if (mode != DemoAutoRide.OFF) {
+                    SettingsRow(stringResource(R.string.android_settings_demo_auto_ride_play), "settings.demoAutoRide.play", onClick = model::playDemoAutoRide) {
+                        Text(stringResource(R.string.android_settings_demo_card_play), style = TTFont.body, color = TTColor.accent, maxLines = 1)
+                    }
+                    SettingsHairline()
+                }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = TTSize.targetMin + TTSpace.s1).padding(horizontal = TTSpace.s4, vertical = TTSpace.s2).testTag("settings.lastCheck"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TTSpace.s3),
+                ) {
+                    Text(stringResource(R.string.settings_last_check), style = TTFont.body, color = TTColor.ink)
+                    Text(
+                        lastCheckText(state.lastCheck),
+                        style = TTFont.subhead,
+                        color = TTColor.inkSecondary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
         SettingsHeader(stringResource(R.string.settings_live_data))
         SwitchCard(
             selected = state.mockLive,
@@ -252,6 +288,52 @@ private fun reasonWords(reason: DirectionRule.Reason): Int = when (reason) {
     DirectionRule.Reason.NO_ROUTE -> R.string.settings_last_look_reason_noRoute
     DirectionRule.Reason.RESTARTED -> R.string.settings_last_look_reason_restarted
     DirectionRule.Reason.RIDE_PROOF -> R.string.settings_last_look_reason_rideProof
+}
+
+private fun demoAutoRideLabel(mode: DemoAutoRide): Int = when (mode) {
+    DemoAutoRide.OFF -> R.string.settings_demo_auto_ride_off
+    DemoAutoRide.BOARDS -> R.string.settings_demo_auto_ride_boards
+    DemoAutoRide.STAYS -> R.string.settings_demo_auto_ride_stays
+    DemoAutoRide.NO_FEED -> R.string.settings_demo_auto_ride_no_feed
+}
+
+private fun demoAutoRideDetail(mode: DemoAutoRide): Int = when (mode) {
+    DemoAutoRide.OFF -> R.string.settings_demo_auto_ride_off_detail
+    DemoAutoRide.BOARDS -> R.string.settings_demo_auto_ride_boards_detail
+    DemoAutoRide.STAYS -> R.string.settings_demo_auto_ride_stays_detail
+    DemoAutoRide.NO_FEED -> R.string.settings_demo_auto_ride_no_feed_detail
+}
+
+/**
+ * A check in words (the iPhone's `lastCheckText`): the outcome, with the whole seconds after the train left (0 when it had
+ * not left) and, when it could not tell, the reason; then when the hold reached the server. Never a place.
+ */
+@Composable
+private fun lastCheckText(check: AutoRideCheck?): String {
+    check ?: return stringResource(R.string.settings_last_check_none)
+    val seconds = (check.secondsAfter ?: 0).toString()
+    val text = when (check.outcome) {
+        AutoRideCheck.Outcome.STARTED -> stringResource(R.string.settings_last_check_started, seconds)
+        AutoRideCheck.Outcome.NOT_ON_BOARD -> stringResource(R.string.settings_last_check_not_on_board, seconds)
+        AutoRideCheck.Outcome.UNSURE -> check.reason?.let { stringResource(R.string.settings_last_check_unsure, seconds, stringResource(checkReasonWords(it))) }
+            ?: stringResource(R.string.settings_last_check_unsure_plain, seconds)
+        AutoRideCheck.Outcome.ANSWERED -> stringResource(R.string.settings_last_check_answered)
+        AutoRideCheck.Outcome.STOPPED -> stringResource(R.string.settings_last_check_stopped)
+        AutoRideCheck.Outcome.NOT_ARMED -> stringResource(R.string.settings_last_check_not_armed)
+        AutoRideCheck.Outcome.WRONG_TRAIN -> stringResource(R.string.settings_last_check_wrong_train, seconds)
+    }
+    val hold = check.holdReachedAt ?: return text
+    val context = LocalContext.current
+    val formatter = TimeFormatter(TimeFormat.DEVICE, deviceUsesTwentyFourHour = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(false))
+    return text + "\n" + stringResource(R.string.settings_last_check_hold, formatter.time(hold))
+}
+
+private fun checkReasonWords(reason: AutoRideCheck.Reason): Int = when (reason) {
+    AutoRideCheck.Reason.SHORT -> R.string.settings_last_check_reason_short
+    AutoRideCheck.Reason.NO_STATION -> R.string.settings_last_check_reason_no_station
+    AutoRideCheck.Reason.WEAK_FIXES -> R.string.settings_last_check_reason_weak_fixes
+    AutoRideCheck.Reason.NO_FEED -> R.string.settings_last_check_reason_no_feed
+    AutoRideCheck.Reason.RIVAL -> R.string.settings_last_check_reason_rival
 }
 
 /** A Testing row's value: the action in the accent, or what it waits for in grey once tapped. */

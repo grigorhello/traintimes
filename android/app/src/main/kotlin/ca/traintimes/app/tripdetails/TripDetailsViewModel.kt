@@ -1,6 +1,7 @@
 package ca.traintimes.app.tripdetails
 
 import ca.traintimes.app.ride.OnBoard
+import ca.traintimes.shared.onboard.RideEndSurface
 import ca.traintimes.shared.models.plusSeconds
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
@@ -371,6 +372,11 @@ class TripDetailsViewModel(
     /** End ride or Done (their Tap played): the ride ends and the sheet closes itself. */
     fun endRide() {
         onBoard?.end()
+    }
+
+    /** Not on it (its Tap played), the first 10 min of a ride that started by itself (TT-316, D177): ended and declined. */
+    fun notOnIt() {
+        onBoard?.notOnIt(RideEndSurface.RIDE)
     }
 
     /** The page shows its share button while the train can be shared. */

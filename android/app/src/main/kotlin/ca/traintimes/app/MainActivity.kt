@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -21,6 +22,8 @@ import ca.traintimes.app.app.ScheduleDependencies
 import ca.traintimes.app.app.Tab
 import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.app.TrainTimesApp
+import ca.traintimes.app.autoride.AutoRideWatch
+import ca.traintimes.app.autoride.LocalAutoRideStrip
 import ca.traintimes.app.design.AndroidHaptics
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.LocalHaptics
@@ -64,6 +67,7 @@ import ca.traintimes.shared.feedback.HttpFeedbackSender
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.livecard.CardKey
+import ca.traintimes.shared.livecard.LiveDeparture
 import ca.traintimes.shared.models.GoNetwork
 import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.ServiceDay
@@ -79,6 +83,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -165,6 +170,10 @@ class MainActivity : ComponentActivity() {
                 look = look,
                 route = { app.route.value },
                 openAppSettings = { openAppSettings(this) },
+                autoRideStore = process.autoRideStore,
+                autoRideStrip = process.autoRideStrip,
+                demoAutoRide = process.onBoard::playAutoRideDemo,
+                lastChecks = combine(process.onBoard.demoAutoRideCheck, process.autoRide.lastCheck) { demo, app -> demo ?: app },
             )
         }
     }
@@ -193,6 +202,7 @@ class MainActivity : ComponentActivity() {
                     LocalRatingPrompt provides ratingAccess,
                     LocalOnBoard provides process.onBoard,
                     LocalDirectionLook provides look,
+                    LocalAutoRideStrip provides process.autoRideStrip,
                 ) {
                     TrainTimesApp(
                         app = app,
@@ -224,8 +234,27 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (savedInstanceState == null) openLink(intent)
-        // The ride saved on device runs on (TT-314); Settings' Demo ride opens over Schedule by itself.
-        lifecycleScope.launch { process.onBoard.restore() }
+        // The ride saved on device runs on (TT-314), then Ride starts by itself picks up its train (TT-316); Settings' Demo
+        // ride opens over Schedule by itself.
+        process.autoRide.follow(process.rideEngine)
+        lifecycleScope.launch {
+            process.onBoard.restore()
+            process.autoRide.restore()
+        }
+        // A ride that started by itself with the app in front opens once, over a Schedule at rest (TT-243, D120).
+        lifecycleScope.launch {
+            process.autoRide.started.drop(1).filterNotNull().collect { started ->
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@collect
+                val active = process.onBoard.active.value?.takeIf { it.ride == started.ride } ?: return@collect
+                if (app.tab.value != Tab.SCHEDULE || schedule.state.value.openedTrip != null) return@collect
+                process.onBoard.willOpenByItself()
+                schedule.openRide(active.key, active.route)
+            }
+        }
+        // An alert switched off or removed stops its train's watch.
+        lifecycleScope.launch {
+            process.alerts.snapshot.drop(1).collect { snapshot -> process.autoRide.alertsChanged { trip, route -> snapshot.isAlerted(trip, route) } }
+        }
         lifecycleScope.launch {
             process.onBoard.openRequest.drop(1).collect {
                 val active = process.onBoard.active.value ?: return@collect
@@ -398,6 +427,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Ride starts by itself (TT-316, D177, the iPhone's `RootView` loop): every 5 s while the app is in front, on any tab,
+     * Schedule's alerted train in its window is offered to the watch, which arms for it when every gate passes.
+     */
+    private var watchesAutoRide: Job? = null
+
+    private fun watchAutoRide() {
+        watchesAutoRide?.cancel()
+        watchesAutoRide = lifecycleScope.launch {
+            while (true) {
+                val watch = process.autoRide
+                if (watch.mayArm) watch.consider(autoRideCandidates())
+                delay(AUTO_RIDE_LOOK_MS)
+            }
+        }
+    }
+
+    private fun autoRideCandidates(): List<AutoRideWatch.Candidate> {
+        val state = schedule.state.value
+        val route = state.route ?: return emptyList()
+        if (!state.isToday || state.freshness == null) return emptyList()
+        val snapshot = process.alerts.snapshot.value
+        val live = LiveDeparture.earliest(state.departures, state.now) { snapshot.isAlerted(it.trip, route) } ?: return emptyList()
+        return listOf(AutoRideWatch.Candidate.of(route, live.departure))
+    }
+
     /** A widget's `traintimes://` link, once. */
     private fun widgetLink(intent: Intent?): String? = intent?.data?.toString()?.takeIf { it.startsWith("${WidgetLink.SCHEME}://") }
 
@@ -469,6 +524,7 @@ class MainActivity : ComponentActivity() {
     // Only while on screen (D154, D95): analytics that say the rider saw something, and every feel.
     override fun onStart() {
         super.onStart()
+        process.activityStarted = true
         haptics.shown(window.decorView)
         Analytics.sceneChanged(onScreen = true)
         // Midnight may have passed while the app was away; then Schedule's arrival, its clock and live status (TT-304).
@@ -477,6 +533,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { schedule.cameToForeground(turned = look.cameBack()) }
         schedule.startLive()
         followCards()
+        watchAutoRide()
         alerts.cameToForeground()
         nudge.cameToForeground()
         rating.opened()
@@ -490,9 +547,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        process.activityStarted = false
         process.widgetFile.update()
         schedule.stopLive()
         followsCards?.cancel()
+        watchesAutoRide?.cancel()
         schedule.wentToBackground()
         look.wentToBackground()
         nudge.wentToBackground()
@@ -508,6 +567,9 @@ class MainActivity : ComponentActivity() {
 /** The ride opens by itself this long after the arrival, and waits at most this long for the splash (D130). */
 private const val RIDE_OPEN_BEAT_MS = 300L
 private const val RIDE_OPEN_WAIT_MS = 3_000L
+
+/** Schedule's alerted train is offered to Ride starts by itself's watch this often while the app is in front. */
+private const val AUTO_RIDE_LOOK_MS = 5_000L
 
 /** My trains holds a train the server keeps: On, saved with notifications off, or waiting for review. */
 private val KEEPS_A_TRAIN = setOf(AlertRuleState.ON, AlertRuleState.NOTIFICATIONS_OFF, AlertRuleState.REVIEW_NEEDED)

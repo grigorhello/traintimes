@@ -26,8 +26,10 @@ data class InstallationRegistration(
 /**
  * What the app tells the server about a departure card (the iPhone's `LiveActivityReport`, TT-178, D110, D118):
  * `handedOff` once the rider answered "On board?" (the server sends nothing more for the train), `removed` once the card
- * went with its alert or the rider swiped it away (nothing follows it until the alert is saved again). Null fields stay
- * out of the JSON.
+ * went with its alert or the rider swiped it away (nothing follows it until the alert is saved again). The automatic
+ * ride's watch (TT-242, D120; TT-316 on Android) sends `holds` (true: hold the question's buzz; false: let it go) and
+ * `asked` (the question was answered silently: the phone stayed, or the app could not tell with the app in front). Null
+ * fields stay out of the JSON.
  */
 @Serializable
 data class ActivityReport(
@@ -38,6 +40,8 @@ data class ActivityReport(
     val token: String? = null,
     val handedOff: Boolean? = null,
     val removed: Boolean? = null,
+    val asked: Boolean? = null,
+    val holds: Boolean? = null,
 )
 
 /** The alert server's rules API (the iPhone's `AlertServer`, TT-140, D38). */

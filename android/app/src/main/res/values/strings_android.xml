@@ -24,6 +24,8 @@
     <!-- Settings › Testing (TT-310): plays the departure card's four moments, a few seconds each. -->
     <string name="android_settings_demo_card">Demo departure card</string>
     <string name="android_settings_demo_card_play">Play</string>
+    <!-- Settings › Testing › Automatic ride (TT-316, D177): the demo train leaving Union at 5:16 PM, watched on the chosen phone. -->
+    <string name="android_settings_demo_auto_ride_play">5:13 PM from Union</string>
     <!-- Settings and feedback (TT-307): the iPhone's words where they name the iPhone, TestFlight or Xcode. -->
     <string name="android_feedback_note">Sent with the app version and phone model. Nothing else.</string>
     <string name="android_settings_testing_caption">Only in debug builds</string>

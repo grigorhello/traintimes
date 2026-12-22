@@ -7,6 +7,8 @@ import ca.traintimes.app.alerts.NotificationPermission
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.app.TestingSettings
+import ca.traintimes.app.autoride.AutoRideStore
+import ca.traintimes.app.autoride.AutoRideStrip
 import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.design.play
@@ -26,10 +28,13 @@ import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.models.Station
 import ca.traintimes.shared.models.SystemClock
+import ca.traintimes.shared.onboard.AutoRideCheck
+import ca.traintimes.shared.onboard.DemoAutoRide
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
 import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,8 +100,16 @@ class SettingsViewModel(
     private val route: () -> Route? = { null },
     /** Opens the app's page in Android's Settings, where location and Precise Location are allowed. */
     private val openAppSettings: () -> Unit = {},
+    /** Ride starts by itself (TT-316, D177): its store, with [direction] for the location it needs; null shows no row. */
+    private val autoRideStore: AutoRideStore? = null,
+    /** Its one-time strip, looked at again when the setting changes. */
+    private val autoRideStrip: AutoRideStrip? = null,
+    /** Settings › Testing › Automatic ride's Play (the demo watch); null shows no rows. */
+    private val demoAutoRide: ((DemoAutoRide) -> Unit)? = null,
+    /** Settings › Testing › Last check: the demo watch's, else the app's. */
+    private val lastChecks: Flow<AutoRideCheck?>? = null,
 ) : ViewModel() {
-    enum class Page { MAIN, TESTING, HAPTICS, LOCK_CARD, NEAREST_STATION }
+    enum class Page { MAIN, TESTING, HAPTICS, LOCK_CARD, NEAREST_STATION, AUTO_RIDE }
 
     /** A location feature's row (the iPhone's `FeatureState`): On, Off, or allowed by the rider but not by Android. */
     enum class FeatureState { ON, OFF, NEEDS_LOCATION }
@@ -137,13 +150,23 @@ class SettingsViewModel(
         val hasLook: Boolean = false,
         /** Settings › Testing › First-turn intro: the next turn by itself brings the sheet; null without the look. */
         val firstTurnIntroQueued: Boolean? = null,
+        /** Ride starts by itself (TT-316); null without the row. */
+        val autoRide: FeatureState? = null,
+        val autoRideLine: NearestLine = NearestLine.STAYS,
+        /** Two Not on it turned it off: its page says so. */
+        val autoRideTurnedOff: Boolean = false,
+        /** Settings › Testing › Automatic ride's mode; null without the rows. */
+        val demoAutoRide: DemoAutoRide? = null,
+        /** Settings › Testing › Last check: how the last watch ended; null before one did. */
+        val lastCheck: AutoRideCheck? = null,
     ) {
         /** The My trains card on the page: notifications off and a switched-on alert they cannot reach (D58). */
         val warnsNotificationsOff: Boolean get() = permission == NotificationPermission.OFF && switchedOn > 0
 
         /** Anything on the Testing page is on: the row turns amber and Reset appears. */
         val isTestingActive: Boolean
-            get() = demoTrains != DemoTrains.OFF || mockLive != MockLive.OFF || mockTimeStart != null || demoPlace != null
+            get() = demoTrains != DemoTrains.OFF || mockLive != MockLive.OFF || mockTimeStart != null || demoPlace != null ||
+                (demoAutoRide != null && demoAutoRide != DemoAutoRide.OFF)
     }
 
     private val _state = MutableStateFlow(read(State()))
@@ -158,6 +181,8 @@ class SettingsViewModel(
                 }
             }
         }
+        // Last check moves on its own (the demo plays in seconds).
+        lastChecks?.let { checks -> viewModelScope.launch { checks.collect { check -> _state.update { it.copy(lastCheck = check) } } } }
     }
 
     fun open(page: Page) = _state.update { it.copy(page = page) }
@@ -166,6 +191,7 @@ class SettingsViewModel(
     fun back() {
         if (_state.value.page == Page.LOCK_CARD) closeLockCard()
         if (_state.value.page == Page.NEAREST_STATION) closeNearestStation()
+        if (_state.value.page == Page.AUTO_RIDE) closeAutoRide()
         _state.update { it.copy(page = if (it.page == Page.HAPTICS) Page.TESTING else Page.MAIN) }
     }
 
@@ -276,6 +302,103 @@ class SettingsViewModel(
         nearestOpenedAt = null
         val seconds = (realClock.now() - opened).inWholeSeconds.toInt()
         Analytics.track(AnalyticsEvent.featureIntroClosed(NEAREST_STATION, seconds, nearestOutcome ?: "back", stepsSeen = 3))
+    }
+
+    // Ride starts by itself (TT-242, TT-243, TT-262, D120, D134; TT-316 on Android, D177): its row opens its page, whose
+    // button turns it on or off with the same rules as Nearest station first's.
+
+    private var autoRideOpenedAt: Instant? = null
+    private var autoRideOutcome: String? = null
+
+    /** A Testing demo mode is set: Ride starts by itself reads on without location (the demo phone has it). */
+    private val demoAutoRideOn: Boolean get() = demoAutoRide != null && testing.demoAutoRide() != DemoAutoRide.OFF
+
+    /** Ride starts by itself reads on: location with Precise Location, or a demo mode, and not turned off. */
+    private fun autoRideReadsOn(): Boolean {
+        val location = direction ?: return false
+        val store = autoRideStore ?: return false
+        val allowed = location.permission == DirectionPermission.ALLOWED && location.isPrecise
+        return (demoAutoRideOn || allowed) && !store.isOff
+    }
+
+    /** The row: the page, counted as `feature_intro_opened` from the row. */
+    fun openAutoRide() {
+        autoRideOpenedAt = realClock.now()
+        autoRideOutcome = null
+        Analytics.track(AnalyticsEvent.featureIntroOpened(AUTO_RIDE, source = "row"))
+        _state.update { read(it).copy(page = Page.AUTO_RIDE) }
+    }
+
+    /**
+     * Turn on or Turn off (the iPhone's `tapAutoRide(_:)`): on clears the "off" and the note of two Not on it, then asks
+     * Android for location as Nearest station first does (never with a demo mode set); off stores the "off" and answers a
+     * due one-time strip. Rail joint on, Tap off, Warning when Android kept it off; `setting_changed` only on a change.
+     */
+    fun tapAutoRide() {
+        val location = direction ?: return
+        val store = autoRideStore ?: return
+        val was = autoRideReadsOn()
+        val on = !was
+        if (on) {
+            store.turnOn()
+            if (!demoAutoRideOn) {
+                when (location.permission) {
+                    DirectionPermission.NOT_ASKED -> {
+                        viewModelScope.launch {
+                            location.requestWhenInUse()
+                            autoRideSettled(was, on)
+                        }
+                        return
+                    }
+                    DirectionPermission.REFUSED -> openAppSettings()
+                    DirectionPermission.ALLOWED -> if (!location.isPrecise) openAppSettings()
+                    DirectionPermission.UNAVAILABLE -> Unit
+                }
+            }
+        } else {
+            store.isOff = true
+            if (store.stripDue) store.stripAnswered = true
+        }
+        autoRideSettled(was, on)
+    }
+
+    private fun autoRideSettled(was: Boolean, on: Boolean) {
+        val isOn = autoRideReadsOn()
+        haptics.play(
+            when {
+                isOn && !was -> HapticMoment.FEATURE_ON
+                on && !isOn -> HapticMoment.FEATURE_REFUSED
+                else -> HapticMoment.FEATURE_OFF
+            },
+        )
+        if (isOn != was) {
+            Analytics.track(AnalyticsEvent.settingChanged("auto_ride", isOn, fromIntro = true))
+            autoRideOutcome = if (isOn) "turned_on" else "turned_off"
+        }
+        autoRideStrip?.refresh()
+        _state.update(::read)
+    }
+
+    /** The page went: `feature_intro_closed`, once per visit. */
+    fun closeAutoRide() {
+        val opened = autoRideOpenedAt ?: return
+        autoRideOpenedAt = null
+        val seconds = (realClock.now() - opened).inWholeSeconds.toInt()
+        Analytics.track(AnalyticsEvent.featureIntroClosed(AUTO_RIDE, seconds, autoRideOutcome ?: "back", stepsSeen = 3))
+    }
+
+    /** Settings › Testing › Automatic ride: what the demo phone does; Off stops a demo watch. */
+    fun setDemoAutoRide(mode: DemoAutoRide) {
+        testing.setDemoAutoRide(mode)
+        if (mode == DemoAutoRide.OFF) demoAutoRide?.invoke(DemoAutoRide.OFF)
+        autoRideStrip?.refresh()
+        _state.update(::read)
+    }
+
+    /** Settings › Testing › Automatic ride's Play: the demo train from 5:14 PM, watched on the chosen phone. */
+    fun playDemoAutoRide() {
+        demoAutoRide?.invoke(testing.demoAutoRide())
+        _state.update(::read)
     }
 
     /** Settings › Testing › Demo place: the phone reads as at one of the route's two stations; null for the real place. */
@@ -394,7 +517,12 @@ class SettingsViewModel(
         testing.setMockLive(MockLive.OFF)
         testing.setMockTime(null)
         testing.setDemoPlace(null)
+        if (testing.demoAutoRide() != DemoAutoRide.OFF) {
+            testing.setDemoAutoRide(DemoAutoRide.OFF)
+            demoAutoRide?.invoke(DemoAutoRide.OFF)
+        }
         look?.settingChanged()
+        autoRideStrip?.refresh()
         _state.update(::read)
     }
 
@@ -416,7 +544,19 @@ class SettingsViewModel(
         lastLook = look?.lastLook,
         hasLook = look != null && testing.enabled,
         firstTurnIntroQueued = look?.takeIf { testing.enabled }?.introQueued,
+        autoRide = autoRideState(),
+        autoRideLine = if (demoAutoRideOn || autoRideState() == FeatureState.ON) NearestLine.STAYS else locationBlock() ?: NearestLine.STAYS,
+        autoRideTurnedOff = autoRideStore?.let { it.isOff && it.turnedOffAt != null } ?: false,
+        demoAutoRide = if (demoAutoRide != null && testing.enabled) testing.demoAutoRide() else null,
     )
+
+    private fun autoRideState(): FeatureState? {
+        val store = autoRideStore ?: return null
+        direction ?: return null
+        if (autoRideReadsOn()) return FeatureState.ON
+        if (!demoAutoRideOn && locationBlock() != null && !store.isOff) return FeatureState.NEEDS_LOCATION
+        return FeatureState.OFF
+    }
 
     /** Android still has to allow something: location refused, or allowed without Precise Location. */
     private fun locationBlock(): NearestLine? {
@@ -443,6 +583,9 @@ class SettingsViewModel(
         const val LOCK_CARD = "lock_card"
         /** Nearest station first's name in `feature_intro_*` (TT-262). */
         const val NEAREST_STATION = DirectionLook.NEAREST_STATION
+
+        /** Ride starts by itself's feature name in `feature_intro_*` (the iPhone's `IntroFeature.autoRide`). */
+        const val AUTO_RIDE = "auto_ride"
         const val PRIVACY_URL = "https://traintimes.ca/privacy"
         const val DATA_URL = "https://traintimes.ca/data"
         /** The app's Play listing: the Play Store app, else the web page. */

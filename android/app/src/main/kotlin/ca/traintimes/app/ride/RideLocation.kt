@@ -73,11 +73,22 @@ class AndroidRideLocation(private val context: Context, private val preferences:
         }
     }
 
+    override fun startUpdates(onFix: (LocationFix) -> Unit) = start(onFix, watching = false)
+
+    /**
+     * The automatic ride's watch's handle on the same reader (TT-316, D177): its updates keep going in the background like
+     * a ride's, the service's notification saying Ride starts by itself watches; a ride that starts takes them over.
+     */
+    val forWatch: LocationProviding = object : LocationProviding by this@AndroidRideLocation {
+        override fun startUpdates(onFix: (LocationFix) -> Unit) = start(onFix, watching = true)
+    }
+
     @SuppressLint("MissingPermission")
-    override fun startUpdates(onFix: (LocationFix) -> Unit) {
+    private fun start(onFix: (LocationFix) -> Unit, watching: Boolean) {
         val manager = manager ?: return
         listener?.let(manager::removeUpdates)
         if (!isAuthorized) return
+        RideLocationService.watching = watching
         RideLocationService.start(context)
         val provider = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && manager.hasProvider(LocationManager.FUSED_PROVIDER)) {
             LocationManager.FUSED_PROVIDER
@@ -121,13 +132,16 @@ class RideLocationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = RideNotifications.latest ?: RideNotifications.placeholder(this)
+        val notification = if (watching) RideNotifications.watching(this) else RideNotifications.latest ?: RideNotifications.placeholder(this)
         runCatching { startForeground(RideNotifications.RIDE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) }
             .onFailure { stopSelf() }
         return START_NOT_STICKY
     }
 
     companion object {
+        /** The automatic ride's watch has the updates, not a ride (TT-316): its own notification. */
+        @Volatile var watching = false
+
         fun start(context: Context) {
             try {
                 context.startForegroundService(Intent(context, RideLocationService::class.java))

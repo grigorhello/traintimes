@@ -289,17 +289,23 @@ class AlertRules(
      * phone. A failure is let go: the card keeps away pushes for a train it closed by itself.
      */
     fun report(activity: ActivityReport) {
-        scope.launch {
-            ignoringFailure {
-                try {
-                    server.reportActivity(activity, installation)
-                } catch (_: AlertServerException.UnknownInstallation) {
-                    registered = null
-                    registerIfNeeded()
-                    server.reportActivity(activity, installation)
-                }
+        scope.launch { reportNow(activity) }
+    }
+
+    /** [report], awaited: true once the server has it (the automatic ride's hold and its outcome, TT-316, D177). */
+    suspend fun reportNow(activity: ActivityReport): Boolean {
+        var sent = false
+        ignoringFailure {
+            try {
+                server.reportActivity(activity, installation)
+            } catch (_: AlertServerException.UnknownInstallation) {
+                registered = null
+                registerIfNeeded()
+                server.reportActivity(activity, installation)
             }
+            sent = true
         }
+        return sent
     }
 
     /** Undo after a removal: the rule back in its place, then saved. */

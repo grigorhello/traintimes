@@ -81,7 +81,8 @@ interface AutoRideHolding {
 
 /**
  * Rides start by themselves (the iPhone's `AutoRideWatch`, TT-242, TT-243, D120; TT-316 on Android, D177): for an alerted
- * train, from an app open in the 30 min before it leaves until it decides, the watch reads the phone's location and GO's
+ * train, from an app open in the 30 min before it leaves (or, with the app closed, a wake near its station or its card's
+ * arrival, [AutoRideWake], TT-318) until it decides, the watch reads the phone's location and GO's
  * train positions, asks the alert server to hold the question's buzz, and starts the ride by itself when [AutoRideRule]
  * finds the phone left the station with the train. It never asks for anything, keeps no place and no fix on device, and
  * watches one train at a time. One per app (`TrainTimesApplication`); the Testing demo has its own, owned by `OnBoard`.
@@ -186,10 +187,10 @@ class AutoRideWatch(
                 val plan = if (blocked) null else this.ride?.plan(ride)
                 if (watched != null || isRiding) return
                 if (plan?.track == null) {
-                    notArmed(ride)
+                    notArmed(ride, AutoRideCheck.Armed.OPEN)
                     continue
                 }
-                arm(candidate, plan, now)
+                arm(candidate, plan, now, AutoRideCheck.Armed.OPEN)
                 return
             }
         } finally {
@@ -201,10 +202,39 @@ class AutoRideWatch(
     fun isInWindow(candidate: Candidate, now: Instant): Boolean =
         now >= candidate.departure.plusSeconds(-ARM_LEAD_SECONDS) && now <= candidate.departure.plusSeconds(ARM_TAIL_SECONDS)
 
+    /**
+     * [AutoRideWake], with the app closed (TT-243, D120; TT-318 on Android): an alerted train in its window, from a wake
+     * near its station or its card arriving. The same gates as [consider]; one that blocks counts once as `not_armed`.
+     * Armed this way, Y1's covered form counts at any station (TT-242's rule for a late arm). True when it armed.
+     */
+    fun armClosed(candidate: Candidate, plan: RidePlan, armed: AutoRideCheck.Armed): Boolean {
+        val ride = candidate.ride
+        val now = clock.now()
+        if (watched != null || isConsidering || !isInWindow(candidate, now) || store.wasWatched(ride) ||
+            isDeclined(ride.tripKey) || isRiding
+        ) {
+            return false
+        }
+        val blocked = candidate.arrival.secondsSince(candidate.departure) < SHORTEST_RIDE_SECONDS || isTesting() ||
+            store.isOff || !location.isAuthorized || !location.isPrecise || plan.track == null
+        if (blocked) {
+            notArmed(ride, armed)
+            return false
+        }
+        arm(candidate, plan, now, armed, late = true)
+        return watched != null
+    }
+
+    /** A wake with the app closed came after an alerted train's window, with no watch for it: `not_armed`, once. */
+    fun missed(ride: Ride, armed: AutoRideCheck.Armed) {
+        if (watched?.ride == ride || store.wasWatched(ride)) return
+        notArmed(ride, armed)
+    }
+
     /** The Testing demo: its train, with no gate. */
     fun watchDemo(candidate: Candidate, plan: RidePlan) {
         if (watched != null) return
-        arm(candidate, plan, clock.now())
+        arm(candidate, plan, clock.now(), AutoRideCheck.Armed.OPEN)
     }
 
     private val isRiding: Boolean
@@ -214,15 +244,15 @@ class AutoRideWatch(
             return state.phase != RidePhase.ENDED
         }
 
-    private fun notArmed(ride: Ride) {
+    private fun notArmed(ride: Ride, armed: AutoRideCheck.Armed) {
         if (!store.check(ride, AutoRideCheck.Outcome.NOT_ARMED)) return
-        val check = AutoRideCheck(AutoRideCheck.Outcome.NOT_ARMED, armed = AutoRideCheck.Armed.OPEN)
+        val check = AutoRideCheck(AutoRideCheck.Outcome.NOT_ARMED, armed = armed)
         _lastCheck.value = check
         Analytics.track(AnalyticsEvent.autoRideChecked(check, isDemo))
     }
 
-    private fun arm(candidate: Candidate, plan: RidePlan, now: Instant) {
-        begin(AutoRideWatched.of(candidate.route, candidate.trip, candidate.departure, candidate.arrival, now), plan)
+    private fun arm(candidate: Candidate, plan: RidePlan, now: Instant, armed: AutoRideCheck.Armed, late: Boolean = false) {
+        begin(AutoRideWatched.of(candidate.route, candidate.trip, candidate.departure, candidate.arrival, now, armed, late), plan)
     }
 
     private fun begin(saved: AutoRideWatched, plan: RidePlan) {
@@ -328,8 +358,11 @@ class AutoRideWatch(
         isLooking = true
         try {
             val generation = generation
-            // Stopped: a gate that went while it watched, Ride starts by itself turned off among them.
-            if (isTesting() || (!isDemo && (!location.isAuthorized || !location.isPrecise || store.isOff))) {
+            // Stopped: a gate that went while it watched, Ride starts by itself turned off among them, and for a watch
+            // armed with the app closed, "Also when the app is closed" turned off.
+            if (isTesting() || (!isDemo && (!location.isAuthorized || !location.isPrecise || store.isOff)) ||
+                (!isDemo && saved.armed?.isClosed == true && !store.closed)
+            ) {
                 finish(AutoRideCheck.Outcome.STOPPED)
                 return
             }
@@ -402,7 +435,8 @@ class AutoRideWatch(
                 if (saved.unsure != null || waitsForWrongTrain(saved.ride, now)) return
                 val seconds = saved.leftAt?.let { maxOf(0, now.secondsSince(it).toInt()) }
                 // Last check shows it at once; the watch goes on for a later start until the question ends.
-                _lastCheck.value = AutoRideCheck(AutoRideCheck.Outcome.UNSURE, verdict.reason, seconds, saved.holdReachedAt, AutoRideCheck.Armed.OPEN)
+                val armed = saved.armed ?: AutoRideCheck.Armed.OPEN
+                _lastCheck.value = AutoRideCheck(AutoRideCheck.Outcome.UNSURE, verdict.reason, seconds, saved.holdReachedAt, armed)
                 // In front the card asks silently; in the background the server buzzes.
                 watched = saved.copy(
                     unsure = verdict.reason,
@@ -582,7 +616,7 @@ class AutoRideWatch(
             reason = if (outcome == AutoRideCheck.Outcome.UNSURE) reason else null,
             secondsAfter = seconds,
             holdReachedAt = saved.holdReachedAt,
-            armed = AutoRideCheck.Armed.OPEN,
+            armed = saved.armed ?: AutoRideCheck.Armed.OPEN,
         )
         _lastCheck.value = check
         if (store.check(saved.ride, outcome) || isDemo) Analytics.track(AnalyticsEvent.autoRideChecked(check, isDemo))

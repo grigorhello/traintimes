@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
                 demoAutoRide = process.onBoard::playAutoRideDemo,
                 lastChecks = combine(process.onBoard.demoAutoRideCheck, process.autoRide.lastCheck) { demo, app -> demo ?: app },
                 lastWrongChecks = process.wrongTrainCheck.lastCheck,
+                autoRideWake = process.autoRideWake,
             )
         }
     }
@@ -190,6 +191,7 @@ class MainActivity : ComponentActivity() {
         if (Analytics.tracker == null) PostHogAnalytics.start(this)?.let(Analytics::start)
         process.permissions.attach(this)
         process.rideLocation.attach(this)
+        process.wakes.attach(this)
         process.onBoard.haptics = haptics
         process.wrongTrain.haptics = haptics
         // Who chose each route, and the turns, go through the look (TT-315); its feels are the activity's.
@@ -241,15 +243,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (savedInstanceState == null) openLink(intent)
-        // The ride saved on device runs on (TT-314), then Ride starts by itself picks up its train (TT-316); Settings' Demo
-        // ride opens over Schedule by itself.
-        process.autoRide.follow(process.rideEngine)
-        // The wrong train check follows the app's rides from launch (TT-317).
-        process.wrongTrainCheck
-        lifecycleScope.launch {
-            process.onBoard.restore()
-            process.autoRide.restore()
-        }
+        // The ride saved on device runs on (TT-314), then Ride starts by itself picks up its train (TT-316), and the wrong
+        // train check follows the app's rides (TT-317): once per process, so a wake with the app closed may have done it
+        // already (TT-318).
+        process.prepareRides()
         // "Trains from …" (TT-317, D127): Schedule turns to the way back from the wrong train's next stop.
         lifecycleScope.launch {
             process.wrongTrain.routeRequest.filterNotNull().collect { request ->
@@ -290,6 +287,8 @@ class MainActivity : ComponentActivity() {
                 // A departure card ends with its alert (TT-240, D118).
                 process.cards.alertsChanged()
                 firstTrain.alertsChanged()
+                // With the app closed, the stations of the alerted trains are watched (TT-318).
+                process.autoRideWake?.refresh()
             }
         }
         // The first train in My trains, kept by the server, answers the first train strip for good (TT-288, D159); an
@@ -610,6 +609,10 @@ class MainActivity : ComponentActivity() {
         if (!isRideLink(intent)) openRideOnArrival()
         // A widget placed or edited meanwhile gets its routes, and `widgets_placed` its counts (TT-309).
         process.widgetFile.update()
+        // Location may have changed in Android's Settings meanwhile: Settings reads it again, and with the app closed the
+        // wakes follow it (TT-318).
+        settings.appeared()
+        process.autoRideWake?.let { wake -> lifecycleScope.launch { wake.refresh() } }
         WidgetsPlacedCount(preferences).report(PlacedWidgets.all(this, WidgetConfigs(preferences)))
     }
 

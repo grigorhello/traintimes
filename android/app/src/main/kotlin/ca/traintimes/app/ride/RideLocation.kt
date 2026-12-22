@@ -2,6 +2,7 @@ package ca.traintimes.app.ride
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -110,6 +111,21 @@ class AndroidRideLocation(private val context: Context, private val preferences:
         RideLocationService.stop(context)
     }
 
+    /**
+     * A wake with the app closed is looked at (TT-318, D179): the service starts at once with Ride starts by itself's
+     * notification, while Android still lets the app start it after the wake, and keeps the app up; no updates yet.
+     */
+    fun hold() {
+        if (RideLocationService.running || !isAuthorized) return
+        RideLocationService.watching = true
+        RideLocationService.start(context)
+    }
+
+    /** The wake was looked at: the service stops unless a watch or a ride has the updates by now. */
+    fun release() {
+        if (listener == null) RideLocationService.stop(context)
+    }
+
     companion object {
         const val ASKED_KEY = "onboard.locationAsked"
         private const val INTERVAL_MS = 1_000L
@@ -134,15 +150,36 @@ class RideLocationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = if (watching) RideNotifications.watching(this) else RideNotifications.latest ?: RideNotifications.placeholder(this)
         runCatching { startForeground(RideNotifications.RIDE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) }
+            .onSuccess { running = true }
             .onFailure { stopSelf() }
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        super.onDestroy()
     }
 
     companion object {
         /** The automatic ride's watch has the updates, not a ride (TT-316): its own notification. */
         @Volatile var watching = false
 
+        /** The service is in the foreground (TT-318): a start from the background then only changes its notification. */
+        @Volatile var running = false
+
         fun start(context: Context) {
+            if (running) {
+                // Android refuses a second start from the background; the service runs on, its notification changed in
+                // place (a ride's own card replaces it as the ride shows).
+                if (watching) {
+                    try {
+                        context.getSystemService(NotificationManager::class.java)?.notify(RideNotifications.RIDE_ID, RideNotifications.watching(context))
+                    } catch (_: SecurityException) {
+                        // Notifications not allowed: the service runs on all the same.
+                    }
+                }
+                return
+            }
             try {
                 context.startForegroundService(Intent(context, RideLocationService::class.java))
             } catch (_: RuntimeException) {
@@ -151,6 +188,7 @@ class RideLocationService : Service() {
         }
 
         fun stop(context: Context) {
+            running = false
             context.stopService(Intent(context, RideLocationService::class.java))
         }
     }

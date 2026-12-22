@@ -35,8 +35,10 @@ data class AutoRideWatched(
     @Serializable(with = IsoInstantSerializer::class) val arrival: Instant,
     @Serializable(with = IsoInstantSerializer::class) val leftAt: Instant? = null,
     @Serializable(with = IsoInstantSerializer::class) val armedAt: Instant,
-    /** Armed at or after L: the covered form counts at any station. */
+    /** Armed at or after L, or with the app closed: the covered form counts at any station. */
     val armedLate: Boolean,
+    /** How it armed (TT-318): from an open app, or with the app closed on a wake near the station or the card's arrival. */
+    val armed: AutoRideCheck.Armed? = null,
     @Serializable(with = IsoInstantSerializer::class) val lastLook: Instant? = null,
     /** When the server confirmed `holds: true`. */
     @Serializable(with = IsoInstantSerializer::class) val holdReachedAt: Instant? = null,
@@ -84,7 +86,16 @@ data class AutoRideWatched(
         const val HOLD_TAIL_SECONDS = 7 * 60.0
         const val HOLD_MARGIN_SECONDS = 90.0
 
-        fun of(route: Route, trip: Trip, departure: Instant, arrival: Instant, armedAt: Instant): AutoRideWatched = AutoRideWatched(
+        /** [late]: armed with the app closed, so Y1's covered form counts at any station (the iPhone's `arm(…late:)`). */
+        fun of(
+            route: Route,
+            trip: Trip,
+            departure: Instant,
+            arrival: Instant,
+            armedAt: Instant,
+            armed: AutoRideCheck.Armed = AutoRideCheck.Armed.OPEN,
+            late: Boolean = false,
+        ): AutoRideWatched = AutoRideWatched(
             ride = Ride(trip.key, route.from.id, route.to.id),
             fromId = route.from.id,
             fromName = route.from.name,
@@ -97,7 +108,8 @@ data class AutoRideWatched(
             departure = departure,
             arrival = arrival,
             armedAt = armedAt,
-            armedLate = armedAt >= departure,
+            armedLate = late || armedAt >= departure,
+            armed = armed,
         )
 
         fun decoded(text: String?): AutoRideWatched? = text?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }

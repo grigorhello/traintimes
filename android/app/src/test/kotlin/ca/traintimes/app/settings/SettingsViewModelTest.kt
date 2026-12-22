@@ -3,8 +3,12 @@ package ca.traintimes.app.settings
 import ca.traintimes.app.alerts.NotificationPermission
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.app.TestingSettings
+import ca.traintimes.app.autoride.AutoRideDepartureReading
 import ca.traintimes.app.autoride.AutoRideStore
 import ca.traintimes.app.autoride.AutoRideStrip
+import ca.traintimes.app.autoride.AutoRideWake
+import ca.traintimes.app.autoride.AutoRideWatch
+import ca.traintimes.app.autoride.FakeWakes
 import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.direction.DirectionPermission
 import ca.traintimes.app.direction.DirectionStore
@@ -20,7 +24,12 @@ import ca.traintimes.app.support.RecordingAnalytics
 import ca.traintimes.app.support.ScheduleFixtures
 import ca.traintimes.app.wrongtrain.WrongTrainCheckResult
 import ca.traintimes.shared.alerts.AlertRule
+import ca.traintimes.shared.models.ServiceDay
+import ca.traintimes.shared.onboard.AutoRideDemo
 import ca.traintimes.shared.onboard.DemoAutoRide
+import ca.traintimes.shared.onboard.DemoAutoRideLocation
+import ca.traintimes.shared.onboard.DemoDeparture
+import ca.traintimes.shared.onboard.DemoTrainPositions
 import ca.traintimes.shared.onboard.WrongTrainSource
 import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
@@ -170,14 +179,112 @@ class SettingsViewModelTest {
         location: FakeDirectionLocation,
         store: AutoRideStore,
         demo: MutableList<DemoAutoRide> = mutableListOf(),
+        wake: AutoRideWake? = null,
+        openAppSettings: () -> Unit = {},
     ): SettingsViewModel {
         val rules = AlertFixtures.rules(scope)
         val nudge = FeedbackNudge(preferences, clock, playsByItself = false)
         return SettingsViewModel(
             rules, TestingSettings(preferences, true), nudge, haptics, clock, "1.0", "1", realClock = clock,
-            direction = location, autoRideStore = store, autoRideStrip = AutoRideStrip(store) { !store.isOff },
-            demoAutoRide = { demo += it },
+            direction = location, openAppSettings = openAppSettings, autoRideStore = store,
+            autoRideStrip = AutoRideStrip(store) { !store.isOff }, demoAutoRide = { demo += it }, autoRideWake = wake,
         )
+    }
+
+    /** "Also when the app is closed" over [wakes] (TT-318): a watch with no train, since the switch is all Settings reads. */
+    private fun closedWake(wakes: FakeWakes, store: AutoRideStore): AutoRideWake {
+        val day = ServiceDay.calendarDayContaining(clock.now())
+        val session = DemoDeparture.Session(day, clock)
+        val plan = AutoRideDemo.plan(day)
+        val watch = AutoRideWatch(
+            ride = null,
+            location = DemoAutoRideLocation(session, DemoAutoRide.BOARDS, scope = null, intervalMs = null),
+            departures = AutoRideDepartureReading { _, _, _ -> null },
+            positions = DemoTrainPositions(plan, clock),
+            clock = clock,
+            store = store,
+            scope = scope,
+            lookIntervalMs = null,
+        )
+        return AutoRideWake(wakes, watch, store, clock, trains = { emptyList() })
+    }
+
+    @Test
+    fun theAppClosedSwitchExplainsBeforeAndroidAsksAndCountsEachChange() {
+        val store = AutoRideStore(MemoryPreferences())
+        val wakes = FakeWakes(background = false).apply { grantsOnAsk = true }
+        val model = autoRide(FakeDirectionLocation(), store, wake = closedWake(wakes, store))
+        model.openAutoRide()
+        assertEquals(false, model.state.value.autoRideClosed)
+        model.tapAutoRideClosed(true)
+        // Google Play's rule: the app's own explanation first, Android asked only from its Continue.
+        assertTrue(model.state.value.closedExplains)
+        assertEquals(0, wakes.backgroundAsks)
+        assertEquals(false, model.state.value.autoRideClosed)
+        model.continueAutoRideClosed()
+        assertFalse(model.state.value.closedExplains)
+        assertEquals(1, wakes.backgroundAsks)
+        assertEquals(true, model.state.value.autoRideClosed)
+        // Its alarm is set: the wakes follow the alerted trains from now on.
+        assertTrue(wakes.alarm != null)
+        model.tapAutoRideClosed(false)
+        assertEquals(false, model.state.value.autoRideClosed)
+        assertFalse(store.closed)
+        assertNull(wakes.alarm)
+        assertEquals(
+            listOf("on", "off"),
+            analytics.events.filter { it.name == "setting_changed" && it.properties["setting"] == "auto_ride_closed" }
+                .map { it.properties["value"] },
+        )
+        assertTrue(analytics.events.filter { it.properties["setting"] == "auto_ride_closed" }.all { it.properties["from"] == "intro" })
+    }
+
+    @Test
+    fun notNowLeavesTheAppClosedSwitchOffWithNothingAsked() {
+        val store = AutoRideStore(MemoryPreferences())
+        val wakes = FakeWakes(background = false)
+        val model = autoRide(FakeDirectionLocation(), store, wake = closedWake(wakes, store))
+        model.tapAutoRideClosed(true)
+        assertTrue(model.state.value.closedExplains)
+        model.dismissAutoRideClosed()
+        assertFalse(model.state.value.closedExplains)
+        assertFalse(store.closed)
+        assertEquals(0, wakes.backgroundAsks)
+        assertEquals(false, model.state.value.autoRideClosed)
+        assertTrue(analytics.events.none { it.properties["setting"] == "auto_ride_closed" })
+    }
+
+    @Test
+    fun whereAndroidNoLongerAsksContinueOpensItsSettings() {
+        val store = AutoRideStore(MemoryPreferences())
+        val wakes = FakeWakes(background = false).apply { canAskBackground = false }
+        var opened = 0
+        val model = autoRide(FakeDirectionLocation(), store, wake = closedWake(wakes, store), openAppSettings = { opened += 1 })
+        model.tapAutoRideClosed(true)
+        model.continueAutoRideClosed()
+        assertEquals(1, opened)
+        assertEquals(0, wakes.backgroundAsks)
+        // Allowed there, it reads on when the rider comes back.
+        wakes.background = true
+        model.appeared()
+        assertEquals(true, model.state.value.autoRideClosed)
+    }
+
+    @Test
+    fun withLocationAllTheTimeTheSwitchTurnsOnAtOnceAndHidesWhileRideStartsByItselfIsOff() {
+        val store = AutoRideStore(MemoryPreferences())
+        val wakes = FakeWakes(background = true)
+        val model = autoRide(FakeDirectionLocation(), store, wake = closedWake(wakes, store))
+        model.tapAutoRideClosed(true)
+        assertFalse(model.state.value.closedExplains)
+        assertEquals(true, model.state.value.autoRideClosed)
+        model.tapAutoRide()
+        assertTrue(store.isOff)
+        assertNull(model.state.value.autoRideClosed)
+        // Ride starts by itself off takes the wakes away too.
+        assertNull(wakes.alarm)
+        val none = autoRide(FakeDirectionLocation(), AutoRideStore(MemoryPreferences()))
+        assertNull(none.state.value.autoRideClosed)
     }
 
     @Test

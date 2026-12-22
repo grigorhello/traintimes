@@ -11,6 +11,7 @@ import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.HapticPlaying
 import ca.traintimes.app.design.play
 import ca.traintimes.app.feedback.FeedbackNudge
+import ca.traintimes.app.livecard.LockCardSwitch
 import ca.traintimes.shared.models.AppClock
 import ca.traintimes.shared.models.GoTime
 import ca.traintimes.shared.models.ServiceDay
@@ -49,8 +50,8 @@ enum class MockTimePreset(val hour: Int, val minute: Int, val tag: String) {
 /**
  * The Settings tab (the iPhone's `SettingsViewModel`, TT-105, D48, redesigned by TT-262, D134), as far as Android has
  * come (TT-307): Notifications, Send feedback, the foot's links, and Settings › Testing (Demo trains, Live data, Mock
- * time, the Haptics page and the Feedback animation) in debug builds only. None of the four features' rows yet: each
- * comes with its ticket.
+ * time, the Haptics page and the Feedback animation) in debug builds only. Of the four features' rows only the Lock
+ * Screen card's so far (TT-310, D172: [lockCard], with its page); each other comes with its ticket.
  */
 class SettingsViewModel(
     private val rules: AlertRules,
@@ -65,8 +66,12 @@ class SettingsViewModel(
     val build: String,
     /** The real clock, for when Mock time was set. */
     private val realClock: AppClock = SystemClock,
+    /** The Lock Screen card's switch (TT-310); null shows no row. */
+    private val lockCard: LockCardSwitch? = null,
+    /** Settings › Testing's demo departure card (TT-310); null shows no row. */
+    private val demoCard: (suspend () -> Unit)? = null,
 ) : ViewModel() {
-    enum class Page { MAIN, TESTING, HAPTICS }
+    enum class Page { MAIN, TESTING, HAPTICS, LOCK_CARD }
 
     data class State(
         val page: Page = Page.MAIN,
@@ -80,6 +85,9 @@ class SettingsViewModel(
         val mockTimeStart: Instant? = null,
         /** The Feedback animation plays on the next still Schedule. */
         val nudgeQueued: Boolean = false,
+        /** The Lock Screen card is on (D136); null where the app has no card. */
+        val lockCardOn: Boolean? = null,
+        val hasDemoCard: Boolean = false,
     ) {
         /** The My trains card on the page: notifications off and a switched-on alert they cannot reach (D58). */
         val warnsNotificationsOff: Boolean get() = permission == NotificationPermission.OFF && switchedOn > 0
@@ -104,8 +112,53 @@ class SettingsViewModel(
 
     fun open(page: Page) = _state.update { it.copy(page = page) }
 
-    /** The back button or Android's back: Haptics to Testing, Testing to the main page. */
-    fun back() = _state.update { it.copy(page = if (it.page == Page.HAPTICS) Page.TESTING else Page.MAIN) }
+    /** The back button or Android's back: Haptics to Testing, Testing and the Lock Screen card's page to the main page. */
+    fun back() {
+        if (_state.value.page == Page.LOCK_CARD) closeLockCard()
+        _state.update { it.copy(page = if (it.page == Page.HAPTICS) Page.TESTING else Page.MAIN) }
+    }
+
+    // The Lock Screen card (TT-264, D136; TT-310 on Android): its row opens its page, whose button turns it on or off.
+
+    private var lockCardOpenedAt: Instant? = null
+    private var lockCardOutcome: String? = null
+
+    /** The row: the page, counted as `feature_intro_opened` from the row. */
+    fun openLockCard() {
+        lockCardOpenedAt = realClock.now()
+        lockCardOutcome = null
+        Analytics.track(AnalyticsEvent.featureIntroOpened(LOCK_CARD, source = "row"))
+        open(Page.LOCK_CARD)
+    }
+
+    /**
+     * Turn on or Turn off: Rail joint on, Tap off (D134); off takes every card away at once, and the server hears it with
+     * the registration (`liveActivities`).
+     */
+    fun tapLockCard() {
+        val lockCard = lockCard ?: return
+        val on = lockCard.isOff
+        lockCard.setOff(!on)
+        rules.lockCardChanged()
+        haptics.play(if (on) HapticMoment.FEATURE_ON else HapticMoment.FEATURE_OFF)
+        Analytics.track(AnalyticsEvent.settingChanged("live_activity", on, fromIntro = true))
+        lockCardOutcome = if (on) "turned_on" else "turned_off"
+        _state.update(::read)
+    }
+
+    /** The page went: `feature_intro_closed`, once per visit. */
+    fun closeLockCard() {
+        val opened = lockCardOpenedAt ?: return
+        lockCardOpenedAt = null
+        val seconds = (realClock.now() - opened).inWholeSeconds.toInt()
+        Analytics.track(AnalyticsEvent.featureIntroClosed(LOCK_CARD, seconds, lockCardOutcome ?: "back"))
+    }
+
+    /** Settings › Testing › Demo departure card: its four moments, a few seconds each. */
+    fun playDemoCard() {
+        val demoCard = demoCard ?: return
+        viewModelScope.launch { demoCard() }
+    }
 
     /** The tab came on screen again: the permission may have changed in Android's Settings. */
     fun appeared() {
@@ -189,9 +242,13 @@ class SettingsViewModel(
         mockLive = testing.mockLive(),
         mockTimeStart = testing.mockTime()?.start,
         nudgeQueued = nudge.isForced,
+        lockCardOn = lockCard?.let { !it.isOff },
+        hasDemoCard = demoCard != null && testing.enabled,
     )
 
     companion object {
+        /** The Lock Screen card's name in `feature_intro_*` (TT-264). */
+        const val LOCK_CARD = "lock_card"
         const val PRIVACY_URL = "https://traintimes.ca/privacy"
         const val DATA_URL = "https://traintimes.ca/data"
         /** The app's Play listing: the Play Store app, else the web page. */

@@ -72,6 +72,7 @@ import ca.traintimes.app.design.HapticMoment
 import ca.traintimes.app.design.LightColors
 import ca.traintimes.app.design.LocalHaptics
 import ca.traintimes.app.design.LocalTTDark
+import ca.traintimes.app.design.PrimaryButton
 import ca.traintimes.app.design.TTButton
 import ca.traintimes.app.design.TTColor
 import ca.traintimes.app.design.TTFont
@@ -119,6 +120,7 @@ fun SettingsScreen(model: SettingsViewModel, modifier: Modifier = Modifier) {
             SettingsViewModel.Page.MAIN -> SettingsMainPage(state, model)
             SettingsViewModel.Page.TESTING -> SettingsTestingPage(state, model)
             SettingsViewModel.Page.HAPTICS -> SettingsHapticsPage(onBack = model::back)
+            SettingsViewModel.Page.LOCK_CARD -> SettingsLockCardPage(state, model)
         }
     }
 }
@@ -156,6 +158,16 @@ fun SettingsMainPage(state: SettingsViewModel.State, model: SettingsViewModel) {
                 buttonTag = "settings.turnOnInSettings",
                 modifier = Modifier.padding(bottom = 18.dp),
             )
+        }
+        state.lockCardOn?.let { on ->
+            // The features' rows (TT-262, D134): the Lock Screen card's so far (TT-310).
+            SettingsCard {
+                SettingsRow(stringResource(R.string.settings_lock_card), "settings.feature.lock_card", onClick = model::openLockCard) {
+                    SettingsValue(stringResource(if (on) R.string.settings_state_on else R.string.settings_state_off))
+                    RowGlyph(RowGlyphKind.CHEVRON)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
         }
         SettingsCard {
             SettingsRow(
@@ -197,6 +209,56 @@ fun SettingsMainPage(state: SettingsViewModel.State, model: SettingsViewModel) {
             Spacer(Modifier.height(TTSpace.s5))
             TestingRow(state, onClick = { model.open(SettingsViewModel.Page.TESTING) })
         }
+    }
+}
+
+/**
+ * The Lock Screen card's page (the iPhone's feature page, TT-264, D136, without the animated stage, which waits for
+ * Settings' film, D172): the name with its On or Off badge, what the card does before departure, Turn on or Turn off,
+ * and the quiet line. The ride's two steps join with the ride card (TT-314).
+ */
+@Composable
+fun SettingsLockCardPage(state: SettingsViewModel.State, model: SettingsViewModel) {
+    val on = state.lockCardOn ?: return
+    SettingsPage(title = "", onBack = model::back) {
+        Row(Modifier.fillMaxWidth().testTag("intro.lock_card"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.settings_lock_card), style = TTFont.introTitle, color = TTColor.ink, maxLines = 1, modifier = Modifier.semantics { heading() })
+            Text(
+                stringResource(if (on) R.string.settings_state_on else R.string.settings_state_off),
+                style = TTFont.introBadge,
+                color = if (on) TTColor.accent else TTColor.inkSecondary,
+                modifier = Modifier
+                    .background(if (on) TTColor.accentSoft else TTColor.surfaceRaised, CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .testTag("intro.badge"),
+            )
+        }
+        Spacer(Modifier.height(TTSpace.s6))
+        Column(Modifier.testTag("intro.caption.1"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.intro_lock_1_title), style = TTFont.introHeadline, color = TTColor.ink)
+            Text(stringResource(R.string.intro_lock_1_detail), style = TTFont.introDetail, color = TTColor.inkSecondary)
+        }
+        Spacer(Modifier.height(TTSpace.s6))
+        val label = stringResource(if (on) R.string.intro_turn_off else R.string.intro_turn_on)
+        if (on) {
+            TTButton(feel = null, onClick = model::tapLockCard, modifier = Modifier.fillMaxWidth().testTag("intro.button")) { pressed ->
+                Box(
+                    Modifier.background(if (pressed) TTColor.hairline else TTColor.surfaceRaised, CircleShape).heightIn(min = TTSize.targetMin + TTSpace.s1),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = TTFont.headline, color = TTColor.ink)
+                }
+            }
+        } else {
+            PrimaryButton(label, feel = null, onClick = model::tapLockCard, modifier = Modifier.fillMaxWidth().testTag("intro.button"))
+        }
+        Text(
+            stringResource(R.string.intro_lock_notifications),
+            style = TTFont.footnote,
+            color = TTColor.inkSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = TTSpace.s3).testTag("intro.line"),
+        )
     }
 }
 

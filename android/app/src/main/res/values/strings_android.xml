@@ -4,9 +4,22 @@
 <resources>
     <!-- The iPhone's "Turn on in iOS Settings": Android opens the app's own notification settings (D164 (h), TT-306). -->
     <string name="android_notifications_turn_on">Turn on in Settings</string>
-    <!-- The notification channel for alerts (D164 (i), TT-306); the other three come with their tickets. -->
+    <!-- The notification channels (D164 (i)): alerts (TT-306), the departure card and its time to board (TT-310); Your stop is next comes with the ride (TT-314). -->
     <string name="android_channel_train_changes">Train changes</string>
     <string name="android_channel_train_changes_description">When a train in My trains is late, cancelled or changes</string>
+    <string name="android_channel_live_card">Live card</string>
+    <string name="android_channel_live_card_description">The countdown to a train in My trains, from 30 minutes before</string>
+    <string name="android_channel_time_to_board">Time to board</string>
+    <string name="android_channel_time_to_board_description">When a train in My trains starts boarding</string>
+    <!-- The departure card's words where Android spells out what the iPhone draws (D164 (j), (p); TT-310). -->
+    <string name="android_card_platform">Platform %s</string>
+    <string name="android_card_platform_pending">Platform –</string>
+    <string name="android_card_leaves_in">leaves in %s</string>
+    <!-- The status bar chip while the train boards: 7 characters at most, so Android shows it whole. -->
+    <string name="android_card_board_chip">Board</string>
+    <!-- Settings › Testing (TT-310): plays the departure card's four moments, a few seconds each. -->
+    <string name="android_settings_demo_card">Demo departure card</string>
+    <string name="android_settings_demo_card_play">Play</string>
     <!-- Settings and feedback (TT-307): the iPhone's words where they name the iPhone, TestFlight or Xcode. -->
     <string name="android_feedback_note">Sent with the app version and phone model. Nothing else.</string>
     <string name="android_settings_testing_caption">Only in debug builds</string>

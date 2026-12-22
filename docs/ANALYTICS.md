@@ -29,7 +29,10 @@ app sends and what each property means.
   `notification_opened` (`kind` `alert`, `action` `open`), `trip_opened` (`source` `alerts`, `notification`) and
   `back_to_now` (`tab`), and from Settings and feedback (TT-307, D170) `$screen` `settings`, `settings_link_opened`
   (`rate`, `privacy`, `schedule_data`, and `android_notifications` in `ios_notifications`' place), `feedback_opened`,
-  `feedback_nudge_shown` and `feedback_sent`. Only while on screen, as below: the activity's `onStart`/`onStop`.
+  `feedback_nudge_shown` and `feedback_sent`, and from the departure card (TT-310, D172) `trip_opened` (`source`
+  `departure`), `departure_question_answered` (`surface` `card`), `setting_changed` (`live_activity`, `from` `intro`) and
+  `feature_intro_opened`/`feature_intro_closed` (`lock_card`, `source` `row`; `steps_seen` 1, the page shows one step).
+  Only while on screen, as below: the activity's `onStart`/`onStop`.
 - Claude reads it through PostHog's MCP connector (`https://mcp.posthog.com/mcp`, TT-210), signed in as Grigor in
   claude.ai, so any project thread can query it: project **737150** ("Default project"), timezone UTC.
 

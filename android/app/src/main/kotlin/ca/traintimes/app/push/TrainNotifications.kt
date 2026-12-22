@@ -10,17 +10,26 @@ import ca.traintimes.app.MainActivity
 import ca.traintimes.app.R
 
 /**
- * The notifications (D164 (i)): one channel so far, Train changes, at high importance (the iPhone's Time Sensitive);
- * Time to board, Your stop is next and the Live card come with TT-310 and TT-314. The small icon is the app's mark.
+ * The notifications (D164 (i)): Train changes and Time to board at high importance (the iPhone's Time Sensitive), and
+ * the Live card (the departure card, TT-310) at default importance, so only its first post and its question make a
+ * sound; Your stop is next comes with the ride (TT-314). The small icon is the app's mark.
  */
 object TrainNotifications {
     const val TRAIN_CHANGES = "train_changes"
+    const val LIVE_CARD = "live_card"
+    const val TIME_TO_BOARD = "time_to_board"
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val channel = NotificationChannel(TRAIN_CHANGES, context.getString(R.string.android_channel_train_changes), NotificationManager.IMPORTANCE_HIGH)
-        channel.description = context.getString(R.string.android_channel_train_changes_description)
-        manager.createNotificationChannel(channel)
+        fun channel(id: String, name: Int, description: Int, importance: Int) =
+            NotificationChannel(id, context.getString(name), importance).apply { this.description = context.getString(description) }
+        manager.createNotificationChannels(
+            listOf(
+                channel(TRAIN_CHANGES, R.string.android_channel_train_changes, R.string.android_channel_train_changes_description, NotificationManager.IMPORTANCE_HIGH),
+                channel(TIME_TO_BOARD, R.string.android_channel_time_to_board, R.string.android_channel_time_to_board_description, NotificationManager.IMPORTANCE_HIGH),
+                channel(LIVE_CARD, R.string.android_channel_live_card, R.string.android_channel_live_card_description, NotificationManager.IMPORTANCE_DEFAULT),
+            ),
+        )
     }
 
     /** Shows an alert as the server wrote it; a tap opens its train's Trip details, or the My trains tab. */

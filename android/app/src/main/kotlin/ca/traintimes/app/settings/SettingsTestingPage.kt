@@ -60,7 +60,7 @@ import kotlin.time.Instant
 /**
  * Settings › Testing (the iPhone's `SettingsTestingPage`, TT-158, TT-195, TT-214), in debug builds only: Demo trains and
  * Live data as switches with the chosen mode's line under each, Mock time with its date, time and quick choices, the note,
- * then the Haptics page and the Feedback animation. Reset shows while anything is on.
+ * then the Haptics page, the Feedback animation and the demo departure card (TT-310). Reset shows while anything is on.
  */
 @Composable
 fun SettingsTestingPage(state: SettingsViewModel.State, model: SettingsViewModel) {
@@ -135,6 +135,14 @@ fun SettingsTestingPage(state: SettingsViewModel.State, model: SettingsViewModel
                     color = if (state.nudgeQueued) TTColor.inkSecondary else TTColor.accent,
                     maxLines = 1,
                 )
+            }
+        }
+        if (state.hasDemoCard) {
+            Spacer(Modifier.height(TTSpace.s3))
+            SettingsCard {
+                SettingsRow(stringResource(R.string.android_settings_demo_card), "settings.demoCard", onClick = model::playDemoCard) {
+                    Text(stringResource(R.string.android_settings_demo_card_play), style = TTFont.body, color = TTColor.accent, maxLines = 1)
+                }
             }
         }
     }

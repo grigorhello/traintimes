@@ -103,6 +103,18 @@ class AlertRuleTest {
         )
         assertEquals(Triple("DELETE", "https://alerts.test/v1/installations/inst/rules/r1", null), sent[2])
 
+        // The departure card (TT-310): the start token and the Lock Screen card switch, then the card's reports.
+        server.register(InstallationRegistration("fcm-token", "24h", startToken = "fcm-token", liveActivities = false), "inst")
+        assertEquals(
+            """{"deviceToken":"fcm-token","timeFormat":"24h","environment":"production","platform":"android","startToken":"fcm-token","liveActivities":false}""",
+            sent[3].third,
+        )
+        server.reportActivity(ActivityReport("t1", "20261222", "UN", "CL", handedOff = true), "inst")
+        assertEquals(
+            Triple("PUT", "https://alerts.test/v1/installations/inst/activities", """{"tripId":"t1","serviceDate":"20261222","originId":"UN","destinationId":"CL","handedOff":true}"""),
+            sent[4],
+        )
+
         reply = HttpReply(200, """{"rules":[{"id":"r1","state":"reviewNeeded","noMatchingTrainOn":"20261223","extra":1}]}""")
         assertEquals(listOf(AlertRuleStatus("r1", AlertRuleStatus.State.REVIEW_NEEDED, "20261223")), server.rules("inst"))
         reply = HttpReply(404, "")

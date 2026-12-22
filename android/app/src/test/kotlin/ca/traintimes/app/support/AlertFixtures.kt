@@ -7,6 +7,7 @@ import ca.traintimes.app.alerts.AlertsViewModel
 import ca.traintimes.app.alerts.NotificationPermission
 import ca.traintimes.app.alerts.NotificationPermissions
 import ca.traintimes.app.design.HapticPlaying
+import ca.traintimes.shared.alerts.ActivityReport
 import ca.traintimes.shared.alerts.AlertRule
 import ca.traintimes.shared.alerts.AlertRuleStatus
 import ca.traintimes.shared.alerts.AlertServer
@@ -24,6 +25,8 @@ class FakeAlertServer : AlertServer {
     val registrations = mutableListOf<InstallationRegistration>()
     val saved = mutableListOf<AlertRule>()
     val deleted = mutableListOf<String>()
+    /** The departure card's reports (TT-310). */
+    val reports = mutableListOf<ActivityReport>()
     var statuses: List<AlertRuleStatus> = emptyList()
     var fails = false
 
@@ -52,6 +55,11 @@ class FakeAlertServer : AlertServer {
     override suspend fun rules(installation: String): List<AlertRuleStatus> {
         if (fails) throw AlertServerException.Status(503)
         return statuses
+    }
+
+    override suspend fun reportActivity(report: ActivityReport, installation: String) {
+        if (fails) throw AlertServerException.Status(503)
+        reports += report
     }
 }
 

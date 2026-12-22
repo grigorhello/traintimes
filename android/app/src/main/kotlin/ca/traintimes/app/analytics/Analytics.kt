@@ -138,6 +138,30 @@ data class AnalyticsEvent(val name: String, val properties: Map<String, Any> = e
          */
         fun settingsLinkOpened(link: String) = AnalyticsEvent("settings_link_opened", mapOf("link" to link))
 
+        /** Yes or No on the departure card's "On board?" (TT-231, D110; TT-310), once per train per day. */
+        fun departureQuestionAnswered(yes: Boolean, surface: String) =
+            AnalyticsEvent("departure_question_answered", mapOf("answer" to if (yes) "yes" else "no", "surface" to surface))
+
+        /** A setting the rider's own tap changed; here the Lock Screen card from its page (`live_activity`, `from` `intro`). */
+        fun settingChanged(setting: String, on: Boolean, fromIntro: Boolean) = AnalyticsEvent(
+            "setting_changed",
+            buildMap {
+                put("setting", setting)
+                put("value", if (on) "on" else "off")
+                if (fromIntro) put("from", "intro")
+            },
+        )
+
+        /** A feature's page in Settings opened, from its row (TT-262; on Android only the Lock Screen card's, TT-310). */
+        fun featureIntroOpened(feature: String, source: String) =
+            AnalyticsEvent("feature_intro_opened", mapOf("feature" to feature, "source" to source))
+
+        /** The page went: Android's page is one step, read with no tapping, so `steps_seen` 1 and `by_hand` false. */
+        fun featureIntroClosed(feature: String, seconds: Int, outcome: String) = AnalyticsEvent(
+            "feature_intro_closed",
+            mapOf("feature" to feature, "steps_seen" to 1, "by_hand" to false, "seconds" to seconds, "outcome" to outcome),
+        )
+
         /** A widget's tap opened the app (TT-183, TT-309): which widget, what it opened (`trip`, `route`, `alerts`) and its Show. */
         fun widgetOpened(widget: String, target: String, mode: String) =
             AnalyticsEvent("widget_opened", mapOf("widget" to widget, "target" to target, "mode" to mode))

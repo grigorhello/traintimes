@@ -5,6 +5,7 @@ import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.feedback.FeedbackNudge
+import ca.traintimes.app.livecard.LockCardSwitch
 import ca.traintimes.app.support.AlertFixtures
 import ca.traintimes.app.support.FakeHaptics
 import ca.traintimes.app.support.FakePermissions
@@ -17,6 +18,7 @@ import ca.traintimes.shared.schedule.DemoTrains
 import ca.traintimes.shared.schedule.MockLive
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -48,11 +50,53 @@ class SettingsViewModelTest {
     @After
     fun tearDown() = Analytics.reset()
 
-    private fun model(enabled: Boolean = true, permissions: FakePermissions = FakePermissions(), rules: List<AlertRule> = emptyList()): SettingsViewModel {
+    private fun model(
+        enabled: Boolean = true,
+        permissions: FakePermissions = FakePermissions(),
+        rules: List<AlertRule> = emptyList(),
+        lockCard: LockCardSwitch? = null,
+    ): SettingsViewModel {
         val store = AlertFixtures.rules(scope, permissions = permissions)
         runBlocking { for (rule in rules) store.commit(rule) }
         val nudge = FeedbackNudge(preferences, clock, playsByItself = false)
-        return SettingsViewModel(store, TestingSettings(preferences, enabled), nudge, haptics, clock, "1.0", "1", realClock = clock)
+        return SettingsViewModel(store, TestingSettings(preferences, enabled), nudge, haptics, clock, "1.0", "1", realClock = clock, lockCard = lockCard)
+    }
+
+    /** The Lock Screen card's switch, kept in memory. */
+    private class FakeLockCard : LockCardSwitch {
+        private var off = false
+        override val isOff get() = off
+        override fun setOff(off: Boolean) {
+            this.off = off
+        }
+    }
+
+    @Test
+    fun theLockScreenCardsPageTurnsItOffAndOnWithItsFeelsAndEvents() {
+        assertNull(model().state.value.lockCardOn)
+        val card = FakeLockCard()
+        val model = model(lockCard = card)
+        assertEquals(true, model.state.value.lockCardOn)
+        model.openLockCard()
+        assertEquals(SettingsViewModel.Page.LOCK_CARD, model.state.value.page)
+        model.tapLockCard()
+        assertTrue(card.isOff)
+        assertEquals(false, model.state.value.lockCardOn)
+        model.tapLockCard()
+        assertFalse(card.isOff)
+        assertEquals(listOf(HapticFeel.TAP, HapticFeel.RAIL_JOINT), haptics.played.map { it.first })
+        clock.now += 12.seconds
+        model.back()
+        assertEquals(SettingsViewModel.Page.MAIN, model.state.value.page)
+        assertEquals(
+            listOf(
+                "feature_intro_opened" to mapOf("feature" to "lock_card", "source" to "row"),
+                "setting_changed" to mapOf("setting" to "live_activity", "value" to "off", "from" to "intro"),
+                "setting_changed" to mapOf("setting" to "live_activity", "value" to "on", "from" to "intro"),
+                "feature_intro_closed" to mapOf("feature" to "lock_card", "steps_seen" to 1, "by_hand" to false, "seconds" to 12, "outcome" to "turned_on"),
+            ),
+            analytics.events.map { it.name to it.properties },
+        )
     }
 
     @Test

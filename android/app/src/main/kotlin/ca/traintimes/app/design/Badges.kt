@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
@@ -93,7 +94,14 @@ sealed interface TripStatus {
  * live information, a ring for Scheduled, Last reported and Offline. Boarding's dot pings (TT-233).
  */
 @Composable
-fun StatusLine(status: TripStatus, modifier: Modifier = Modifier, dot: Dp = 10.dp, style: TextStyle = TTFont.badgeLarge) {
+fun StatusLine(
+    status: TripStatus,
+    modifier: Modifier = Modifier,
+    dot: Dp = 10.dp,
+    style: TextStyle = TTFont.badgeLarge,
+    /** Words of the page's own in the status's look ("9 min late", "Boarding now" on Trip details); the status's word when null. */
+    text: String? = null,
+) {
     val ink = status.ink
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TTSpace.s2)) {
         Box(Modifier.size(dot), contentAlignment = Alignment.Center) {
@@ -103,7 +111,7 @@ fun StatusLine(status: TripStatus, modifier: Modifier = Modifier, dot: Dp = 10.d
                 if (status.isLive) drawCircle(ink) else drawCircle(ink, radius = (size.minDimension - ring) / 2, style = Stroke(ring))
             }
         }
-        Text(status.text, style = style.monospacedDigit(), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text ?: status.text, style = style.monospacedDigit(), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -144,17 +152,50 @@ fun PlatformTag(
     pulses: Boolean = false,
     showsLabel: Boolean = true,
     isFilled: Boolean = false,
+    /** "Platform" over the pill, both at the end (Trip details' top card), instead of beside it. */
+    stacked: Boolean = false,
+    /** The pill's own measures; scaled from [pillSize] when null. */
+    metrics: PillMetrics? = null,
 ) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TTSpace.s2)) {
+    val label = @Composable {
         if (showsLabel) {
             Text(stringResource(R.string.schedule_platform_label), style = TTFont.subhead.copy(fontSize = size.sp), color = TTColor.inkSecondary, maxLines = 1)
         }
-        PlatformBadge(number, pillSize, pulses, isFilled)
+    }
+    val pill = metrics ?: PillMetrics.scaled(pillSize)
+    if (stacked) {
+        Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            label()
+            PlatformBadge(number, pillSize, pill, pulses, isFilled)
+        }
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TTSpace.s2)) {
+            label()
+            PlatformBadge(number, pillSize, pill, pulses, isFilled)
+        }
+    }
+}
+
+/** A platform pill's measures (the iPhone's `PlatformBadge.Metrics`). */
+data class PillMetrics(val height: Dp, val minWidth: Dp, val padding: Dp, val radius: Dp, val dashWidth: Dp, val dashHeight: Dp) {
+    companion object {
+        /** The pill grown from its number's size, as on Schedule's cards. */
+        fun scaled(size: Float) = PillMetrics(
+            height = (size * 1.6f).dp,
+            minWidth = (size * 2.45f).dp,
+            padding = (size * 0.55f).dp,
+            radius = (size * 0.38f).dp,
+            dashWidth = size.dp,
+            dashHeight = maxOf(2f, size * 0.15f).dp,
+        )
+
+        /** Trip details' top card (TT-274): 40 dp tall, at least 56 wide, 12 dp corners, an 18 by 3 dash. */
+        val tripCard = PillMetrics(height = 40.dp, minWidth = 56.dp, padding = 12.dp, radius = 12.dp, dashWidth = 18.dp, dashHeight = 3.dp)
     }
 }
 
 @Composable
-private fun PlatformBadge(number: String?, size: Float, pulses: Boolean, isFilled: Boolean) {
+private fun PlatformBadge(number: String?, size: Float, metrics: PillMetrics, pulses: Boolean, isFilled: Boolean) {
     val dark = LocalTTDark.current
     val ground = when {
         isFilled -> TTColor.accent
@@ -164,10 +205,10 @@ private fun PlatformBadge(number: String?, size: Float, pulses: Boolean, isFille
     val pulse = if (pulses && number == null) pulseAlpha() else 1f
     Box(
         Modifier
-            .height((size * 1.6f).dp)
-            .defaultMinSize(minWidth = (size * 2.45f).dp)
-            .background(ground, RoundedCornerShape((size * 0.38f).dp))
-            .padding(horizontal = (size * 0.55f).dp),
+            .height(metrics.height)
+            .defaultMinSize(minWidth = metrics.minWidth)
+            .background(ground, RoundedCornerShape(metrics.radius))
+            .padding(horizontal = metrics.padding),
         contentAlignment = Alignment.Center,
     ) {
         if (number != null) {
@@ -181,8 +222,8 @@ private fun PlatformBadge(number: String?, size: Float, pulses: Boolean, isFille
             val dash = if (dark) TTColor.inkSecondary else TTColor.inkTertiary
             Box(
                 Modifier
-                    .width(size.dp)
-                    .height(maxOf(2f, size * 0.15f).dp)
+                    .width(metrics.dashWidth)
+                    .height(metrics.dashHeight)
                     .graphicsLayer { alpha = pulse }
                     .background(dash, CircleShape),
             )
@@ -212,13 +253,7 @@ fun ExpressBolt(isExpress: Boolean, modifier: Modifier = Modifier) {
             val w = size.width
             val h = size.height
             fun p(x: Float, y: Float) = Offset(w * x / 24f, h * y / 24f)
-            val bolt = Path().apply {
-                val points = listOf(p(13.5f, 1.5f), p(4f, 13.5f), p(11f, 13.5f), p(9.5f, 22.5f), p(20f, 9.5f), p(13f, 9.5f))
-                moveTo(points[0].x, points[0].y)
-                points.drop(1).forEach { lineTo(it.x, it.y) }
-                close()
-            }
-            drawPath(bolt, tint)
+            drawPath(boltPath(w, h), tint)
             if (!isExpress) {
                 // The slash, with a gap cut out of the bolt on either side of it.
                 drawLine(Color.Black, p(3f, 3f), p(21f, 21f), w * 0.22f, StrokeCap.Round, blendMode = BlendMode.Clear)
@@ -226,4 +261,19 @@ fun ExpressBolt(isExpress: Boolean, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/** The bolt (the iPhone's `bolt.fill`) on a 24-unit grid scaled to [w] by [h]: the app's own glyph (D164). */
+fun boltPath(w: Float, h: Float): Path = Path().apply {
+    fun p(x: Float, y: Float) = Offset(w * x / 24f, h * y / 24f)
+    val points = listOf(p(13.5f, 1.5f), p(4f, 13.5f), p(11f, 13.5f), p(9.5f, 22.5f), p(20f, 9.5f), p(13f, 9.5f))
+    moveTo(points[0].x, points[0].y)
+    points.drop(1).forEach { lineTo(it.x, it.y) }
+    close()
+}
+
+/** The filled bolt in one colour: Express on Trip details (D35). */
+@Composable
+fun BoltGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) { drawPath(boltPath(size.width, size.height), tint) }
 }

@@ -1,5 +1,6 @@
 package ca.traintimes.shared.schedule
 
+import ca.traintimes.shared.models.GeoPoint
 import ca.traintimes.shared.models.Line
 import ca.traintimes.shared.models.LineNotice
 import ca.traintimes.shared.models.LiveSnapshot
@@ -11,6 +12,9 @@ import ca.traintimes.shared.models.Station
 import ca.traintimes.shared.models.TrainTag
 import ca.traintimes.shared.models.Trip
 import ca.traintimes.shared.models.TripKey
+import ca.traintimes.shared.models.TripStop
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -51,6 +55,9 @@ class FixtureScheduleRepository(json: String, scenario: Scenario = Scenario.NORM
     private val live: LiveSnapshot
     private val notices: List<LineNotice>
 
+    /** The fixture line's stops from Oakville to Union, each with its minutes from Oakville (Trip details, TT-305). */
+    private val lineStops: List<Pair<Station, Int>>
+
     init {
         val file = JSON.decodeFromString<FixtureFile>(json)
         val day = checkNotNull(ServiceDay.parse(file.serviceDate)) { file.serviceDate }
@@ -62,6 +69,12 @@ class FixtureScheduleRepository(json: String, scenario: Scenario = Scenario.NORM
         route = Route(Station(file.route.from.id, file.route.from.name), Station(file.route.to.id, file.route.to.name), line)
         serviceDay = day
         now = at(file.now)
+        // The stops' names from the file's station list, and their places, which only the fixture line's stops carry.
+        lineStops = file.stops.map { stop ->
+            val name = file.stations.firstOrNull { it.id == stop.id }?.name ?: stop.id
+            val place = if (stop.lat != null && stop.lon != null) GeoPoint(stop.lat, stop.lon) else null
+            Station(stop.id, name, place = place) to stop.minutes
+        }
         val updatedAt = at(file.feedUpdatedAt)
 
         val trains = if (scenario == Scenario.FULL_DAY) fullDay(file.serviceDate) else file.trains
@@ -132,6 +145,25 @@ class FixtureScheduleRepository(json: String, scenario: Scenario = Scenario.NORM
 
     override suspend fun lineNotices(line: Line): List<LineNotice> = if (line.id == route.line?.id) notices else emptyList()
 
+    /**
+     * The trip's stops on the fixture line (the iPhone's `stops(for:on:)`): each at its share of the trip's run, rounded
+     * to the minute; with a live arrival every stop carries the departure's delay and the last the arrival itself.
+     */
+    override suspend fun stops(trip: TripKey, route: Route): List<TripStop> {
+        val found = trips(route, trip.serviceDay).firstOrNull { it.key == trip } ?: return emptyList()
+        val total = lineStops.lastOrNull()?.second?.takeIf { it > 0 } ?: return emptyList()
+        val ordered = if (route.from.id == lineStops.first().first.id) lineStops else lineStops.reversed().map { (station, minutes) -> station to total - minutes }
+        val run = (found.scheduledArrival - found.scheduledDeparture).inWholeSeconds.toDouble()
+        val update = if (trip.serviceDay == serviceDay) live.updates[trip.tripId] else null
+        val delay = if (update?.expectedArrival == null) null else update.expectedDeparture?.let { it - found.scheduledDeparture }
+        return ordered.mapIndexed { index, (station, minutes) ->
+            val scheduled = found.scheduledDeparture + (run / 60 * minutes / total).roundToInt().minutes
+            val isLast = index == ordered.lastIndex
+            val expected = delay?.let { if (isLast) update?.expectedArrival else scheduled + it }
+            TripStop(station = station, scheduled = scheduled, expected = expected)
+        }
+    }
+
     private fun matches(route: Route) = route.from.id == this.route.from.id && route.to.id == this.route.to.id
 
     private fun fullDay(serviceDate: String): List<TrainDto> {
@@ -155,6 +187,8 @@ class FixtureScheduleRepository(json: String, scenario: Scenario = Scenario.NORM
         val now: String,
         val feedUpdatedAt: String,
         val trains: List<TrainDto>,
+        val stops: List<StopDto> = emptyList(),
+        val stations: List<StationDto> = emptyList(),
         val delayedScenario: DelayedDto,
         val cancelledScenario: CancelledDto,
         val offlineScenario: OfflineDto,
@@ -162,6 +196,9 @@ class FixtureScheduleRepository(json: String, scenario: Scenario = Scenario.NORM
 
     @Serializable
     private data class StationDto(val id: String, val name: String)
+
+    @Serializable
+    private data class StopDto(val id: String, val minutes: Int, val lat: Double? = null, val lon: Double? = null)
 
     @Serializable
     private data class LineDto(val id: String, val name: String, val color: String? = null)

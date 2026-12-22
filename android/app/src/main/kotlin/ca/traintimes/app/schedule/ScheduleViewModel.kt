@@ -66,6 +66,8 @@ class ScheduleViewModel(
     private val playsArrival: Boolean = false,
     /** A cold start opens under the launch splash: the arrival plays from its lift. */
     splashCovers: Boolean = false,
+    /** `boarding_shown` once per train, shared with Trip details (TT-305). */
+    val boardingShown: BoardingShown = BoardingShown(),
 ) : ViewModel() {
     data class State(
         val route: Route? = null,
@@ -242,9 +244,8 @@ class ScheduleViewModel(
     private var loading: Job? = null
     private var live: Job? = null
 
-    /** `train_departed` once per train per app run, `boarding_shown` once per train (and so per day). */
+    /** `train_departed` once per train per app run. */
     private val countedDepartures = mutableSetOf<TripKey>()
-    private val countedBoarding = mutableSetOf<TripKey>()
 
     // The arrival (TT-293, D156)
     private var splashCovers = splashCovers
@@ -414,9 +415,7 @@ class ScheduleViewModel(
         val state = _state.value
         if (!state.isToday) return
         for (departure in state.departures) {
-            if (!departure.isBoarding(state.now) || !countedBoarding.add(departure.id)) continue
-            val minutes = floor(departure.trip.scheduledDeparture.secondsSince(state.now) / 60).toInt()
-            Analytics.track(AnalyticsEvent.boardingShown(minutesBefore = minutes))
+            if (departure.isBoarding(state.now)) boardingShown.shown(departure, state.now, surface = "schedule")
         }
     }
 
@@ -731,7 +730,15 @@ class ScheduleViewModel(
     /** A card tapped: Trip details for that train (TT-305), counted as `trip_opened` from Schedule. */
     fun openTrip(id: TripKey) {
         Analytics.track(AnalyticsEvent.tripOpened(source = "schedule", isToday = _state.value.isToday))
+        Analytics.screen(AnalyticsScreen.TRIP_DETAILS)
         _state.update { it.copy(openedTrip = id) }
+    }
+
+    /** Trip details closed (its close button, Android's back, a swipe down): Schedule is the screen again. */
+    fun closeTrip() {
+        if (_state.value.openedTrip == null) return
+        Analytics.screen(AnalyticsScreen.SCHEDULE)
+        _state.update { it.copy(openedTrip = null) }
     }
 
     /**

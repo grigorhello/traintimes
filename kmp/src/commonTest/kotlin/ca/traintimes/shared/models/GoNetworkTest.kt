@@ -54,6 +54,19 @@ class GoNetworkTest {
         assertEquals("OA", noon.to.id)
     }
 
+    /** The iPhone's `RideExpressTests`, case for case (TT-232; Trip details' skips, TT-305). */
+    @Test
+    fun theLinesOrderGivesTheStationsBetweenTwoStops() {
+        fun between(vararg stops: String, line: String = "LW") = GoNetwork.stationsBetween(stops.toList(), line)?.map { stretch -> stretch.map { it.id } }
+        assertEquals(listOf(listOf("EX", "MI", "LO", "PO")), between("UN", "CL"))
+        assertEquals(listOf(listOf("PO", "LO", "MI", "EX")), between("CL", "UN"), "Towards Union: in the order the train passes them")
+        assertEquals(listOf(listOf("EX"), listOf("LO", "PO")), between("UN", "MI", "CL"))
+        assertEquals(listOf(emptyList()), between("EX", "MI"), "Neighbours")
+        assertNull(between("UN", "CL", line = "XX"), "A line the app does not know")
+        assertNull(between("UN", "ZZ"), "A stop that is not on the line")
+        assertNull(between("UN", "CL", "MI"), "Stops that do not run one way along it")
+    }
+
     @Test
     fun goColoursAndTheDarkMix() {
         val lakeshoreWest = Line("LW", "Lakeshore West", "#000000")

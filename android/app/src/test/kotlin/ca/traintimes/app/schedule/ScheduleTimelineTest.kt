@@ -2,6 +2,7 @@ package ca.traintimes.app.schedule
 
 import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.analytics.AnalyticsEvent
+import ca.traintimes.app.analytics.AnalyticsScreen
 import ca.traintimes.app.design.HapticFeel
 import ca.traintimes.app.design.TripStatus
 import ca.traintimes.app.support.FailingRepository
@@ -112,7 +113,7 @@ class ScheduleTimelineTest {
         val card = model.state.value.cards(formatter).first()
         assertTrue(card.isBoarding)
         assertEquals(TripStatus.Boarding, card.shownStatus)
-        assertEquals(listOf(AnalyticsEvent.boardingShown(minutesBefore = 1)), analytics.events.filter { it.name == "boarding_shown" })
+        assertEquals(listOf(AnalyticsEvent.boardingShown(minutesBefore = 1, surface = "schedule")), analytics.events.filter { it.name == "boarding_shown" })
     }
 
     @Test
@@ -183,6 +184,14 @@ class ScheduleTimelineTest {
 
         assertEquals(key("0758"), model.state.value.openedTrip)
         assertEquals(listOf(AnalyticsEvent.tripOpened("schedule", isToday = true)), analytics.events)
+        assertEquals(AnalyticsScreen.TRIP_DETAILS, analytics.screens.last())
+
+        // Closing it names Schedule again, once.
+        model.closeTrip()
+        model.closeTrip()
+        assertNull(model.state.value.openedTrip)
+        assertEquals(listOf(AnalyticsScreen.TRIP_DETAILS, AnalyticsScreen.SCHEDULE), analytics.screens.takeLast(2))
+        assertEquals(1, analytics.screens.count { it == AnalyticsScreen.SCHEDULE })
     }
 
     @Test

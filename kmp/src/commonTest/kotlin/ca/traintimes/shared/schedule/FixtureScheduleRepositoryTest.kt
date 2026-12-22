@@ -1,9 +1,12 @@
 package ca.traintimes.shared.schedule
 
+import ca.traintimes.shared.models.GeoPoint
 import ca.traintimes.shared.models.LiveSnapshot
 import ca.traintimes.shared.models.Platform
 import ca.traintimes.shared.models.ServiceDay
+import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.TrainTag
+import ca.traintimes.shared.models.TripKey
 import ca.traintimes.shared.schedule.FixtureScheduleRepository.Scenario
 import ca.traintimes.shared.support.Samples
 import ca.traintimes.shared.support.TestClock
@@ -51,6 +54,29 @@ class FixtureScheduleRepositoryTest {
         assertEquals("LW-0524-20261105", trips.first().key.tripId)
         assertEquals(ServiceDay(2026, 11, 5).date(23, 59), trips.last().scheduledArrival)
         assertTrue(repository.liveStatus(repository.route, repository.serviceDay).updates.isEmpty())
+    }
+
+    /** The iPhone's fixture stops (TT-305): each stop at its share of the run, the live delay on every stop once late. */
+    @Test
+    fun theTripsStopsWithTheirTimesAndPlaces() = runTest {
+        val repository = fixtures()
+        val day = repository.serviceDay
+        val key = TripKey(day, "LW-0732-20261105")
+        val stops = repository.stops(key, repository.route)
+        assertEquals(listOf("OA", "CL", "PO", "LO", "MO", "EX", "UN"), stops.map { it.id })
+        assertEquals(listOf("Oakville GO", "Clarkson GO"), stops.take(2).map { it.station.name })
+        assertEquals(listOf(day.date(7, 32), day.date(7, 40), day.date(7, 46), day.date(7, 52), day.date(7, 57), day.date(8, 4), day.date(8, 12)), stops.map { it.scheduled })
+        assertTrue(stops.all { it.expected == null }, "On time with no live arrival: the timetable's times")
+        assertEquals(GeoPoint(43.455594, -79.682242), stops.first().station.place)
+
+        val delayed = fixtures(Scenario.DELAYED).stops(key, repository.route)
+        assertEquals(day.date(7, 41), delayed.first().expected)
+        assertEquals(day.date(7, 49), delayed[1].expected)
+        assertEquals(day.date(8, 21), delayed.last().expected)
+
+        val reversed = Route(repository.route.to, repository.route.from, repository.route.line)
+        assertTrue(repository.stops(key, reversed).isEmpty(), "No such trip from Union")
+        assertTrue(repository.stops(TripKey(day, "LW-9999"), repository.route).isEmpty())
     }
 
     @Test

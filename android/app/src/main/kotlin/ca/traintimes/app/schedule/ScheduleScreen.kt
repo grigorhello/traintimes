@@ -73,13 +73,17 @@ import ca.traintimes.app.design.play
 import ca.traintimes.app.route.RouteForm
 import ca.traintimes.app.route.StationPickerPanel
 import ca.traintimes.app.route.attachedShadow
+import ca.traintimes.app.tripdetails.TripDetailsSheet
+import ca.traintimes.app.tripdetails.TripDetailsViewModel
 import ca.traintimes.app.welcome.LaunchMotion
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
 import ca.traintimes.app.welcome.animateOn
 import ca.traintimes.shared.formatter.TimeFormat
 import ca.traintimes.shared.formatter.TimeFormatter
 import ca.traintimes.shared.models.Line
+import ca.traintimes.shared.models.Route
 import ca.traintimes.shared.models.SystemClock
+import ca.traintimes.shared.models.TripKey
 import ca.traintimes.shared.rules.StationSuggestions.Field
 import kotlin.time.Instant
 
@@ -90,7 +94,13 @@ import kotlin.time.Instant
  * veil (D164 (b)) that a tap, the X, a swipe down on the list or Android's back cancels.
  */
 @Composable
-fun ScheduleScreen(model: ScheduleViewModel, modifier: Modifier = Modifier, now: () -> Instant = { SystemClock.now() }) {
+fun ScheduleScreen(
+    model: ScheduleViewModel,
+    modifier: Modifier = Modifier,
+    now: () -> Instant = { SystemClock.now() },
+    /** Makes Trip details' model for a tapped card (TT-305); the tap opens nothing without it. */
+    tripDetails: ((TripKey, Route) -> TripDetailsViewModel)? = null,
+) {
     val state by model.state.collectAsState()
     val form by model.picker.collectAsState()
     val pickerState = form?.state?.collectAsState()?.value
@@ -202,6 +212,13 @@ fun ScheduleScreen(model: ScheduleViewModel, modifier: Modifier = Modifier, now:
             onDismissNotice = model::dismissNotice,
             onClose = model::closeNotices,
         )
+    }
+
+    val opened = state.openedTrip
+    val route = state.route
+    if (opened != null && route != null && tripDetails != null) {
+        val trip = remember(opened) { tripDetails(opened, route) }
+        TripDetailsSheet(trip, formatter, onClose = model::closeTrip)
     }
 }
 

@@ -15,12 +15,15 @@ import ca.traintimes.app.analytics.AnalyticsEvent
 import ca.traintimes.app.analytics.AnalyticsScreen
 import ca.traintimes.app.schedule.ScheduleScreen
 import ca.traintimes.app.schedule.ScheduleViewModel
+import ca.traintimes.app.tripdetails.TripDetailsViewModel
 import ca.traintimes.app.welcome.LaunchMotion
 import ca.traintimes.app.welcome.LaunchPace
 import ca.traintimes.app.welcome.LaunchSplash
 import ca.traintimes.app.welcome.LocalPlaysLaunchMotion
 import ca.traintimes.app.welcome.WelcomeFlow
 import ca.traintimes.app.welcome.WelcomeViewModel
+import ca.traintimes.shared.models.Route
+import ca.traintimes.shared.models.TripKey
 
 /**
  * The app's root (the iPhone's `RootView`, as far as Android has come): with no route the first launch, Bloom becoming
@@ -36,6 +39,8 @@ fun TrainTimesApp(
     pace: LaunchPace,
     coldStart: Boolean,
     modifier: Modifier = Modifier,
+    /** Makes Trip details' model for the train a card tap opened (TT-305); nothing opens without it. */
+    tripDetails: ((TripKey, Route) -> TripDetailsViewModel)? = null,
 ) {
     val route by app.route.collectAsState()
     val plays = LocalPlaysLaunchMotion.current
@@ -53,7 +58,7 @@ fun TrainTimesApp(
             )
         } else {
             LaunchedEffect(Unit) { Analytics.screen(AnalyticsScreen.SCHEDULE) }
-            ScheduleScreen(schedule)
+            ScheduleScreen(schedule, tripDetails = tripDetails)
             if (splash) {
                 LaunchSplash(
                     timing = pace.timing,

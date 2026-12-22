@@ -20,6 +20,7 @@ import ca.traintimes.shared.onboard.Ride
 import ca.traintimes.shared.onboard.RideEngine
 import ca.traintimes.shared.onboard.RideStartSource
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -168,6 +169,24 @@ class AutoRideWatchTest {
     }
 
     @Test
+    fun aRideThatStartsAfterItsWatchEndedIsStillFollowed() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val rig = AppRig(this, startAt = departs.plusSeconds(-60.0), startGate = gate)
+        rig.watch.consider(listOf(rig.candidate()))
+        runCurrent()
+        rig.playUntil { rig.startAsked }
+        // The alert goes while the engine starts the ride.
+        rig.watch.alertsChanged { _, _ -> false }
+        assertNull(rig.watch.watching.value)
+        assertEquals(AutoRideCheck.Outcome.STOPPED, rig.watch.lastCheck.value?.outcome)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(rig.candidate().ride, rig.adopted)
+        assertNotNull(rig.watch.started.value)
+        assertTrue(rig.reports.any { it.handedOff == true })
+    }
+
+    @Test
     fun turningItOffStopsTheWatchAndLetsTheHoldGo() = runTest {
         val rig = AppRig(this, startAt = departs.plusSeconds(-90.0))
         rig.watch.consider(listOf(rig.candidate()))
@@ -223,7 +242,12 @@ class AutoRideWatchTest {
     }
 
     /** The app's watch on a real engine with the demo train's plan, its phone on board, and a fake hold. */
-    private inner class AppRig(private val test: TestScope, startAt: Instant, hasCard: Boolean = false) {
+    private inner class AppRig(
+        private val test: TestScope,
+        startAt: Instant,
+        hasCard: Boolean = false,
+        startGate: CompletableDeferred<Unit>? = null,
+    ) {
         var now: Instant = startAt
         private val clock = AppClock { now }
         private val session = DemoDeparture.Session(day, clock)
@@ -231,6 +255,7 @@ class AutoRideWatchTest {
         val store = AutoRideStore(MemoryPreferences())
         val reports = mutableListOf<ActivityReport>()
         var adopted: Ride? = null
+        var startAsked = false
         private val location = DemoAutoRideLocation(session, DemoAutoRide.BOARDS, scope = null, intervalMs = null)
         val engine = RideEngine(
             data = DemoRideData(plan),
@@ -257,15 +282,24 @@ class AutoRideWatchTest {
             store = store,
             scope = test.backgroundScope,
             lookIntervalMs = null,
+            startRide = startGate?.let { gate ->
+                { ride ->
+                    startAsked = true
+                    gate.await()
+                    engine.start(ride, RideStartSource.AUTO, asks = false)
+                }
+            },
             onStarted = { ride, _ -> adopted = ride },
         )
 
         fun candidate(): AutoRideWatch.Candidate = AutoRideWatch.Candidate.of(session.route, requireNotNull(session.departure(now)))
 
-        suspend fun playUntilDone() {
+        suspend fun playUntilDone() = playUntil { watch.watching.value == null }
+
+        suspend fun playUntil(done: () -> Boolean) {
             val start = now
             var second = 0
-            while (watch.watching.value != null && second < 20 * 60) {
+            while (!done() && second < 20 * 60) {
                 second += 1
                 now = start.plusSeconds(second.toDouble())
                 if (second % 2 == 0) location.tick()

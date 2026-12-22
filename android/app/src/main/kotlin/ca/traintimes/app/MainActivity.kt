@@ -524,6 +524,7 @@ class MainActivity : ComponentActivity() {
     // Only while on screen (D154, D95): analytics that say the rider saw something, and every feel.
     override fun onStart() {
         super.onStart()
+        process.activityStarted = true
         haptics.shown(window.decorView)
         Analytics.sceneChanged(onScreen = true)
         // Midnight may have passed while the app was away; then Schedule's arrival, its clock and live status (TT-304).
@@ -546,6 +547,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        process.activityStarted = false
         process.widgetFile.update()
         schedule.stopLive()
         followsCards?.cancel()

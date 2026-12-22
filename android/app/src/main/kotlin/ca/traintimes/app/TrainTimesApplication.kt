@@ -6,7 +6,6 @@ import android.content.SharedPreferences
 import android.text.format.DateFormat
 import ca.traintimes.app.alerts.AlertRules
 import ca.traintimes.app.alerts.AndroidNotificationPermissions
-import ca.traintimes.app.analytics.Analytics
 import ca.traintimes.app.app.ScheduleDependencies
 import ca.traintimes.app.app.TestingSettings
 import ca.traintimes.app.autoride.AutoRideHolding
@@ -170,9 +169,13 @@ class TrainTimesApplication : Application() {
             },
             isDeclined = declinedTrains::isDeclined,
             isTesting = { testing.mockTime() != null || onBoard.playsDemo },
-            inFront = { Analytics.isOnScreen },
+            inFront = { activityStarted },
         )
     }
+
+    /** The activity is started (on screen): the watch's "in front", whatever analytics follows. */
+    @Volatile
+    var activityStarted = false
 
     /** Ride starts by itself's one-time strip on Schedule. */
     val autoRideStrip: AutoRideStrip by lazy { AutoRideStrip(autoRideStore, ::autoRideReadsOn) }

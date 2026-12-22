@@ -123,11 +123,17 @@ class RideNotifications(private val context: Context) : RideCardSurface {
             .setContentText(context.getString(R.string.autoride_strip_body))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            // No sound or buzz when a watch arms: the automatic ride adds no feedback of its own (D120). A notification in
+            // a group that alerts only for its summary never alerts (what NotificationCompat's setSilent does).
+            .setGroup(WATCHING_GROUP)
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             .setContentIntent(open(context))
             .build()
 
         /** Each stop's share of the bar. */
         private const val STEP = 100
+
+        private const val WATCHING_GROUP = "autoride.watching"
 
         private fun open(context: Context): PendingIntent = PendingIntent.getActivity(
             context,

@@ -415,12 +415,14 @@ class AutoRideWatch(
         } finally {
             isStarting = false
         }
-        if (this.generation != generation || watched == null) return
+        val current = this.generation == generation && watched != null
         if (!started) {
             // The rider's Yes was starting a ride meanwhile.
-            if (isRiding) finish(AutoRideCheck.Outcome.ANSWERED)
+            if (current && isRiding) finish(AutoRideCheck.Outcome.ANSWERED)
             return
         }
+        // A ride that started runs even when the watch ended while it started (its question ended, the alert went): it is
+        // still followed, its card closed and the hand-off sent, or the ride would run unseen.
         val now = clock.now()
         // The one-time strip on Schedule after this ride; the demo's start marks it through `OnBoard`.
         if (!isDemo) store.stripDue = true
@@ -429,10 +431,10 @@ class AutoRideWatch(
         if (!isDemo) {
             onStarted(saved.ride, saved.route)
             // Android's card never becomes the ride: the server hears the hand-off from here, so it sends no question.
-            send(saved.report(handedOff = true), saved.endsAt)
+            send(saved.report(handedOff = true), maxOf(saved.endsAt, now.plusSeconds(HAND_OFF_GRACE_SECONDS)))
         }
         _started.value = Started(saved.ride, now)
-        finish(AutoRideCheck.Outcome.STARTED)
+        if (current) finish(AutoRideCheck.Outcome.STARTED)
     }
 
     // The hold
@@ -590,6 +592,9 @@ class AutoRideWatch(
 
         /** A train still standing this long after L: the hold is let go, and the watch keeps watching. */
         const val RELEASE_AFTER_SECONDS = 6 * 60.0
+
+        /** A hand-off is sent for at least this long, even when the question's own end has just passed. */
+        const val HAND_OFF_GRACE_SECONDS = 60.0
     }
 }
 

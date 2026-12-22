@@ -351,9 +351,10 @@ fun SettingsAutoRidePage(state: SettingsViewModel.State, model: SettingsViewMode
         Text(
             stringResource(
                 when {
-                    !on && state.autoRideTurnedOff -> R.string.settings_auto_ride_turned_off
+                    // As the iPhone's quietLine(for:): what Android still has to allow comes before the two Not on it.
                     state.autoRideLine == SettingsViewModel.NearestLine.NEEDS_LOCATION -> R.string.android_auto_direction_needs_location
                     state.autoRideLine == SettingsViewModel.NearestLine.NEEDS_PRECISE -> R.string.android_auto_direction_needs_precise
+                    !on && state.autoRideTurnedOff -> R.string.settings_auto_ride_turned_off
                     else -> R.string.intro_location_stays
                 },
             ),

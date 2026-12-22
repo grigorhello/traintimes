@@ -6,11 +6,13 @@ import ca.traintimes.shared.models.plusSeconds
 import ca.traintimes.shared.realtime.GtfsRealtimeStore
 import ca.traintimes.shared.realtime.PlatformStore
 import ca.traintimes.shared.realtime.TrainPositionProviding
+import ca.traintimes.shared.schedule.GtfsFeed
 import ca.traintimes.shared.schedule.GtfsFeedStore
 import ca.traintimes.shared.schedule.GtfsScheduleRepository
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.json.Json
 import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
@@ -87,7 +89,8 @@ class FeedReplay(sample: String) {
 
 /**
  * The GTFS sample with live status, line notices and platforms from replays, all on the test's clock and its dispatcher.
- * A null replay is a feed the app does not read.
+ * A null replay is a feed the app does not read. A [feed] is kept as the store's copy on device (imported now, so no refresh
+ * replaces it).
  */
 fun replayingRepository(
     scope: CoroutineScope,
@@ -97,8 +100,13 @@ fun replayingRepository(
     platforms: PlatformStore? = null,
     trains: TrainPositionProviding? = null,
     fileSystem: FileSystem = FakeFileSystem(),
+    feed: GtfsFeed? = null,
 ): GtfsScheduleRepository {
     val zip = Samples.gtfsZip()
+    if (feed != null) {
+        fileSystem.createDirectories("/gtfs".toPath())
+        fileSystem.write("/gtfs/feed.json".toPath()) { writeUtf8(Json.encodeToString(GtfsFeed.serializer(), feed)) }
+    }
     return GtfsScheduleRepository(
         store = GtfsFeedStore(fileSystem, "/gtfs".toPath(), clock, scope, EmptyCoroutineContext) { zip },
         live = live?.let { replay -> GtfsRealtimeStore(clock, EmptyCoroutineContext) { replay.download() } },

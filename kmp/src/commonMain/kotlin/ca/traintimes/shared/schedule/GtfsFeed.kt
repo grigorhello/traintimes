@@ -5,6 +5,8 @@ import ca.traintimes.shared.models.ServiceDay
 import ca.traintimes.shared.models.TrackShape
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
+import okio.Buffer
+import okio.Source
 
 /**
  * The rail part of a GTFS feed, as kept on device (TT-130, D35): stations, lines, each service's dates and each trip's
@@ -99,18 +101,23 @@ data class GtfsFeed(
          */
         fun routeCode(routeId: String): String = routeId.split('-').lastOrNull { it.isNotEmpty() } ?: routeId
 
-        /** Imports the rail routes (route_type 2) of a GTFS zip. */
-        fun fromZip(zip: ByteArray, importedAt: Instant): GtfsFeed {
-            val archive = ZipArchive(zip)
-            return import(importedAt) { archive.data(it) }
-        }
+        /** Imports the rail routes (route_type 2) of a GTFS zip in memory (tests). */
+        fun fromZip(zip: ByteArray, importedAt: Instant): GtfsFeed = fromZip(ZipArchive(zip), importedAt)
+
+        /** Imports the rail routes (route_type 2) of a GTFS zip, reading each feed file from it as a stream (TT-320). */
+        fun fromZip(archive: ZipArchive, importedAt: Instant): GtfsFeed = importFiles(importedAt) { archive.source(it) }
+
+        /** [importFiles] from feed files in memory: [file] returns one's contents by name, null when the feed has none. */
+        fun import(importedAt: Instant, file: (String) -> ByteArray?): GtfsFeed =
+            importFiles(importedAt) { name -> file(name)?.let { Buffer().write(it) } }
 
         /**
-         * Imports the rail routes (route_type 2): their trips, stop times, stations, service dates and track shapes. [file]
-         * returns a feed file's contents by name, null when the feed has none.
+         * Imports the rail routes (route_type 2): their trips, stop times, stations, service dates and track shapes. [open]
+         * opens a feed file by name, null when the feed has none; each file is read once, a chunk at a time, and closed, so
+         * only the rail rows kept are ever held (TT-320: GO's whole feed unzipped outgrew a phone's 192 MB heap).
          */
-        fun import(importedAt: Instant, file: (String) -> ByteArray?): GtfsFeed {
-            fun required(name: String): ByteArray = file(name) ?: throw ImportException.MissingFile(name)
+        fun importFiles(importedAt: Instant, open: (String) -> Source?): GtfsFeed {
+            fun required(name: String): Source = open(name) ?: throw ImportException.MissingFile(name)
 
             // Rail routes. Routes that share a short name are one line.
             val lineIds = mutableListOf<String>()
@@ -184,7 +191,7 @@ data class GtfsFeed(
             // to the points that matter within a few metres, which keeps the copy on device small.
             val railShapes = tripShapes.filter { it.isNotEmpty() }.toSet()
             val shapePoints = mutableMapOf<String, MutableList<Pair<Int, GeoPoint>>>()
-            file("shapes.txt")?.let { shapesFile ->
+            open("shapes.txt")?.let { shapesFile ->
                 GtfsCsv.forEach(shapesFile, GtfsCsv.Filter("shape_id") { it in railShapes }) { point ->
                     val sequence = point["shape_pt_sequence"].toIntOrNull() ?: return@forEach
                     val latitude = point["shape_pt_lat"].toDoubleOrNull() ?: return@forEach
@@ -196,7 +203,7 @@ data class GtfsFeed(
             // Service dates: calendar.txt weekly patterns, then calendar_dates.txt additions (1) and removals (2).
             val usedServices = tripServices.toSet()
             val dates = mutableMapOf<String, MutableSet<Int>>()
-            file("calendar.txt")?.let { calendar ->
+            open("calendar.txt")?.let { calendar ->
                 val weekdays = listOf("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
                 GtfsCsv.forEach(calendar) { service ->
                     val id = service["service_id"]
@@ -211,7 +218,7 @@ data class GtfsFeed(
                     }
                 }
             }
-            file("calendar_dates.txt")?.let { calendarDates ->
+            open("calendar_dates.txt")?.let { calendarDates ->
                 GtfsCsv.forEach(calendarDates) { exception ->
                     val id = exception["service_id"]
                     if (id !in usedServices) return@forEach

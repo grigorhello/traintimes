@@ -42,7 +42,7 @@ class GtfsFeedStoreTest {
     private val offline: suspend () -> ByteArray = { throw NotConnected() }
 
     private fun CoroutineScope.store(clock: AppClock = this@GtfsFeedStoreTest.clock, download: suspend () -> ByteArray) =
-        GtfsFeedStore(fileSystem, directory, clock, this, EmptyCoroutineContext, download)
+        GtfsFeedStore(fileSystem, directory, clock, this, EmptyCoroutineContext) { it.write(download()) }
 
     /** Acceptance: airplane mode after one import still shows the timetable. */
     @Test
@@ -100,6 +100,22 @@ class GtfsFeedStoreTest {
         assertEquals(now, flaky.timetable().feed.importedAt, "The first download failed")
         later.advance(minutes = 1)
         assertEquals(later.now(), flaky.timetable().feed.importedAt, "Tried again a minute later")
+    }
+
+    /** TT-320: the zip is downloaded to a file for its import, never into memory, and deleted after it, whether it came or not. */
+    @Test
+    fun theDownloadedZipIsNotKept() = runTest {
+        store { zip }.timetable()
+        assertEquals(listOf(directory / "feed.json"), fileSystem.list(directory))
+
+        val cutOff = GtfsFeedStore(fileSystem, directory, clock, this, EmptyCoroutineContext) { sink ->
+            sink.write(zip, 0, 1_000)
+            throw NotConnected()
+        }
+        assertFailsWith<NotConnected> { cutOff.refresh() }
+        assertEquals(listOf(directory / "feed.json"), fileSystem.list(directory), "The last good copy, and nothing else")
+        assertEquals(46, cutOff.timetable().trips("OA", "UN", monday).size)
+        fileSystem.checkNoOpenFiles()
     }
 
     @Test

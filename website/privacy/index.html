@@ -70,9 +70,20 @@
 <p>To have it deleted sooner, delete your alerts in the app: each one is removed from our alert service right away, and your installation id and tokens follow 30 days after the app last contacts it. To have feedback you sent deleted, email us.</p>
 <p>Our alert service and its database run on Cloudflare, which sees your internet address to deliver each request. We don’t store it. Cloudflare and PostHog may store and process data outside Canada, including in the United States. Cloudflare, PostHog and Apple handle this data only to run these services for us. We don’t sell it or share it for anyone else’s use.</p>
 
+<h2>On Android</h2>
+<p>The Android app keeps and sends the same things as the iPhone app, with these differences:</p>
+<ul>
+<li>Google delivers the notifications and the departure card (a notification, and a Live Update on Android 16 and later), through Firebase Cloud Messaging. Instead of an Apple token, the app sends our alert service a Firebase push token. To deliver messages, Firebase also gets a Firebase installation id, the app version and device details such as the Android version and phone model. None of it is linked to your name or Google account.</li>
+<li>Usage events come with the Android version and phone model instead of the iPhone’s. Only versions installed from Google Play send them.</li>
+<li>Feedback comes with the Android version and phone model.</li>
+<li>There is no weather tile yet, so nothing is sent for weather.</li>
+<li>The rating prompt is Google Play’s own. Google handles what you choose there.</li>
+</ul>
+<p>Google handles this data only to deliver notifications and ratings for us.</p>
+
 <h2>Contact</h2>
 <p>Questions about privacy, or to have feedback you sent deleted: <a href="mailto:support@traintimes.ca">support@traintimes.ca</a></p>
-<p class="muted">Last updated 20 December 2026.</p>
+<p class="muted">Last updated 26 December 2026.</p>
 <footer>
 <nav><a href="/privacy/">Privacy</a><a href="/data/">Schedule and status data</a><a href="/support/">Support</a></nav>
 <p>Independent app, not affiliated with GO Transit or Metrolinx. Times come from GO Transit’s live data and can differ from station screens.</p>

@@ -22,6 +22,12 @@ val iPhoneFiles = listOf(
 val appClosedRide = providers.gradleProperty("traintimes.appClosedRide").map(String::toBoolean).getOrElse(false)
 val appClosedManifest = "src/appClosed/AndroidManifest.xml"
 
+// Google Play (TT-308): Play App Signing keeps the app's signing key; release bundles are signed with the upload key,
+// read from the environment (the Android release workflow decodes the ANDROID_UPLOAD_* secrets; on a Mac, export the
+// same four variables). Without them a release build is unsigned. The version code is the workflow's run number.
+val uploadKeystore: String? = providers.environmentVariable("TT_UPLOAD_KEYSTORE").orNull
+val playVersionCode: Int = providers.environmentVariable("TT_VERSION_CODE").orNull?.toInt() ?: 1
+
 android {
     namespace = "ca.traintimes.app"
     compileSdk {
@@ -34,7 +40,7 @@ android {
         applicationId = "ca.traintimes.app"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
+        versionCode = playVersionCode
         versionName = "1.0"
         // Firebase (TT-306, D169): read from google-services.json when it is in the repo, else empty and push stays off.
         firebaseConfig().forEach { (name, value) -> buildConfigField("String", name, "\"$value\"") }
@@ -45,6 +51,17 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = providers.environmentVariable("TT_UPLOAD_STORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("TT_UPLOAD_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("TT_UPLOAD_KEY_PASSWORD").get()
+            }
+        }
+    }
+
     buildTypes {
         // Analytics send from release builds only, as on the iPhone (D92): the iPhone's public PostHog token, one project
         // for both apps, told apart by `platform` (TT-302). Debug builds, previews and tests send nothing.
@@ -53,6 +70,7 @@ android {
             buildConfigField("boolean", "APP_CLOSED_RIDE", "true")
         }
         release {
+            if (uploadKeystore != null) signingConfig = signingConfigs.getByName("upload")
             buildConfigField("String", "POSTHOG_TOKEN", "\"${postHogToken()}\"")
             buildConfigField("boolean", "APP_CLOSED_RIDE", appClosedRide.toString())
         }

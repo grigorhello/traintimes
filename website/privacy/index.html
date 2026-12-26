@@ -58,7 +58,7 @@
 <p>A shared train’s link (traintimes.ca/ride, from the app’s Share button) holds the train, its day and two stations: nothing about the person who shared it, and no location. The page asks our alert service for that train’s times and where it is, about every 30 seconds while it is open, and nothing is stored for each link. The page’s usage events leave the link’s train and stations out, and that page is never recorded.</p>
 <p>If you write to us with the form, our alert service receives your message, your email if you give one, whether you’d like to hear when Train Times is on the App Store or on Android, and whether you’re on an iPhone, an Android phone or a computer. We use your email only to reply and, if you ask, to tell you once Train Times is on the App Store or on Android. We don’t keep your internet address.</p>
 
-<h2>How long it is kept</h2>
+<h2 id="deleting">How long it is kept</h2>
 <ul>
 <li>A one-day alert is deleted about a day after its train’s day ends. A repeating alert stays until you delete it or delete the app. If none of your repeating alerts is switched on, they are deleted 30 days after the app last contacts our alert service.</li>
 <li>What we sent you about a train, and its Lock Screen card’s token, are deleted two days after the train’s date.</li>
@@ -76,6 +76,7 @@
 <li>Google delivers the notifications and the departure card (a notification, and a Live Update on Android 16 QPR2 and later), through Firebase Cloud Messaging. Instead of an Apple token, the app sends our alert service a Firebase push token. To deliver messages, Firebase also gets a Firebase installation id, the app version and device details such as the Android version and phone model. None of it is linked to your name or Google account.</li>
 <li>Usage events come with the Android version and phone model instead of the iPhone’s. Only release versions (the ones on Google Play) send them; a copy installed another way is marked as such. Firebase’s push token is never passed to the usage events. The app’s web requests carry the Android version and phone model in their User-Agent header, as Android sends by default; we don’t keep it.</li>
 <li>Feedback comes with the Android version and phone model.</li>
+<li>After you delete the app, Firebase tells us the next time we try to send you something, and your installation id, push token and alerts are deleted then, as on the iPhone.</li>
 <li>There is no weather tile yet, so nothing is sent for weather.</li>
 <li>The rating prompt is Google Play’s own. Google handles what you choose there.</li>
 </ul>

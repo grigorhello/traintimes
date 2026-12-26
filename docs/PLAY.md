@@ -57,7 +57,7 @@ later session can keep them true. Store listing copy and graphics: `design/play-
 | Precise location | Live tracking and Navigation (the ride to the rider's stop), Area specific actions (Ride starts by itself, the wrong train warning), Personalization (Nearest station first). They need fixes within about 300 m of a station or the track; approximate location (about 3 km²) cannot tell two stations or trains apart, and the one-time location button cannot follow a ride. Mandatory from Jan 27, 2027. |
 
 **Data safety** (collected means it leaves the phone; nothing is shared, sold or used for ads; all traffic is HTTPS;
-deletion by email to support@traintimes.ca, or by deleting alerts in the app):
+deletion by email to support@traintimes.ca, or by deleting alerts in the app; "Delete data URL" https://traintimes.ca/privacy/#deleting; no accounts, no logins; "Shared" left off: Firebase and PostHog only process for us):
 
 | Data type | Why | Optional |
 |---|---|---|

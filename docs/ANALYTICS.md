@@ -300,7 +300,9 @@ added. Apple's review and test phones also come with a US address and the clock 
 submission or tapping every 2 s or so, and iOS never shows them its notification dialog (TT-296). Added on Dec 18: App
 Review `01a270b9-3596…`, `01a270b9-3ccb…` (Dec 13), Grigor `01a27648-e526…` (Dec 14), `01a28b08-5693…` (his reinstall
 on Dec 18), and the three TestFlight installs. Added on Dec 21: Apple `01a287a4-c4bf…` (Dec 18) and `01a29642-b56b…`
-(1.0.1's review, Dec 21).
+(1.0.1's review, Dec 21). Added on Dec 26 (Grigor confirmed): his second install `01a28f7c-254b…` (iPhone16,2,
+App Store build 191, Toronto, from Dec 19) and Apple's iPad and iPhone `01a2a08b-4f93…`, `01a2a08b-4f4e…` (Singapore,
+clocks on Los Angeles time, Dec 22).
 
 **Still to come:** the share (TT-290, TT-291) and money-back (TT-289) tickets add their events' tiles here in their own
 PRs.

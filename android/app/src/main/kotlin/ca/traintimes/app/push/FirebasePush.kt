@@ -13,7 +13,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 /**
  * Firebase Cloud Messaging, started by hand from the Firebase config the build reads from `android/app/google-services.json`
  * (TT-306, D169; no Google services plugin). Until that file is in the repo the build carries empty values: nothing
- * starts, no token comes, and an alert cannot be saved ("Couldn't add the train").
+ * starts, no token comes, and an alert cannot be saved ("Couldn't add the train"). Auto-init is off in the manifest
+ * (TT-308): Firebase gets no installation id or token until the first alert asks for one, as on the iPhone.
  */
 object FirebasePush {
     val isConfigured: Boolean get() = BuildConfig.FIREBASE_APP_ID.isNotEmpty()
@@ -46,7 +47,9 @@ class FirebasePushTokens(private val context: Context) : PushTokens {
         return suspendCancellableCoroutine { continuation ->
             @Suppress("DEPRECATION")
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-                val token = task.result.takeIf { task.isSuccessful }
+                // A failed task throws from `result`, on the main thread: read it only once the task succeeded, so no
+                // signal or a Firebase error fails the save ("Couldn't add the train") instead of closing the app.
+                val token = if (task.isSuccessful) task.result else null
                 if (token != null) continuation.resume(token) else continuation.resumeWithException(task.exception ?: Unavailable())
             }
         }

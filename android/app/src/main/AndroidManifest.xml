@@ -27,6 +27,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TrainTimes">
 
+        <!-- TT-308: no FCM token or Firebase installation at launch; the first alert fetches one (privacy page). -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

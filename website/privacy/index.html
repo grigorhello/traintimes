@@ -33,7 +33,7 @@
 <ul>
 <li>When you open the app, to show trains from the station you’re closer to. Settings › Nearest station first turns this off.</li>
 <li>Around the time a train you set an alert on leaves, if you open the app in the half hour before, to start the ride once you leave with that train. Settings › Ride starts by itself turns this off.</li>
-<li>With “Also when the app is closed” on (on the Ride starts by itself page), which needs location set to “Always”, to do the same while the app is closed. iOS then wakes the app when your iPhone moves a good distance or when your train’s Lock Screen card arrives. The app follows your location closely only around your alerted train’s departure: after a wake near its line or station, or once its Lock Screen card arrives. On Android it needs location set to “Allow all the time”: Android tells the app when your phone comes near your alerted train’s station in the half hour before it leaves, or when its departure card arrives, and the app then follows your location closely in the same way.</li>
+<li>With “Also when the app is closed” on (on the Ride starts by itself page), which needs location set to “Always”, to do the same while the app is closed. iOS then wakes the app when your iPhone moves a good distance or when your train’s Lock Screen card arrives. The app follows your location closely only around your alerted train’s departure: after a wake near its line or station, or once its Lock Screen card arrives. On Android (once Google approves it) it needs location set to “Allow all the time”: Android tells the app when your phone comes near your alerted train’s station in the half hour before it leaves, or when its departure card arrives, and the app then follows your location closely in the same way.</li>
 <li>During a ride, to show the minutes to your stop and tell you before it.</li>
 <li>During a ride you started, and around the time your alerted train leaves while Ride starts by itself is on, to warn you if you got on a train that doesn’t go to your stop.</li>
 </ul>
@@ -58,7 +58,7 @@
 <p>A shared train’s link (traintimes.ca/ride, from the app’s Share button) holds the train, its day and two stations: nothing about the person who shared it, and no location. The page asks our alert service for that train’s times and where it is, about every 30 seconds while it is open, and nothing is stored for each link. The page’s usage events leave the link’s train and stations out, and that page is never recorded.</p>
 <p>If you write to us with the form, our alert service receives your message, your email if you give one, whether you’d like to hear when Train Times is on the App Store or on Android, and whether you’re on an iPhone, an Android phone or a computer. We use your email only to reply and, if you ask, to tell you once Train Times is on the App Store or on Android. We don’t keep your internet address.</p>
 
-<h2>How long it is kept</h2>
+<h2 id="deleting">How long it is kept</h2>
 <ul>
 <li>A one-day alert is deleted about a day after its train’s day ends. A repeating alert stays until you delete it or delete the app. If none of your repeating alerts is switched on, they are deleted 30 days after the app last contacts our alert service.</li>
 <li>What we sent you about a train, and its Lock Screen card’s token, are deleted two days after the train’s date.</li>
@@ -70,9 +70,21 @@
 <p>To have it deleted sooner, delete your alerts in the app: each one is removed from our alert service right away, and your installation id and tokens follow 30 days after the app last contacts it. To have feedback you sent deleted, email us.</p>
 <p>Our alert service and its database run on Cloudflare, which sees your internet address to deliver each request. We don’t store it. Cloudflare and PostHog may store and process data outside Canada, including in the United States. Cloudflare, PostHog and Apple handle this data only to run these services for us. We don’t sell it or share it for anyone else’s use.</p>
 
+<h2>On Android</h2>
+<p>The Android app keeps and sends the same things as the iPhone app, with these differences:</p>
+<ul>
+<li>Google delivers the notifications and the departure card (a notification, and a Live Update on Android 16 QPR2 and later), through Firebase Cloud Messaging. Instead of an Apple token, the app sends our alert service a Firebase push token. To deliver messages, Firebase also gets a Firebase installation id, the app version and device details such as the Android version and phone model. None of it is linked to your name or Google account.</li>
+<li>Usage events come with the Android version and phone model instead of the iPhone’s. Only release versions (the ones on Google Play) send them; a copy installed another way is marked as such. Firebase’s push token is never passed to the usage events. The app’s web requests carry the Android version and phone model in their User-Agent header, as Android sends by default; we don’t keep it.</li>
+<li>Feedback comes with the Android version and phone model.</li>
+<li>After you delete the app, Firebase tells us the next time we try to send you something, and your installation id, push token and alerts are deleted then, as on the iPhone.</li>
+<li>There is no weather tile yet, so nothing is sent for weather.</li>
+<li>The rating prompt is Google Play’s own. Google handles what you choose there.</li>
+</ul>
+<p>Google handles this data only to deliver notifications and ratings for us.</p>
+
 <h2>Contact</h2>
 <p>Questions about privacy, or to have feedback you sent deleted: <a href="mailto:support@traintimes.ca">support@traintimes.ca</a></p>
-<p class="muted">Last updated 20 December 2026.</p>
+<p class="muted">Last updated 26 December 2026.</p>
 <footer>
 <nav><a href="/privacy/">Privacy</a><a href="/data/">Schedule and status data</a><a href="/support/">Support</a></nav>
 <p>Independent app, not affiliated with GO Transit or Metrolinx. Times come from GO Transit’s live data and can differ from station screens.</p>

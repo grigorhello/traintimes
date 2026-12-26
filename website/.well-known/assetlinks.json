@@ -1,10 +1,15 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "ca.traintimes.app",
-      "sha256_cert_fingerprints": []
+      "sha256_cert_fingerprints": [
+        "BB:C8:9E:9B:B1:2B:D7:C9:49:AD:EA:A9:50:B6:E6:02:4D:90:E9:40:F4:E8:99:32:85:0E:71:57:73:30:AC:A8",
+        "AD:B1:37:67:77:9F:EB:E4:DA:C5:A8:94:C8:44:7F:AD:E0:37:7C:4C:FA:7B:F8:A7:50:94:A4:3F:B5:C1:FD:ED"
+      ]
     }
   }
 ]

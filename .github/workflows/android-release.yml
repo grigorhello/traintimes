@@ -49,8 +49,11 @@ jobs:
 
       - name: Check the signature
         run: |
-          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | tail -1
           rm -f "$RUNNER_TEMP/upload.jks"
+          # jarsigner exits 0 on an unsigned jar too ("jar is unsigned."), so the step reads its words.
+          out=$(jarsigner -verify app/build/outputs/bundle/release/app-release.aab)
+          echo "$out" | tail -1
+          grep -q '^jar verified' <<< "$out"
 
       - uses: actions/upload-artifact@v4
         with:

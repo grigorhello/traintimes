@@ -30,8 +30,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
+import okio.BufferedSink
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
+import okio.source
 
 /**
  * Where Schedule's data comes from on the phone (the iPhone's `ScheduleDependencies.app()`): GO's GTFS feed, kept in the
@@ -73,7 +75,7 @@ object ScheduleDependencies {
                 directory = context.applicationContext.filesDir.toOkioPath() / "gtfs",
                 clock = SystemClock,
                 scope = scope,
-                download = { http.get(GtfsFeedStore.FEED_URL) },
+                download = { sink -> http.download(GtfsFeedStore.FEED_URL, sink) },
             )
             GtfsScheduleRepository(
                 store = store,
@@ -94,6 +96,22 @@ object ScheduleDependencies {
                 connection.readTimeout = 30_000
                 if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
                 connection.inputStream.use { it.readBytes() }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        /**
+         * A GET whose body goes straight into [sink] as it arrives, for GO's 38 MB feed (TT-320): never held in memory. 10 s
+         * to connect, 30 s for each read.
+         */
+        suspend fun download(url: String, sink: BufferedSink): Unit = withContext(Dispatchers.IO) {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 30_000
+                if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
+                connection.inputStream.source().use { sink.writeAll(it) }
             } finally {
                 connection.disconnect()
             }

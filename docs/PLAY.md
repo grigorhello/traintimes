@@ -26,13 +26,17 @@ later session can keep them true. Store listing copy and graphics: `design/play-
   `ANDROID_UPLOAD_STORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD`. Upload the bundle in
   Play Console › Test and release › Closed testing › Create new release. (An upload by the Play Publishing API, with
   a service account, can replace this step later; the API cannot make an app's first upload.)
+- Firebase project `train-times-5b2b5` ("Train Times", Grigor's Google account, Spark plan, no Google Analytics) has
+  the Android app; its `android/app/google-services.json` is in the repo. Push to Android phones also needs the
+  Worker secret `FCM_SERVICE_ACCOUNT` (that project's service account key, TT-300).
 - Release builds carry no `ACCESS_BACKGROUND_LOCATION` until its declaration is approved (TT-318,
   `docs/PLAY-BACKGROUND-LOCATION.md`), and no advertising ID permission.
 
 ## Closed test
 
-- Track: Closed testing, all countries. Testers: the Google Group that anyone can join (owned by
-  traintimes.dev@gmail.com), added to the track once. A tester joins the group, then opts in with the Android or web
+- Track: Closed testing, all countries. Testers: the Google Group "Train Times testers",
+  `traintimes-testers@googlegroups.com` (Grigor's Google account; anyone can join, members hidden, only managers
+  post), added to the track once. A tester joins the group, then opts in with the Android or web
   link (`https://play.google.com/apps/testing/ca.traintimes.app`) using the same Google account, installs from Google
   Play and stays opted in for 14 days. The opt-in link works only once the release is published (reviewed).
 - Never offer a rating or review in exchange for testing (Play's ratings policy). Ship at least one update during the
@@ -43,14 +47,14 @@ later session can keep them true. Store listing copy and graphics: `design/play-
 | Form | Answer |
 |---|---|
 | Privacy policy | https://traintimes.ca/privacy/ (its "On Android" section) |
-| App access | All functionality is available without special access (no sign-in) |
+| Sign in details (App access) | No part is restricted (no sign-in). The ride, Ride starts by itself and the wrong train check need the phone at a GO station or on a GO train |
 | Ads | No ads |
-| Content rating | No to every question (no user communication, no location shared with others, no purchases) |
+| Content rating | Utility app; No to every question (no user communication, no location shared with others: Share my train sends a train's link, never the phone's position; no purchases) |
 | Target audience | 13 and over; not designed for children |
 | News app | No · Government app: No (independent, not affiliated with Metrolinx or GO Transit) |
 | Financial features | None · Health: None · Advertising ID: No (not in the merged manifest) |
-| Foreground service | Location: the ride the rider starts ("I’m on board"), so the minutes to their stop and "Your stop is next" keep updating with the phone locked; stops at their stop or End ride. Use case: navigation / ride tracking. Needs a video of the ride starting. |
-| Precise location | Live tracking: the ride and its boarding and wrong train checks need fixes within a few hundred metres of a station and the track; approximate location (3 km or more) cannot tell which station or train. Mandatory from Jan 27, 2027. |
+| Foreground service | Location, use case "Background location updates: Navigation". Runs (1) during a ride the rider starts ("I’m on board", or Yes on the departure card) until 2 min after their stop, End ride, a cancelled train or the phone leaving the line; (2) with Ride starts by itself on, after the rider opens the app in the 30 min before a My trains train: an ongoing "Ride starts by itself" notification while it watches for them leaving on it (and for a wrong train), until about 10 min after the train actually leaves, or sooner. Never started from the background in release builds. Video: the ride starting, Android's dialog, the ride notification with the phone locked. |
+| Precise location | Live tracking and Navigation (the ride to the rider's stop), Area specific actions (Ride starts by itself, the wrong train warning), Personalization (Nearest station first). They need fixes within about 300 m of a station or the track; approximate location (about 3 km²) cannot tell two stations or trains apart, and the one-time location button cannot follow a ride. Mandatory from Jan 27, 2027. |
 
 **Data safety** (collected means it leaves the phone; nothing is shared, sold or used for ads; all traffic is HTTPS;
 deletion by email to support@traintimes.ca, or by deleting alerts in the app):
@@ -58,10 +62,11 @@ deletion by email to support@traintimes.ca, or by deleting alerts in the app):
 | Data type | Why | Optional |
 |---|---|---|
 | Device or other IDs: installation id, Firebase push token and installation id, PostHog's random id | App functionality (alerts), Analytics | No |
-| App interactions: usage events | Analytics | No |
-| App activity, other actions: the trains and stations of saved alerts | App functionality | No |
+| App interactions: usage events, including the two stations of a route the rider picks | Analytics | No |
+| App activity, Other actions: the trains and stations of saved alerts, and whether a ride started on that train | App functionality | No |
+| App info and performance, Diagnostics: frame-timing and offline events; the app version, phone model and Android version with events and feedback | Analytics, App functionality | No |
 | Approximate location: PostHog's rough area from the internet address | Analytics | No |
 | Email address: only if typed into feedback | Developer communications | Yes |
 | Other user-generated content: the feedback message | App functionality | Yes |
 
-Precise location is not declared: it never leaves the phone.
+Precise location is not declared: no position ever leaves the phone (only yes/no ride outcomes, under Other actions). Crash logs are not declared: there is no crash reporter, and PostHog's exception capture is off.

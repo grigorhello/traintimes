@@ -34,6 +34,10 @@ class PostHogAnalytics private constructor() : AnalyticsTracking {
                 captureScreenViews = false
                 sessionReplay = false
                 personProfiles = PersonProfiles.NEVER
+                // Never hand PostHog the Firebase push token or the notifications a rider opens: the events stay
+                // unlinked to any other company's id (privacy page; TT-308).
+                capturePushNotificationSubscriptions = false
+                capturePushNotificationOpened = false
                 // Feature flags come with A/B tests (TT-211).
                 preloadFeatureFlags = false
                 sendFeatureFlagEvent = false

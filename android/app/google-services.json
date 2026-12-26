@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "612322860881",
+    "project_id": "train-times-5b2b5",
+    "storage_bucket": "train-times-5b2b5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:612322860881:android:154f655936595cbdaa3d70",
+        "android_client_info": {
+          "package_name": "ca.traintimes.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDpMKVV4w_gZTS49o3gsEmgBLQ8RNX1uOQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

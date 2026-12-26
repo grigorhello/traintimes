@@ -15,8 +15,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okio.BufferedSink
 import okio.FileSystem
 import okio.Path
+import okio.buffer
+import okio.use
 
 /**
  * Downloads the GO GTFS feed, imports its rail part and keeps the last good import on device, so the timetable works
@@ -33,8 +36,11 @@ class GtfsFeedStore(
     private val scope: CoroutineScope,
     /** Where the feed is imported, read and written. */
     private val work: CoroutineContext = Dispatchers.Default,
-    /** The zip's bytes; [FEED_URL] in the app. */
-    private val download: suspend () -> ByteArray,
+    /**
+     * Writes the zip ([FEED_URL] in the app) to the sink it is given, as it arrives: the store keeps it in a file while it
+     * imports it, never in memory (TT-320).
+     */
+    private val download: suspend (BufferedSink) -> Unit,
 ) {
     private val file = directory / "feed.json"
     private val mutex = Mutex()
@@ -77,8 +83,21 @@ class GtfsFeedStore(
     suspend fun refresh(): GtfsTimetable {
         val timetable = refreshing.run {
             withContext(work) {
-                val feed = GtfsFeed.fromZip(download(), clock.now())
                 fileSystem.createDirectories(directory)
+                // The zip goes to a file and each feed file is read from it as a stream (TT-320): GO's 38 MB zip held in
+                // memory, with its files unzipped whole, ran a 192 MB heap (a 4 GB phone's) out on the first download.
+                val zip = directory / "feed.zip.tmp"
+                val feed = try {
+                    val sink = fileSystem.sink(zip).buffer()
+                    try {
+                        download(sink)
+                    } finally {
+                        sink.close()
+                    }
+                    fileSystem.openReadOnly(zip).use { GtfsFeed.fromZip(ZipArchive(it), clock.now()) }
+                } finally {
+                    fileSystem.delete(zip)
+                }
                 // Written whole or not at all, so a failed refresh leaves the last good copy.
                 val temporary = directory / "feed.json.tmp"
                 fileSystem.write(temporary) { writeUtf8(json.encodeToString(GtfsFeed.serializer(), feed)) }

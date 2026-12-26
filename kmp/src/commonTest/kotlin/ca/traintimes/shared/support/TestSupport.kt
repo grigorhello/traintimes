@@ -108,7 +108,7 @@ fun replayingRepository(
         fileSystem.write("/gtfs/feed.json".toPath()) { writeUtf8(Json.encodeToString(GtfsFeed.serializer(), feed)) }
     }
     return GtfsScheduleRepository(
-        store = GtfsFeedStore(fileSystem, "/gtfs".toPath(), clock, scope, EmptyCoroutineContext) { zip },
+        store = GtfsFeedStore(fileSystem, "/gtfs".toPath(), clock, scope, EmptyCoroutineContext) { it.write(zip) },
         live = live?.let { replay -> GtfsRealtimeStore(clock, EmptyCoroutineContext) { replay.download() } },
         alerts = alerts?.let { replay -> GtfsRealtimeStore(clock, EmptyCoroutineContext) { replay.download() } },
         platforms = platforms,

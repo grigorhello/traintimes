@@ -1,8 +1,8 @@
 # Google Play (TT-308)
 
 The Android app on Google Play: the account, the signing, the closed test and the answers given in Play Console, so a
-later session can keep them true. Store listing copy and graphics: `/mnt/project-files/play-store/listing/` in the
-project's files (not the repo).
+later session can keep them true. Store listing copy and graphics: `design/play-store/`
+(`listing.md`, the 512 pt icon, the feature graphic and the phone screenshots, composed from the Paparazzi references).
 
 ## Account and app
 

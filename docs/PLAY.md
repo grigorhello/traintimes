@@ -18,6 +18,10 @@ later session can keep them true. Store listing copy and graphics: `design/play-
 - Play App Signing holds the app signing key (Google generated it). Bundles are signed with the **upload key**
   (`upload.jks`, alias `upload`), kept outside the repo. If it is lost, Play Console › Test and release › App integrity
   › Request upload key reset.
+- SHA-256 fingerprints, both in `website/.well-known/assetlinks.json` so shared `/ride/` links open the app: app signing
+  key `BB:C8:9E:9B:B1:2B:D7:C9:49:AD:EA:A9:50:B6:E6:02:4D:90:E9:40:F4:E8:99:32:85:0E:71:57:73:30:AC:A8` (Play's
+  Digital Asset Links snippet, App signing page), upload key
+  `AD:B1:37:67:77:9F:EB:E4:DA:C5:A8:94:C8:44:7F:AD:E0:37:7C:4C:FA:7B:F8:A7:50:94:A4:3F:B5:C1:FD:ED`.
 - `android/app/build.gradle.kts` signs a release build when `TT_UPLOAD_KEYSTORE`, `TT_UPLOAD_STORE_PASSWORD`,
   `TT_UPLOAD_KEY_ALIAS` and `TT_UPLOAD_KEY_PASSWORD` are set, and takes the version code from `TT_VERSION_CODE`
   (default 1; version 1 was uploaded by hand).

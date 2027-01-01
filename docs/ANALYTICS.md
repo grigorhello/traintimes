@@ -16,7 +16,8 @@ app sends and what each property means.
   unit tests send nothing), through the PostHog Android SDK behind `Analytics.track` (`android/app/.../analytics`). Every
   Android event carries `platform: android` and `channel` (`play` when Google Play installed it, else `sideload`) as super
   properties, with the same event names and properties as the iPhone's below; an iPhone event has no `platform`, so
-  `platform is_not android` is the iPhone. So far Android sends `Application Installed`/`Opened`/`Backgrounded`, `$screen`
+  `platform is_not android` is the iPhone. **To split by platform use PostHog's own `$os_name`** (`Android`, `iOS`,
+  `iPadOS`), not `platform`: `Application Installed` arrives without `platform` and `channel` on Android too (TT-321). So far Android sends `Application Installed`/`Opened`/`Backgrounded`, `$screen`
   (`welcome`, `schedule`, `route_form`, `line_notices`), `route_set` (also from the station picker, a Recent row and the
   route form, TT-303), `route_swapped` (with `auto` from Schedule since TT-315), `day_changed`,
   `launch_splash_ended`, and from Schedule's timeline (TT-304, D167) `trip_opened` (`source` `schedule`), `train_departed`,
@@ -242,15 +243,17 @@ film → arrive, within an hour), `aZDdNeIk` film plays and finishes.
 
 [Train Times · Health](https://us.posthog.com/project/737150/dashboard/2357010), pinned in PostHog. Read it with the
 connector's `dashboard-get` / `insight-query` (insight ids below), or answer a new question with `query-trends`,
-`query-funnel` or `execute-sql` after checking the event exists (`read-data-schema`). All tiles count both channels;
-add `channel = appstore` to see real riders only.
+`query-funnel` or `execute-sql` after checking the event exists (`read-data-schema`). All tiles count every channel;
+add `channel` `appstore` or `play` to see store installs only. Google Play's test devices are left out by the dashboard's
+own filter (the rule under **Google's test devices** below), so a tile read alone with `insight-query` still has them,
+except the three tiles split by platform, which carry the rule themselves (TT-321).
 
 | Insight | Id | Shows |
 |---|---|---|
 | Riders who set a route, last 7 days | `xN0Mez8k` | Unique installs with `route_set` in the last 7 days, against the 7 days before |
-| Daily and weekly riders | `31YL0cpo` | Unique installs with `Application Opened` per day, and over a rolling week, 30 days |
-| Activation: install → route → trip → alert | `j38322Z7` | Funnel `Application Installed` → `route_set` (`is_first`) → `trip_opened` → `alert_saved`, 14-day window |
-| Retention after install (day 1, 7, 30) | `qjN8pG7a` | Share of installs that open the app again N days after installing (read days 1, 7 and 30) |
+| Daily and weekly riders | `31YL0cpo` | Unique installs with `Application Opened` per day, and over a rolling week, 30 days, iPhone and Android apart |
+| Activation: install → route → trip → alert | `j38322Z7` | Funnel `Application Installed` → `route_set` (`is_first`) → `trip_opened` → `alert_saved`, 14-day window, iPhone and Android apart |
+| Retention after install (day 1, 7, 30) | `qjN8pG7a` | Share of installs that open the app again N days after installing (read days 1, 7 and 30), by `$os_name` |
 | Top screens | `FXtEnTvy` | `$screen` by `$screen_name`, last 7 days |
 | Routes set by line | `YyeHODYY` | Riders with `route_set` by `line`, last 7 days |
 | Notification permission answers | `FS1vafrf` | `notification_permission` by `result` (allowed, denied), per week |
@@ -264,18 +267,30 @@ first route.
 
 ## Dashboard: Train Times · Launch (TT-286)
 
-[Train Times · Launch](https://us.posthog.com/project/737150/dashboard/2528617), pinned. It counts real riders only, for
+[Train Times · Launch](https://us.posthog.com/project/737150/dashboard/2528617), pinned. It counts real riders only,
+iPhone and Android apart (TT-321; the 1,000 is for both together), for
 the launch push (from Mon Jan 4, 2027) and its day-90 gate on **Mar 22, 2027: 1,000 weekly riders, 40 % of activated
 riders still riding in week 4, 50 ratings at 4.5 or better**. Ratings are read in App Store Connect by hand; they are not
 in PostHog.
 
 **Definitions** (Grigor's first-riders plan, 2026-12-18):
 
-- **Real riders:** App Store installs outside the cohort
+- **Real riders:** App Store and Google Play installs outside the cohort
   [Internal installs](https://us.posthog.com/project/737150/cohorts/838359) (`838359`, static): Grigor's phones, App
-  Review's and every TestFlight install. Every app tile filters `cohort 838359 not_in` and `channel is_not testflight`.
-  `Application Installed` arrives without `channel`, so on that event `is_not` keeps it and the cohort is what leaves a
-  TestFlight install out.
+  Review's and every TestFlight install. Every app tile filters `cohort 838359 not_in`, `channel is_not testflight,
+  sideload` and Google's test devices (next line). `Application Installed` arrives without `channel`, so on that event
+  `is_not` keeps it and the cohort is what leaves a TestFlight install out.
+- **Google's test devices** (TT-321): Google Play runs each uploaded build on its own devices, which install it with
+  `channel` `play`. They are left out by a rule, never added to the cohort one by one: an Android emulator, or an Android
+  device with a US address and no city. As a HogQL filter: `NOT (coalesce(properties.$os_name, '') = 'Android' AND
+  (coalesce(toString(properties.$is_emulator), '') = 'true' OR (coalesce(properties.$geoip_country_code, '') = 'US' AND
+  coalesce(properties.$geoip_city_name, '') = '')))`. On Dec 28 it left out exactly the six Android installs seen so far
+  (four OnePlus 8 Pro, two emulators) and no iPhone. A Google device that gets past it is named in the morning check and
+  the rule is widened.
+- **iPhone or Android:** `if(properties.$os_name = 'Android', 'Android', 'iPhone')`, the breakdown of every app tile. An
+  Android line shows once there is a rider on it.
+- **Android riders before the public launch are testers:** the closed test (TT-308) installs from Google Play like anyone
+  else, so nothing in the data tells its testers from later riders.
 - **Weekly riders:** installs with `Application Opened` in the last 7 days.
 - **Activated:** an install with `notification_permission` `allowed` and `alert_saved` `is_on` both within 24 h of its
   first `Application Installed`. iOS asks on the first bell tap and the alert is saved right after, so in the funnel the
@@ -285,11 +300,11 @@ in PostHog.
 
 | Insight | Id | Shows |
 |---|---|---|
-| Launch gate: weekly riders and week-4 retention | `pJdCpKZq` | SQL, one row: weekly riders (last 7 days) against 1,000, activated installs whose week 4 is over, how many still rode in it, and the share against 40 % (empty until the first activated install is 28 days old) |
-| Weekly riders against the 1,000 line | `9re94pi3` | `Application Opened`, weekly active, per day since Dec 14, with a goal line at 1,000 |
+| Launch gate: weekly riders and week-4 retention | `pJdCpKZq` | SQL, one row each for `iPhone`, `Android` and `Both` (the goal of 1,000 is on `Both`): weekly riders (last 7 days), activated installs whose week 4 is over, how many still rode in it, and the share against 40 % (empty until the first activated install is 28 days old) |
+| Weekly riders against the 1,000 line | `9re94pi3` | `Application Opened`, weekly active, per day since Dec 14, iPhone and Android stacked, with a goal line at 1,000 |
 | New installs per day | `SQvg39ah` | Unique installs with `Application Installed` per day |
 | Install to first saved train with notifications, within 24 h | `4BTsRLkI` | Funnel `Application Installed` → `route_set` (`is_first`) → `notification_permission` (`allowed`) → `alert_saved` (`is_on`), ordered, 24 h window |
-| Week-4 retention of activated riders, by install week | `Sb3b4AuE` | SQL table per install week (Monday): installs, activated and its share, activated past week 4, still riding in week 4 and its share |
+| Week-4 retention of activated riders, by install week | `Sb3b4AuE` | SQL table per install week (Monday) and platform: installs, activated and its share, activated past week 4, still riding in week 4 and its share |
 | Rides per week | `j6Nank8t` | `ride_started` (`demo` not true): rides and riders who rode, per week |
 | traintimes.ca: App Store button taps | `JMmCd8nO` | `web_cta_clicked` per day by `device`. The site is cookieless, so this tile cannot leave our own visits out |
 
@@ -330,11 +345,13 @@ calendar day) with this dictionary, mostly through `execute-sql` on `events`, an
 8. **Schedule hitches (TT-293):** `schedule_hitch` by `phase`, with the installs, the largest `ms` and its `cards`; a
    hitch of 500 ms or more, or one install sending it on most opens, is worth a line.
 
-Rides with `demo: true` are left out. It posts in that thread: one line of totals (installs, opens), then up to three
+Rides with `demo: true` are left out. It posts in that thread: one line of totals (installs, opens), iPhone and
+Android apart, without the cohort and Google's test devices (TT-321), then up to three
 findings, each with the number behind it, how many installs it comes from and a proposed ticket (title and one line), or
 "Nothing unusual yesterday". A finding already posted in the last 7 days comes back only if it grew. On Mondays it adds the
-week: riders, routes set, activation and day 1/7/30 retention against the week before. On Mondays it also opens with the
-launch gate in one line, from `pJdCpKZq` (TT-286): "Gate: N weekly riders of 1,000 · week 4: X of Y activated still riding
-(Z %, goal 40 %) · ratings: read in App Store Connect", and names any new install of the week that looks internal (see
+week: riders, routes set, activation and day 1/7/30 retention against the week before, per platform. On Mondays it also
+opens with the launch gate in one line, from `pJdCpKZq` (TT-286, TT-321): "Gate: N weekly riders of 1,000 (iPhone A,
+Android B) · week 4: X of Y activated still riding (Z %, goal 40 %; per platform once both have some) · ratings: read in
+App Store Connect", and names any new install of the week that looks internal (see
 Internal installs above). With fewer than 20 installs a finding is one person's behaviour, so it names it as such and
 gives no rates. It files and fixes nothing: Grigor says yes to a proposal and a ticket thread takes it.
